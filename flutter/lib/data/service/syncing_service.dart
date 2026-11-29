@@ -14,6 +14,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/progression/data/group_achievement_provider.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
@@ -93,6 +94,7 @@ class SyncingService extends _$SyncingService {
       }
       ref.read(lastSeenProvider(key).notifier).setLastSeenNow();
       state = SyncState.finished;
+      ref.read(remoteImageRetrySignalProvider.notifier).trigger();
     } catch (e) {
       if (!isCurrent()) return;
       state = SyncState.failed;

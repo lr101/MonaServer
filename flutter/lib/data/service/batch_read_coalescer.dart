@@ -268,6 +268,80 @@ class BatchReadCoalescer {
   }
 }
 
+DateTime? _parseAmzDate(String value) {
+  final trimmed = value.trim();
+  if (trimmed.length != 16 ||
+      trimmed[8] != 'T' ||
+      (trimmed[15] != 'Z' && trimmed[15] != 'z')) {
+    return null;
+  }
+  final year = int.tryParse(trimmed.substring(0, 4));
+  final month = int.tryParse(trimmed.substring(4, 6));
+  final day = int.tryParse(trimmed.substring(6, 8));
+  final hour = int.tryParse(trimmed.substring(9, 11));
+  final minute = int.tryParse(trimmed.substring(11, 13));
+  final second = int.tryParse(trimmed.substring(13, 15));
+  if (year == null ||
+      month == null ||
+      day == null ||
+      hour == null ||
+      minute == null ||
+      second == null) {
+    return null;
+  }
+  return DateTime.utc(year, month, day, hour, minute, second);
+}
+
+/// Parses S3 SigV4 (`X-Amz-Date` + `X-Amz-Expires`) or SigV2 (`Expires`)
+/// expiration timestamps from a presigned URL, or returns null when absent.
+DateTime? presignedUrlExpiresAt(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || uri.queryParameters.isEmpty) return null;
+  String? amzDate;
+  String? amzExpires;
+  String? epochExpires;
+  for (final entry in uri.queryParameters.entries) {
+    switch (entry.key.toLowerCase()) {
+      case 'x-amz-date':
+        amzDate = entry.value;
+      case 'x-amz-expires':
+        amzExpires = entry.value;
+      case 'expires':
+        epochExpires = entry.value;
+    }
+  }
+  if (amzDate != null && amzExpires != null) {
+    final signedAt = _parseAmzDate(amzDate);
+    final seconds = int.tryParse(amzExpires);
+    if (signedAt != null && seconds != null && seconds >= 0) {
+      return signedAt.add(Duration(seconds: seconds));
+    }
+  }
+  if (epochExpires != null) {
+    final epochSeconds = int.tryParse(epochExpires);
+    if (epochSeconds != null && epochSeconds > 0) {
+      return DateTime.fromMillisecondsSinceEpoch(
+        epochSeconds * 1000,
+        isUtc: true,
+      );
+    }
+  }
+  return null;
+}
+
+/// Returns true when [url] carries a presigned expiration timestamp that has
+/// already passed or is within [margin] of expiring.
+bool isPresignedUrlExpired(
+  String url, {
+  DateTime? now,
+  Duration margin = const Duration(seconds: 30),
+}) {
+  final expiresAt = presignedUrlExpiresAt(url);
+  if (expiresAt == null) return false;
+  final threshold = (now ?? DateTime.now()).toUtc().add(margin);
+  return !expiresAt.isAfter(threshold);
+}
+
 class _SuppliedImageUrl {
   const _SuppliedImageUrl(this.value, this.expiresAt, this.renewed);
 
@@ -282,10 +356,14 @@ class SuppliedImageUrlRegistry {
   SuppliedImageUrlRegistry({
     this.maxEntries = 1000,
     this.urlTtl = const Duration(minutes: 5),
-  });
+    this.expiryMargin = const Duration(seconds: 30),
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now;
 
   final int maxEntries;
   final Duration urlTtl;
+  final Duration expiryMargin;
+  final DateTime Function() _now;
   final LinkedHashMap<BatchReadKey, _SuppliedImageUrl> _urls = LinkedHashMap();
 
   final _changes = StreamController<BatchReadKey>.broadcast();
@@ -341,8 +419,23 @@ class SuppliedImageUrlRegistry {
       _urls.remove(key);
       return;
     }
+    final now = _now();
+    var expiresAt = now.add(urlTtl);
+    final signedExpiresAt = presignedUrlExpiresAt(url);
+    if (signedExpiresAt != null) {
+      final effectiveExpiry = signedExpiresAt.subtract(expiryMargin);
+      if (!effectiveExpiry.isAfter(now.toUtc())) {
+        if (_urls[key]?.value == url) _urls.remove(key);
+        return;
+      }
+      if (effectiveExpiry.isBefore(expiresAt.toUtc())) {
+        expiresAt = effectiveExpiry;
+      }
+    }
     final previous = _urls.remove(key);
-    _urls[key] = _SuppliedImageUrl(url, DateTime.now().add(urlTtl), renewed);
+    final effectiveRenewed =
+        renewed || (previous != null && previous.value == url && previous.renewed);
+    _urls[key] = _SuppliedImageUrl(url, expiresAt, effectiveRenewed);
     while (_urls.length > maxEntries) {
       _urls.remove(_urls.keys.first);
     }
@@ -363,7 +456,7 @@ class SuppliedImageUrlRegistry {
     final key = BatchReadKey(kind, id);
     final entry = _urls.remove(key);
     if (entry == null) return null;
-    if (!entry.expiresAt.isAfter(DateTime.now())) return null;
+    if (!entry.expiresAt.isAfter(_now())) return null;
     _urls[key] = entry;
     if (renewedOnly && !entry.renewed) return null;
     return entry.value;
@@ -523,18 +616,28 @@ void registerPinImageUrl(Object reader, PinWithOptionalImageDto pin) {
 void registerOriginalPinPhotoImageUrls(
   Object reader,
   String pinId,
-  Iterable<PinPhotoDto> photos,
-) {
+  Iterable<PinPhotoDto> photos, {
+  bool notify = true,
+  bool renewed = false,
+}) {
   final registry = _readSuppliedImageUrlRegistry(reader);
   if (registry == null) return;
   for (final photo in photos) {
     final ids = ['photo:$pinId:${photo.id}', if (photo.isOriginal) pinId];
     for (final id in ids) {
-      registry.register(BatchReadKind.pinImage, id, photo.image);
+      registry.register(
+        BatchReadKind.pinImage,
+        id,
+        photo.image,
+        notify: notify,
+        renewed: renewed,
+      );
       registry.register(
         BatchReadKind.pinImageThumbnail,
         id,
         photo.imageThumbnail,
+        notify: notify,
+        renewed: renewed,
       );
     }
   }
