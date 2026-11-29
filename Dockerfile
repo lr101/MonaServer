@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/admin-auth ./cmd/admin-auth
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/backfill-thumbnails ./cmd/backfill-thumbnails
 
-FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS web-build
+FROM --platform=$BUILDPLATFORM debian:trixie-slim AS web-build
 ARG FLUTTER_VERSION=3.50.1
 ARG FLUTTER_SHA256=4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
 ENV FLUTTER_ROOT=/opt/flutter

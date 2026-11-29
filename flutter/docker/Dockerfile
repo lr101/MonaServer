@@ -2,7 +2,7 @@
 # Stage 1: Build the Flutter Web App
 # ==========================================
 # Install the exact stable SDK used by the repository.
-FROM debian:bookworm-slim AS build
+FROM debian:trixie-slim AS build
 
 ARG FLUTTER_VERSION=3.50.1
 ARG FLUTTER_SHA256=4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
