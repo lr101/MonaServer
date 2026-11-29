@@ -56,8 +56,10 @@ class _GroupSearchState extends ConsumerState<GroupSearch> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
+    final isWide = MediaQuery.sizeOf(context).width >= 820;
     return CustomScaffold<GroupEntity>(
-      maxWidth: 680,
+      maxWidth: 652,
+      toolbarHeight: isWide ? 72 : 60,
       title: SizedBox(
         height: 44,
         child: SearchBar(
@@ -91,6 +93,18 @@ class _GroupSearchState extends ConsumerState<GroupSearch> {
                 ],
         ),
       ),
+      boxes: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text(
+            searchText.trim().isEmpty ? 'Discover groups' : 'Search results',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
       listBuilder: (context, item, index) => GroupTile(
         groupDto: item,
         onTap: () => context.pushNamed(

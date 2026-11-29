@@ -89,6 +89,13 @@ class _GroupAchievementsCardState extends State<GroupAchievementsCard> {
               progress: (tier) => tier.thresholdValue <= 0
                   ? 0
                   : (tier.currentValue / tier.thresholdValue).clamp(0, 1),
+              onCollectAll: group?.userIsMember == true
+                  ? (readyTiers) async {
+                      for (final tier in readyTiers) {
+                        await widget.onClaimAchievement(tier.achievementId);
+                      }
+                    }
+                  : null,
               tierBuilder: (context, tier) => _AchievementRow(
                 achievement: tier,
                 designCatalog: widget.designCatalog,

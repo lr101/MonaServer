@@ -109,8 +109,14 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
   }
 
   Widget _cameraDiscoveryStatus(Widget child) {
+    final isWide = MediaQuery.sizeOf(context).width >= 820;
     return Scaffold(
-      body: SafeArea(child: Center(child: child)),
+      appBar: AppBar(
+        centerTitle: false,
+        titleSpacing: isWide ? 24 : null,
+        title: const Text('Camera'),
+      ),
+      body: SafeArea(top: false, child: Center(child: child)),
     );
   }
 
@@ -164,15 +170,55 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     required String title,
     required String message,
     VoidCallback? onRetry,
+    bool galleryPrimary = false,
   }) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
+    final galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
+    final retryButton = onRetry == null
+        ? null
+        : SizedBox(
+            width: double.infinity,
+            child: galleryPrimary
+                ? OutlinedButton.icon(
+                    onPressed: onRetry,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: colors.onSurface,
+                      side: BorderSide(color: colors.outline),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Retry'),
+                  )
+                : FilledButton.icon(
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Retry'),
+                  ),
+          );
+    final galleryButton = SizedBox(
+      width: double.infinity,
+      child: galleryPrimary
+          ? FilledButton.icon(
+              onPressed: uploadFileImage,
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: Text(galleryLabel),
+            )
+          : OutlinedButton.icon(
+              onPressed: uploadFileImage,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.onSurface,
+                side: BorderSide(color: colors.outline),
+              ),
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: Text(galleryLabel),
+            ),
+    );
     return _cameraDiscoveryStatus(
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 340),
+          constraints: const BoxConstraints(maxWidth: 360),
           child: Card(
             margin: EdgeInsets.zero,
             child: Padding(
@@ -200,7 +246,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                     title,
                     textAlign: TextAlign.center,
                     style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -212,16 +258,19 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                       height: 1.38,
                     ),
                   ),
-                  if (onRetry != null) ...[
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: onRetry,
-                        icon: const Icon(Icons.refresh_rounded, size: 18),
-                        label: const Text('Retry'),
-                      ),
-                    ),
+                  const SizedBox(height: 16),
+                  if (galleryPrimary) ...[
+                    galleryButton,
+                    if (retryButton != null) ...[
+                      const SizedBox(height: 8),
+                      retryButton,
+                    ],
+                  ] else ...[
+                    if (retryButton != null) ...[
+                      retryButton,
+                      const SizedBox(height: 8),
+                    ],
+                    galleryButton,
                   ],
                 ],
               ),
@@ -247,18 +296,26 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
               error.code == 'CameraAccessRestricted');
       final timedOut =
           error is CameraException && error.code == 'CameraAccessTimeout';
+      final noDevice = !denied && !timedOut;
       return _cameraStatusCard(
         icon: Icons.no_photography_outlined,
         title: timedOut
             ? 'Camera timed out'
             : denied
             ? 'Camera permission needed'
-            : 'Camera unavailable',
+            : 'No camera detected',
         message: timedOut
-            ? 'Camera access is taking too long. Check the browser permission prompt or settings, then try again.'
+            ? (kIsWeb
+                  ? 'Camera access is taking too long. Check the browser permission prompt or settings, then try again.'
+                  : 'Camera access is taking too long. Check your device camera permissions, then try again.')
             : denied
-            ? 'Allow camera access in your browser or device settings, then try again.'
-            : 'Allow camera access in your browser settings or connect a camera, then try again.',
+            ? (kIsWeb
+                  ? 'Allow camera access in your browser settings, then try again.'
+                  : 'Allow camera access in your device settings, then try again.')
+            : (kIsWeb
+                  ? 'No camera is available in this browser. Choose an existing photo from your files or connect a camera and retry.'
+                  : 'No camera is available right now. Choose a photo from your gallery or retry.'),
+        galleryPrimary: noDevice,
         onRetry: () {
           setState(() {
             _discoveryError = null;
@@ -290,8 +347,18 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     if (cameras.isEmpty) {
       return _cameraStatusCard(
         icon: Icons.no_photography_outlined,
-        title: 'No camera found',
-        message: 'No cameras are available on this device.',
+        title: 'No camera detected',
+        message: kIsWeb
+            ? 'No camera is available in this browser. Choose a photo from your files or retry.'
+            : 'No cameras are available on this device.',
+        galleryPrimary: true,
+        onRetry: () {
+          setState(() {
+            _discoveryError = null;
+            _discoveringCameras = true;
+          });
+          unawaited(_discoverCameras());
+        },
       );
     }
     final controllerAsync = ref.watch(cameraControllerProvider);

@@ -140,6 +140,12 @@ func TestEndpointGalleryPhotos(t *testing.T) {
 type galleryTestStore struct {
 	*memoryPinObjectStore
 	failSigning bool
+	getCalls    int
+}
+
+func (s *galleryTestStore) GetIfExists(ctx context.Context, key string) ([]byte, bool, error) {
+	s.getCalls++
+	return s.memoryPinObjectStore.GetIfExists(ctx, key)
 }
 
 func (s *galleryTestStore) PresignedGet(ctx context.Context, key string) (string, error) {
@@ -147,6 +153,76 @@ func (s *galleryTestStore) PresignedGet(ctx context.Context, key string) (string
 		return "", errors.New("signer unavailable")
 	}
 	return s.memoryPinObjectStore.PresignedGet(ctx, key)
+}
+
+func TestEndpointGallerySkipsObjectReadsForNullBlurhash(t *testing.T) {
+	store := &galleryTestStore{memoryPinObjectStore: newMemoryPinObjectStore()}
+	srv, q := buildTestServerWithPinStore(t, store)
+	defer srv.Close()
+	anon := &apiClient{base: srv.URL}
+	auth := anon.signup(t, "legacy_gallery_owner", "pw123")
+	owner := &apiClient{base: srv.URL, bearer: auth.AccessToken}
+	group := owner.createGroup(t, auth.UserID, "legacy_gallery_group", 0)
+
+	pinWithPinHash := uuid.New()
+	pinWithoutHash := uuid.New()
+	_, err := q.Pool().Exec(context.Background(), `
+		INSERT INTO pins (id, latitude, longitude, creation_date, update_date, creator_id, group_id, image_blurhash)
+		VALUES
+			($1::uuid, 48.0, 11.0, '2024-01-02'::timestamptz, '2024-01-02'::timestamptz, $3::uuid, $4::uuid, 'pin-fallback'),
+			($2::uuid, 48.1, 11.1, '2024-01-01'::timestamptz, '2024-01-01'::timestamptz, $3::uuid, $4::uuid, NULL)
+	`, pinWithPinHash, pinWithoutHash, auth.UserID, group)
+	if err != nil {
+		t.Fatalf("seed legacy pins: %v", err)
+	}
+	_, err = q.Pool().Exec(context.Background(), `
+		INSERT INTO pin_photos (id, pin_id, contributor_id, contributor_username, image_key, observed_at, is_original, image_blurhash)
+		VALUES
+			($1::uuid, $1::uuid, $3::uuid, 'legacy_gallery_owner', 'pins/' || $1 || '.png', '2024-01-02'::timestamptz, TRUE, NULL),
+			($2::uuid, $2::uuid, $3::uuid, 'legacy_gallery_owner', 'pins/' || $2 || '.png', '2024-01-01'::timestamptz, TRUE, NULL)
+	`, pinWithPinHash, pinWithoutHash, auth.UserID)
+	if err != nil {
+		t.Fatalf("seed legacy pin_photos: %v", err)
+	}
+
+	store.getCalls = 0
+	resp := owner.do(t, "GET", "/api/v2/gallery/photos?userId="+auth.UserID+"&limit=100", nil)
+	if resp.StatusCode != 200 {
+		t.Fatalf("gallery status: %d", resp.StatusCode)
+	}
+	var page struct {
+		Items []struct {
+			Photo struct {
+				ID            string  `json:"id"`
+				ImageBlurhash *string `json:"imageBlurhash"`
+			} `json:"photo"`
+		} `json:"items"`
+	}
+	decode(t, resp, &page)
+	resp.Body.Close()
+	if store.getCalls != 0 {
+		t.Fatalf("gallery triggered %d object reads for NULL blurhash rows, want 0", store.getCalls)
+	}
+	if len(page.Items) != 2 {
+		t.Fatalf("gallery items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].Photo.ID != pinWithPinHash.String() || page.Items[0].Photo.ImageBlurhash == nil || *page.Items[0].Photo.ImageBlurhash != "pin-fallback" {
+		t.Fatalf("expected fallback to pin blurhash, got %+v", page.Items[0].Photo)
+	}
+	if page.Items[1].Photo.ID != pinWithoutHash.String() || page.Items[1].Photo.ImageBlurhash != nil {
+		t.Fatalf("expected nil blurhash without S3 backfill, got %+v", page.Items[1].Photo)
+	}
+
+	resp = owner.do(t, "POST", "/api/v2/photos/resolve", map[string]any{
+		"photoIds": []string{pinWithPinHash.String(), pinWithoutHash.String()},
+	})
+	if resp.StatusCode != 200 {
+		t.Fatalf("resolve status: %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+	if store.getCalls != 0 {
+		t.Fatalf("resolve triggered %d object reads for NULL blurhash rows, want 0", store.getCalls)
+	}
 }
 
 func TestEndpointLargeUserAndGroupGalleries(t *testing.T) {

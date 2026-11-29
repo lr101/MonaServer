@@ -288,12 +288,21 @@ class SyncingService extends _$SyncingService {
     profilePinIds.removeAll(profileDeletedPinIds);
 
     if (!isCurrent()) return;
-    final pinsToCache = changedPins.values
+    final syncedProfileDtos = changedPins.values
         .where((pin) => !profileDeletedPinIds.contains(pin.id))
+        .toList();
+    final pinsToCache = syncedProfileDtos
         .map((pin) => PinEntity.fromDto(pin, false, keepAlive: true))
         .toList();
     await _pinRepository.putMultiple(pinsToCache);
     if (!isCurrent()) return;
+    final authoredProfileDtos = syncedProfileDtos
+        .where((pin) => pin.creationUser == userId)
+        .toList();
+    if (authoredProfileDtos.isNotEmpty) {
+      await photoLibrary.ingestOriginals(authoredProfileDtos);
+      if (!isCurrent()) return;
+    }
     final additionalDeletedPinIds = profileDeletedPinIds
         .difference(deletedPinIds)
         .toList();

@@ -17,6 +17,7 @@ import 'package:buff_lisa/features/group_overview/presentation/user_group_overvi
 import 'package:buff_lisa/features/group_search/presentation/group_search.dart';
 import 'package:buff_lisa/features/map_home/presentation/osm_copyright.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
+import 'package:buff_lisa/features/navigation/presentation/adaptive_navigation.dart';
 import 'package:buff_lisa/features/navigation/presentation/navigation.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/pin/presentation/view_image.dart';
@@ -243,205 +244,212 @@ final routerProvider = Provider<GoRouter>((ref) {
             LogoutScreen(isCacheOnly: state.extra as bool? ?? false),
       ),
 
-      GoRoute(
-        path: '/home',
-        name: 'home',
-        builder: (contet, state) => const Navigation(),
-      ),
-
-      // --- CAMERA FLOW (Passing complex data via 'extra') ---
-      GoRoute(
-        path: '/camera/select-location',
-        name: 'selectLocation',
-        builder: (context, state) {
-          final image = _cameraImageFromRouteExtra(state.extra);
-          if (image == null) return _missingCameraImage(context);
-          final lat = state.uri.queryParameters['lat'];
-          final long = state.uri.queryParameters['long'];
-          final LatLng? latLng;
-          if (lat != null && long != null) {
-            latLng = LatLng(double.parse(lat), double.parse(long));
-          } else {
-            latLng = null;
-          }
-          return SelectLocation(image: image, center: latLng);
-        },
-      ),
-      GoRoute(
-        path: '/camera/upload',
-        name: 'imageUpload',
-        builder: (context, state) {
-          final image = _cameraImageFromRouteExtra(state.extra);
-          if (image == null) return _missingCameraImage(context);
-          return ImageUpload(
-            image: image,
-            position: LatLng(
-              double.parse(state.uri.queryParameters['lat']!),
-              double.parse(state.uri.queryParameters['long']!),
-            ),
-          );
-        },
-      ),
-
-      // --- GROUPS ---
-      GoRoute(
-        path: '/groups/search',
-        name: 'groupSearch',
-        builder: (context, state) => const GroupSearch(),
-      ),
-      GoRoute(
-        path: '/groups/create',
-        name: 'groupCreate',
-        builder: (context, state) => const GroupCreate(),
-      ),
-      // Path parameter used for the ID
-      GoRoute(
-        path: '/groups/:id',
-        name: 'groupOverview',
-        builder: (context, state) {
-          final groupId = state.pathParameters['id']!;
-          return UserGroupOverview(
-            groupId: groupId,
-            inviteUrl: state.uri.queryParameters['invite'],
-          );
-        },
-      ),
-      GoRoute(
-        path: '/groups/:id/settings',
-        name: 'groupSettings',
-        builder: (context, state) =>
-            GroupSettingsPage(groupId: state.pathParameters['id']!),
-      ),
-      GoRoute(
-        path: '/groups/:id/photos/:entryId',
-        name: 'groupPhotoFeed',
-        builder: (context, state) => GroupImageFeed(
-          groupId: state.pathParameters['id']!,
-          index: 0,
-          entryId: state.pathParameters['entryId'],
-        ),
-      ),
-      GoRoute(
-        path: '/groups/:id/images/:index',
-        name: 'groupImageFeed',
-        builder: (context, state) => GroupImageFeed(
-          groupId: state.pathParameters['id']!,
-          index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
-        ),
-      ),
-      GoRoute(
-        path: '/groups/:id/edit', // Passing DTO via extra
-        name: 'groupEdit',
-        builder: (context, state) =>
-            GroupEdit(groupid: state.pathParameters['id']!),
-      ),
-
-      // --- USERS ---
-      GoRoute(
-        path: '/users/:id',
-        name: 'userProfile',
-        builder: (context, state) =>
-            OtherUserProfile(userId: state.pathParameters['id']!),
-      ),
-      GoRoute(
-        path: '/users/:id/photos/:entryId',
-        name: 'userPhotoFeed',
-        builder: (context, state) => UserImageFeed(
-          userId: state.pathParameters['id']!,
-          index: 0,
-          entryId: state.pathParameters['entryId'],
-          userPinNotifier: userPinEntriesProvider(state.pathParameters['id']!),
-        ),
-      ),
-      GoRoute(
-        path: '/users/:id/images/:index',
-        name: 'userImageFeed',
-        builder: (context, state) {
-          final userId = state.pathParameters['id']!;
-          return UserImageFeed(
-            userId: userId,
-            index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
-            userPinNotifier: userPinEntriesProvider(userId),
-          );
-        },
-      ),
-
-      // --- PINS / IMAGES ---
-      GoRoute(
-        path: '/pins/:id',
-        name: 'viewImage',
-        builder: (context, state) => ViewImage(
-          pinId: state.pathParameters['id']!,
-          initialPhotoId: state.uri.queryParameters['photo'],
-        ),
-      ),
-
-      // --- SETTINGS & PROFILE ---
-      GoRoute(
-        path: '/settings',
-        name: 'settings',
-        builder: (context, state) => const Settings(),
+      ShellRoute(
+        builder: (context, state, child) => DesktopRailShell(child: child),
         routes: [
-          // These act as sub-routes: /settings/profile
           GoRoute(
-            path: 'profile',
-            name: "profileSettings",
-            builder: (context, state) => const ChangeProfile(),
+            path: '/home',
+            name: 'home',
+            builder: (contet, state) => const Navigation(),
+          ),
+
+          // --- CAMERA FLOW (Passing complex data via 'extra') ---
+          GoRoute(
+            path: '/camera/select-location',
+            name: 'selectLocation',
+            builder: (context, state) {
+              final image = _cameraImageFromRouteExtra(state.extra);
+              if (image == null) return _missingCameraImage(context);
+              final lat = state.uri.queryParameters['lat'];
+              final long = state.uri.queryParameters['long'];
+              final LatLng? latLng;
+              if (lat != null && long != null) {
+                latLng = LatLng(double.parse(lat), double.parse(long));
+              } else {
+                latLng = null;
+              }
+              return SelectLocation(image: image, center: latLng);
+            },
           ),
           GoRoute(
-            path: 'password',
-            name: "pswSettings",
-            builder: (context, state) => const ChangePassword(),
+            path: '/camera/upload',
+            name: 'imageUpload',
+            builder: (context, state) {
+              final image = _cameraImageFromRouteExtra(state.extra);
+              if (image == null) return _missingCameraImage(context);
+              return ImageUpload(
+                image: image,
+                position: LatLng(
+                  double.parse(state.uri.queryParameters['lat']!),
+                  double.parse(state.uri.queryParameters['long']!),
+                ),
+              );
+            },
+          ),
+
+          // --- GROUPS ---
+          GoRoute(
+            path: '/groups/search',
+            name: 'groupSearch',
+            builder: (context, state) => const GroupSearch(),
           ),
           GoRoute(
-            path: 'email',
-            name: "emailSettings",
-            builder: (context, state) => const ChangeEmailPage(),
+            path: '/groups/create',
+            name: 'groupCreate',
+            builder: (context, state) => const GroupCreate(),
+          ),
+          // Path parameter used for the ID
+          GoRoute(
+            path: '/groups/:id',
+            name: 'groupOverview',
+            builder: (context, state) {
+              final groupId = state.pathParameters['id']!;
+              return UserGroupOverview(
+                groupId: groupId,
+                inviteUrl: state.uri.queryParameters['invite'],
+              );
+            },
           ),
           GoRoute(
-            path: 'hidden-posts',
-            name: "hiddenPostSettings",
-            builder: (context, state) => const EditHiddenPosts(),
+            path: '/groups/:id/settings',
+            name: 'groupSettings',
+            builder: (context, state) =>
+                GroupSettingsPage(groupId: state.pathParameters['id']!),
           ),
           GoRoute(
-            path: 'hidden-users',
-            name: "hiddenUserSettings",
-            builder: (context, state) => const EditHiddenUsers(),
+            path: '/groups/:id/photos/:entryId',
+            name: 'groupPhotoFeed',
+            builder: (context, state) => GroupImageFeed(
+              groupId: state.pathParameters['id']!,
+              index: 0,
+              entryId: state.pathParameters['entryId'],
+            ),
           ),
           GoRoute(
-            path: 'delete-account',
-            name: "deleteSettings",
-            builder: (context, state) => const DeleteAccount(),
+            path: '/groups/:id/images/:index',
+            name: 'groupImageFeed',
+            builder: (context, state) => GroupImageFeed(
+              groupId: state.pathParameters['id']!,
+              index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+            ),
+          ),
+          GoRoute(
+            path: '/groups/:id/edit', // Passing DTO via extra
+            name: 'groupEdit',
+            builder: (context, state) =>
+                GroupEdit(groupid: state.pathParameters['id']!),
+          ),
+
+          // --- USERS ---
+          GoRoute(
+            path: '/users/:id',
+            name: 'userProfile',
+            builder: (context, state) =>
+                OtherUserProfile(userId: state.pathParameters['id']!),
+          ),
+          GoRoute(
+            path: '/users/:id/photos/:entryId',
+            name: 'userPhotoFeed',
+            builder: (context, state) => UserImageFeed(
+              userId: state.pathParameters['id']!,
+              index: 0,
+              entryId: state.pathParameters['entryId'],
+              userPinNotifier: userPinEntriesProvider(
+                state.pathParameters['id']!,
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/users/:id/images/:index',
+            name: 'userImageFeed',
+            builder: (context, state) {
+              final userId = state.pathParameters['id']!;
+              return UserImageFeed(
+                userId: userId,
+                index: int.tryParse(state.pathParameters['index'] ?? '') ?? 0,
+                userPinNotifier: userPinEntriesProvider(userId),
+              );
+            },
+          ),
+
+          // --- PINS / IMAGES ---
+          GoRoute(
+            path: '/pins/:id',
+            name: 'viewImage',
+            builder: (context, state) => ViewImage(
+              pinId: state.pathParameters['id']!,
+              initialPhotoId: state.uri.queryParameters['photo'],
+            ),
+          ),
+
+          // --- SETTINGS & PROFILE ---
+          GoRoute(
+            path: '/settings',
+            name: 'settings',
+            builder: (context, state) => const Settings(),
+            routes: [
+              // These act as sub-routes: /settings/profile
+              GoRoute(
+                path: 'profile',
+                name: "profileSettings",
+                builder: (context, state) => const ChangeProfile(),
+              ),
+              GoRoute(
+                path: 'password',
+                name: "pswSettings",
+                builder: (context, state) => const ChangePassword(),
+              ),
+              GoRoute(
+                path: 'email',
+                name: "emailSettings",
+                builder: (context, state) => const ChangeEmailPage(),
+              ),
+              GoRoute(
+                path: 'hidden-posts',
+                name: "hiddenPostSettings",
+                builder: (context, state) => const EditHiddenPosts(),
+              ),
+              GoRoute(
+                path: 'hidden-users',
+                name: "hiddenUserSettings",
+                builder: (context, state) => const EditHiddenUsers(),
+              ),
+              GoRoute(
+                path: 'delete-account',
+                name: "deleteSettings",
+                builder: (context, state) => const DeleteAccount(),
+              ),
+            ],
+          ),
+
+          // --- MISC ---
+          GoRoute(
+            path: '/achievements',
+            name: 'achievements',
+            builder: (context, state) =>
+                const UserProfile(initialTabIndex: 1, hasBackButton: true),
+          ),
+          GoRoute(
+            path: '/osm-copyright',
+            name: 'osmCopyright',
+            // Assuming you have a widget for this
+            builder: (context, state) => const OsmCopyright(),
+          ),
+          GoRoute(
+            path: '/report',
+            name: 'report',
+            builder: (context, state) {
+              return ReportIssuePage(
+                issueTypes:
+                    state.extra as List<String>? ??
+                    ["Bug", "Feature Request", "Other"],
+                groupId: state.uri.queryParameters['groupId'],
+                userId: state.uri.queryParameters['userId'],
+                pinId: state.uri.queryParameters['pinId'],
+              );
+            },
           ),
         ],
-      ),
-
-      // --- MISC ---
-      GoRoute(
-        path: '/achievements',
-        name: 'achievements',
-        builder: (context, state) =>
-            const UserProfile(initialTabIndex: 1, hasBackButton: true),
-      ),
-      GoRoute(
-        path: '/osm-copyright',
-        name: 'osmCopyright',
-        // Assuming you have a widget for this
-        builder: (context, state) => const OsmCopyright(),
-      ),
-      GoRoute(
-        path: '/report',
-        name: 'report',
-        builder: (context, state) {
-          return ReportIssuePage(
-            issueTypes:
-                state.extra as List<String>? ??
-                ["Bug", "Feature Request", "Other"],
-            groupId: state.uri.queryParameters['groupId'],
-            userId: state.uri.queryParameters['userId'],
-            pinId: state.uri.queryParameters['pinId'],
-          );
-        },
       ),
     ],
   );

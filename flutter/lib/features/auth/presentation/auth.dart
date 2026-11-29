@@ -235,12 +235,17 @@ class _AuthState extends ConsumerState<Auth> {
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: DecoratedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - 48).clamp(0.0, double.infinity),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: isLight
                       ? theme.colorScheme.surfaceContainerLowest
@@ -296,6 +301,7 @@ class _AuthState extends ConsumerState<Auth> {
                         theme,
                       ),
                     },
+                    ),
                   ),
                 ),
               ),
@@ -303,6 +309,7 @@ class _AuthState extends ConsumerState<Auth> {
           ),
         ),
       ),
+    ),
     );
   }
 
@@ -384,11 +391,9 @@ class _AuthState extends ConsumerState<Auth> {
           onSubmitted: (_) => _showPassword
               ? _passwordFocusNode.requestFocus()
               : _requestEmailLink(),
-          decoration: InputDecoration(
-            labelText: _showPassword ? 'Username' : 'Email or username',
-            hintText: _showPassword
-                ? 'Enter your username'
-                : 'name@example.com or handle',
+          decoration: const InputDecoration(
+            labelText: 'Email or username',
+            hintText: 'name@example.com or handle',
           ),
         ),
         SizedBox(height: _showPassword ? 14 : 16),
@@ -463,7 +468,7 @@ class _AuthState extends ConsumerState<Auth> {
                       : _requestEmailLink,
                   child: _busy
                       ? const _BusyLabel()
-                      : Text(_showPassword ? 'Sign in' : 'Continue'),
+                      : Text(_showPassword ? 'Sign in' : 'Send sign-in code'),
                 ),
               ),
             ],

@@ -150,7 +150,9 @@ class LikeButtonAnimatedState extends ConsumerState<LikeButtonAnimated>
 
     _isLiked = widget.isLiked;
 
-    _likeCount = widget.likeCount?.clamp(0, 1 << 53);
+    _likeCount = widget.likeCount == null
+        ? null
+        : (widget.likeCount! < 0 ? 0 : widget.likeCount!);
     _preLikeCount = _likeCount;
 
     _controller = AnimationController(
@@ -179,7 +181,9 @@ class LikeButtonAnimatedState extends ConsumerState<LikeButtonAnimated>
     final wasLiked = _isLiked;
     _preLikeCount = _likeCount;
     _isLiked = widget.isLiked ?? false;
-    _likeCount = widget.likeCount?.clamp(0, 1 << 53);
+    _likeCount = widget.likeCount == null
+        ? null
+        : (widget.likeCount! < 0 ? 0 : widget.likeCount!);
     if (!widget.animateLikeChanges) {
       _preLikeCount = _likeCount;
       _controller!.reset();

@@ -306,4 +306,65 @@ void main() {
       ['place'],
     );
   });
+  test(
+    'remounting gallery after refresh error retains cached entries and retry clears stale error immediately',
+    () async {
+      const scope = PhotoScope(userId: 'author');
+      await pins.put(pin('place'));
+      await histories.putMultiple({
+        'place': [photo('place', 'place', original: true)],
+      });
+      var fail = true;
+      Completer<GalleryPhotoPage>? pendingRetry;
+      fetch = (_, __) {
+        if (pendingRetry != null) return pendingRetry.future;
+        if (fail) return Future.error(ApiException(503, 'timeout'));
+        return Future.value(
+          GalleryPhotoPage(
+            items: [
+              GalleryPhotoRecord(
+                pin('place'),
+                photo('place', 'place', original: true),
+              ),
+            ],
+          ),
+        );
+      };
+
+      // Simulate a failed refresh while cached entries already exist in DB.
+      await owner.refreshGallery(scope);
+      expect(owner.gallery(scope).error, isA<ApiException>());
+
+      // Freshly mounting the provider must still expose the cached entries
+      // (hasValue == true) rather than hiding them behind a full-screen error.
+      final provider = userPinEntriesProvider('author');
+      final sub = container.listen(provider, (_, __) {});
+      addTearDown(sub.close);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      final state = container.read(provider);
+      expect(state.hasValue, isTrue);
+      expect(state.value!.map((entry) => entry.entryId), ['place']);
+
+      // Retrying must immediately clear the stale error while the request is in flight.
+      pendingRetry = Completer<GalleryPhotoPage>();
+      fail = false;
+      final retryFuture = owner.refreshGallery(scope);
+      expect(owner.gallery(scope).error, isNull);
+      pendingRetry.complete(
+        GalleryPhotoPage(
+          items: [
+            GalleryPhotoRecord(
+              pin('place'),
+              photo('place', 'place', original: true),
+            ),
+          ],
+        ),
+      );
+      await retryFuture;
+      await Future<void>.delayed(Duration.zero);
+      expect(owner.gallery(scope).error, isNull);
+      expect(container.read(provider).requireValue.single.entryId, 'place');
+    },
+  );
 }

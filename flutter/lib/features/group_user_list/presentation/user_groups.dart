@@ -46,7 +46,7 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
     final isLight = theme.brightness == Brightness.light;
     final isWide = MediaQuery.sizeOf(context).width >= 720;
     return CustomScaffold<GroupEntity>(
-      maxWidth: 880,
+      maxWidth: 1040,
       gridColumnsBuilder: (width) => width >= 720 ? 2 : 1,
       gridMainAxisExtent: 102,
       title: Row(
@@ -102,7 +102,7 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
                     shape: const StadiumBorder(),
                   ),
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('New group'),
+                  label: const Text('Create group'),
                 ),
               ),
             ]
@@ -119,14 +119,19 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
               const SizedBox(width: 8),
               Padding(
                 padding: const EdgeInsets.only(right: 16),
-                child: IconButton.filledTonal(
-                  tooltip: 'Create group',
-                  onPressed: () => context.pushNamed('groupCreate'),
-                  style: IconButton.styleFrom(
-                    backgroundColor: colors.surfaceContainerHigh,
-                    foregroundColor: colors.onSurface,
+                child: Tooltip(
+                  message: 'Create group',
+                  child: FilledButton.icon(
+                    onPressed: () => context.pushNamed('groupCreate'),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      shape: const StadiumBorder(),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Create'),
                   ),
-                  icon: const Icon(Icons.group_add_outlined),
                 ),
               ),
             ],

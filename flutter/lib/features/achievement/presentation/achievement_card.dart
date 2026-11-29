@@ -7,13 +7,17 @@ class AchievementTrackScope extends InheritedWidget {
     super.key,
     required this.icon,
     required this.title,
+    this.hasBulkCollect = false,
     required super.child,
   });
   final IconData icon;
   final String title;
+  final bool hasBulkCollect;
   @override
   bool updateShouldNotify(AchievementTrackScope oldWidget) =>
-      oldWidget.icon != icon || oldWidget.title != title;
+      oldWidget.icon != icon ||
+      oldWidget.title != title ||
+      oldWidget.hasBulkCollect != hasBulkCollect;
 }
 
 /// The same compact milestone surface for personal and group achievements.
@@ -255,13 +259,16 @@ class AchievementCard extends StatelessWidget {
         child: InkWell(
           onTap: () => _showDetails(context),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.sizeOf(context).width >= 820 ? 16 : 14,
+              vertical: MediaQuery.sizeOf(context).width >= 820 ? 12 : 8,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
+                  width: MediaQuery.sizeOf(context).width >= 820 ? 40 : 36,
+                  height: MediaQuery.sizeOf(context).width >= 820 ? 40 : 36,
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: isLight ? 0.16 : 0.22),
                     shape: BoxShape.circle,
@@ -269,7 +276,7 @@ class AchievementCard extends StatelessWidget {
                   child: Icon(
                     claimed ? Icons.check_circle_outline : scope.icon,
                     color: color,
-                    size: 18,
+                    size: MediaQuery.sizeOf(context).width >= 820 ? 20 : 18,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -283,34 +290,57 @@ class AchievementCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: MediaQuery.sizeOf(context).width >= 820
+                              ? 16
+                              : null,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${scope.title} · $status',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 3,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${scope.title} · $status',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontSize: MediaQuery.sizeOf(context).width >= 820
+                                  ? 14
+                                  : null,
+                              color: colors.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          if (reward != null)
+                            DefaultTextStyle.merge(
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize:
+                                    MediaQuery.sizeOf(context).width >= 820
+                                    ? 13.5
+                                    : null,
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              child: reward!,
+                            ),
+                        ],
                       ),
                       if (!claimed &&
                           !(ready && currentValue >= thresholdValue)) ...[
                         const SizedBox(height: 7),
                         LinearProgressIndicator(
                           value: progress.clamp(0, 1),
-                          color: ready
-                              ? colors.primary
-                              : colors.primary.withValues(alpha: 0.8),
+                          color: isLight
+                              ? const Color(0xFFD4740E)
+                              : colors.primary,
                           backgroundColor: colors.surfaceContainerHighest,
-                          minHeight: 3.5,
+                          minHeight: 5,
                           borderRadius: BorderRadius.circular(999),
                           semanticsLabel: '$title progress',
                         ),
-                      ],
-                      if (reward != null) ...[
-                        const SizedBox(height: 5),
-                        reward!,
                       ],
                     ],
                   ),
@@ -318,19 +348,42 @@ class AchievementCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 if (ready)
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 7,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: MediaQuery.sizeOf(context).width >= 820
+                          ? 15
+                          : 13,
+                      vertical: MediaQuery.sizeOf(context).width >= 820 ? 8 : 6,
                     ),
                     decoration: BoxDecoration(
-                      color: colors.primary,
+                      color: scope.hasBulkCollect
+                          ? colors.primary.withValues(
+                              alpha: isLight ? 0.24 : 0.22,
+                            )
+                          : (isLight
+                                ? colors.primaryContainer
+                                : colors.primary),
+                      border: scope.hasBulkCollect
+                          ? Border.all(
+                              color: colors.primary.withValues(
+                                alpha: isLight ? 0.62 : 0.56,
+                              ),
+                              width: 1.2,
+                            )
+                          : null,
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
                       'Collect',
                       style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: MediaQuery.sizeOf(context).width >= 820
+                            ? 14
+                            : null,
                         fontWeight: FontWeight.w700,
-                        color: colors.onPrimary,
+                        color: scope.hasBulkCollect
+                            ? colors.primaryOnSurface
+                            : (isLight
+                                  ? colors.onPrimaryContainer
+                                  : colors.onPrimary),
                       ),
                     ),
                   )

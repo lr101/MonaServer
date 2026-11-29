@@ -14,9 +14,9 @@ import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_sca
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 
 class UserProfile extends ConsumerStatefulWidget {
   const UserProfile({
@@ -59,6 +59,7 @@ class _UserProfileState extends ConsumerState<UserProfile>
 
     final xp = ref.watch(userXpProvider(userId)).value;
     final progress = xp == null ? null : XpLevelProgress.fromDto(xp);
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
     return CustomAvatarScaffold(
       avatarBuilder: progress == null
           ? null
@@ -76,9 +77,23 @@ class _UserProfileState extends ConsumerState<UserProfile>
       actions: _buildActions(context),
       hasBackButton: widget.hasBackButton,
       profileQuickViewBoxes: _buildQuickStats(userId),
+      wideHeaderContext: _buildWideHeaderContext(currentUser, progress),
       bottom: TabBar(
         controller: _tabController,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+        isScrollable: isWide,
+        tabAlignment: isWide ? TabAlignment.start : TabAlignment.fill,
+        padding: EdgeInsets.zero,
+        labelPadding: EdgeInsets.symmetric(horizontal: isWide ? 16 : 8),
+        labelStyle: TextStyle(
+          fontFamily: 'Signika',
+          fontSize: isWide ? 15 : 14,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: 'Signika',
+          fontSize: isWide ? 15 : 14,
+          fontWeight: FontWeight.w500,
+        ),
         tabs: const [
           Tab(
             child: Row(
@@ -108,7 +123,7 @@ class _UserProfileState extends ConsumerState<UserProfile>
         children: [
           ImageGrid(
             pinProvider: profileGridEntriesProvider(userId),
-            header: _buildBioHeader(currentUser),
+            header: isWide ? null : _buildBioHeader(currentUser),
             onRefresh: () => ref
                 .read(photoLibraryProvider)
                 .refreshGallery(PhotoScope(userId: userId)),
@@ -173,32 +188,42 @@ class _UserProfileState extends ConsumerState<UserProfile>
           builder: (context, ref, _) {
             final sticks = ref.watch(
               profileGridEntriesProvider(userId).select(
-                (pins) => pins.whenOrNull(
-                  data: (entries) =>
-                      countUniqueContributedSticks(entries).toString(),
-                ),
+                (pins) => pins.hasValue
+                    ? countUniqueContributedSticks(pins.value!)
+                    : null,
               ),
             );
-            return _statItem("Sticks", sticks ?? "---", isWide: isWide);
+            return _statItem(
+              sticks == 1 ? "Pin" : "Pins",
+              sticks?.toString() ?? "---",
+              isWide: isWide,
+            );
           },
         ),
         Consumer(
           builder: (context, ref, _) {
             final groups = ref.watch(
-              userGroupServiceProvider.select(
-                (value) => value.value?.length.toString(),
-              ),
+              userGroupServiceProvider.select((value) => value.value?.length),
             );
-            return _statItem("Groups", groups ?? "---", isWide: isWide);
+            return _statItem(
+              groups == 1 ? "Group" : "Groups",
+              groups?.toString() ?? "---",
+              isWide: isWide,
+            );
           },
         ),
         Consumer(
           builder: (context, ref, _) {
             final likeCount = ref.watch(
-              userLikeServiceProvider(userId)
-                  .select((value) => value.value?.likeCount.toString()),
+              userLikeServiceProvider(
+                userId,
+              ).select((value) => value.value?.likeCount),
             );
-            return _statItem("Likes", likeCount ?? "-", isWide: isWide);
+            return _statItem(
+              likeCount == 1 ? "Like" : "Likes",
+              likeCount?.toString() ?? "-",
+              isWide: isWide,
+            );
           },
         ),
       ],
@@ -214,7 +239,7 @@ class _UserProfileState extends ConsumerState<UserProfile>
           value,
           style: TextStyle(
             fontWeight: FontWeight.w800,
-            fontSize: isWide ? 22 : 20,
+            fontSize: isWide ? 24 : 20,
             height: 1.15,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -223,12 +248,33 @@ class _UserProfileState extends ConsumerState<UserProfile>
         Text(
           label,
           style: TextStyle(
-            fontSize: isWide ? 13.5 : 12.5,
+            fontSize: isWide ? 14 : 12.5,
             fontWeight: FontWeight.w500,
             color: colors.onSurfaceVariant,
           ),
         ),
       ],
+    );
+  }
+
+  Widget? _buildWideHeaderContext(
+    AsyncValue<UserEntity?> currentUser,
+    XpLevelProgress? progress,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final description = currentUser.value?.description?.trim();
+    final hasBio = description != null && description.isNotEmpty;
+    if (!hasBio) return null;
+    return Text(
+      description,
+      maxLines: 3,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        fontSize: 15,
+        color: colors.onSurface,
+        height: 1.4,
+      ),
     );
   }
 

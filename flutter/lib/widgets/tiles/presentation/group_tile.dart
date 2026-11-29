@@ -51,7 +51,7 @@ class GroupTile extends ConsumerWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               fontSize: inGrid ? 16 : 15,
               height: 1.2,
             ),
@@ -90,11 +90,11 @@ class GroupTile extends ConsumerWidget {
       ),
       leading: SmallProfilePicture.group(
         groupId: groupDto.groupId,
-        radius: inGrid ? 25 : 23,
+        radius: 21,
         imageUrl: imageUrl,
         cachedImageOnly: userCachedImage,
         loadImage: loadImage,
-        placeholderAvatar: !loadImage ? const CircleAvatar(radius: 23) : null,
+        placeholderAvatar: !loadImage ? const CircleAvatar(radius: 24) : null,
       ),
     );
     if (inGrid) {

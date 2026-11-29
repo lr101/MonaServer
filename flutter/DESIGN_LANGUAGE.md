@@ -104,17 +104,50 @@ surround. The form scrolls behind it with measured trailing clearance. Keep
 the action visible above the keyboard; show saving progress and persistent,
 recoverable errors beside it. See [capture uploads](../docs/ui-capture-upload/README.md).
 
+The November 2026 polish pass consolidates light and dark themes around the
+locked **Slate & Amber** brand palette (`#FFB77C` / `#E88F1D` / `#8A4B00` on
+light), full-viewport wide desktop layouts (removing the legacy black web
+pillarbox), and map-first clarity:
+- **Map top HUD & filter:** A split-corner game HUD leaves the center map
+  horizon open: top-left shows a compact player progression pill (avatar inside
+  a radial amber XP ring with `Lv N` badge, username, XP telemetry, and mini
+  progress bar, tapping through to Profile), while top-right groups circular
+  floating **Achievements** (with an amber count badge whenever rewards are
+  ready to collect) and **Filter** (with an active-filter dot) icon buttons.
+  The `All groups` / `Only my pins` scope selector stays inside the `Map filter`
+  overlay (bottom sheet on phone; anchored popover beneath the top-right trigger
+  on wide desktop).
+- **Selected pin & rankings:** Selecting a pin highlights its marker with an
+  elevated amber teardrop halo and opens a floating preview card (`428 px` max
+  width on wide desktop, up to 2 title lines) with artwork thumbnail, group,
+  age, author, and one dominant `View details` action beside secondary `Open
+  group` and like controls. Rankings sits in a floating bottom-left card on
+  wide desktop and a dock-aligned tray on phone, sized to its content when
+  empty with a forced-refresh retry control.
+- **Map contrast:** Unselected markers always paint at least a `2 px` contrast
+  outline so dark group images stay legible on dark map tiles. Dark mode
+  applies a cool dark-slate raster color filter that preserves street names and
+  road hierarchy. Numbered cluster badges use a centered `48 × 48` hit target.
+- **Wide desktop layouts (`≥ 600–820 dp`):** The expanded rail uses full-row
+  rounded selection pills. Feed renders in two columns; Pin details uses a
+  two-pane split with the artwork on the left and grouped metadata + map
+  preview with embedded `Open on map` CTA on the right. Profile and Group
+  overview place the bio/description and stats inside a single wide horizontal
+  header card (on phone, member Group overview keeps full description inside
+  Group settings to avoid repeating it above the tabs). Settings, Group search,
+  and Group forms center inside constrained single-column widths (`620–680 px`).
+
 ## Implemented foundations
 
 | Element | Current source and visual role | Guidance for new work |
 | --- | --- | --- |
-| Theme | [`MaterialTheme`](lib/util/theme/data/material_theme.dart) uses Material 3 and light/dark `ColorScheme`s. Light surface is `#F4F6F8`; dark surface is `#121519`. | Use `Theme.of(context).colorScheme` and themed components before adding literal colors. Treat dark and light as first-class states. |
-| Brand accent | `primary` is peach `#FFB77C` in both themes; `onPrimary` is dark brown `#4B2800`. The light theme also defines a stronger orange container `#E88F1D`. | Peach works as a filled action or selected background with dark foreground. Do not assume it is readable as small text or an icon on a light surface. Check the actual foreground/background pair. |
+| Theme | [`MaterialTheme`](lib/util/theme/data/material_theme.dart) uses Material 3 and light/dark `ColorScheme`s. Light surface is `#F4F6F9`; dark surface is `#13161B`. | Use `Theme.of(context).colorScheme` and themed components before adding literal colors. Treat dark and light as first-class states. |
+| Brand accent | Slate & Amber palette: `primary` is `#FFB77C`, `onPrimary` is `#4B2800`, light `primaryContainer` is `#E88F1D`, and `primaryOnSurface` is `#8A4B00` on light for AA text/icon contrast. | Use `primaryOnSurface` for orange text or icons on light surfaces; use filled amber containers with dark foreground for primary CTAs. |
 | Supporting colors | Slate blue-gray is `secondary`; teal is `tertiary`. On-surface and outline roles are neutral. | Use these semantic roles sparingly. A group pin's customizable palette is content identity, not a second app-wide accent system. |
-| Type | [`pubspec.yaml`](pubspec.yaml) bundles variable **Signika**; the theme applies it to `TextTheme`. | Use theme text styles and deliberate weight/size hierarchy. Avoid a platform-widget default font quietly replacing the app's type. Keep labels readable when text scales. |
-| Shape and spacing | The theme uses 12px input corners, 16px card corners, and 16px input padding. Screens commonly use 16px horizontal gutters and 8/12/16px gaps. | Follow these as current working patterns, not a rigid token scale. Keep alignment and grouping consistent within a screen; do not add one-off dimensions without a layout reason. |
-| Navigation | [`Navigation`](lib/features/navigation/presentation/navigation.dart) uses five destinations: Groups, Camera, Map, Feed, Profile. Compact windows use a centered, floating icon-only capsule; windows at least 600 logical pixels wide use a scrollable labeled rail. | Keep active state recognizable through icon size, filled shape and selection pill. Keep tooltip and accessibility labels for icon-only navigation. New secondary navigation should have a clear relationship to its content. |
-| Web frame | [`MyApp`](lib/app/app.dart) centers the app on black, with a 450px cap on compact windows and a 1000px cap on wider windows. | Treat the black frame as an implementation constraint, not a brand token. Review wider layouts intentionally. |
+| Type | [`pubspec.yaml`](pubspec.yaml) bundles variable **Signika**; the theme applies it across `TextTheme` including Settings and dialogs. | Use theme text styles and deliberate weight/size hierarchy. Avoid a platform-widget default font quietly replacing the app's type. Keep labels readable when text scales. |
+| Shape and spacing | The theme uses 12–14px input corners, 16–24px card corners, and 16px input padding. Screens commonly use 16–24px horizontal gutters and 8/12/16px gaps. | Follow these as current working patterns, not a rigid token scale. Keep alignment and grouping consistent within a screen; do not add one-off dimensions without a layout reason. |
+| Navigation | [`Navigation`](lib/features/navigation/presentation/navigation.dart) uses five destinations: Groups, Camera, Map, Feed, Profile. Compact windows use a centered, floating icon-only capsule with no painted footer; windows at least 600 logical pixels wide use a collapsible labeled rail with full-row selection pills. | Keep active state recognizable through icon size, filled shape and selection pill. Keep tooltip and accessibility labels for icon-only navigation. New secondary navigation should have a clear relationship to its content. |
+| Viewport | [`MyApp`](lib/app/app.dart) renders edge-to-edge across the viewport on both phone and desktop web; individual screens apply semantic max-width constraints (`620–680 px` forms/settings, `1040 px` grids/feeds, full-bleed Map). | Let Map fill the full desktop pane beside the rail; constrain reading, search, and form columns rather than letterboxing the entire app. |
 
 ## Component and interaction language
 
@@ -207,15 +240,13 @@ labels, focus, and contrast as part of the rendered interaction, not just the
 static screenshot. Use focused widget/golden tests for deterministic components
 and a running app for navigation, map, camera, and cross-screen behavior.
 
-Do **not** infer a design rule from these current exceptions:
+Historical exceptions resolved in the November 2026 polish pass (do **not**
+reintroduce these):
 
-- Light-theme peach labels have weak contrast on the light surface.
-- Settings uses a different font, blue headings, and raised white cards.
-- Primary form actions, screen-specific text fields, and sheet heights vary by screen.
-- The desktop web view still has a bounded content area on black; adaptive
-  map/detail and feed layouts need further review.
-- Achievement cards overload the page while concealing reward meaning, and
-  the pin editor can preview one style while a different one is active.
+- Light-theme peach labels on light surfaces (resolved via `primaryOnSurface` `#8A4B00`).
+- Settings using a separate font, blue headings, and mismatched card chrome (unified on Signika and Material 3 neutral surfaces).
+- Bounded black desktop pillarbox frame around the web app (replaced with full-viewport adaptive layouts).
+- Achievement carousels concealing reward meaning (replaced with Ready to collect / Next up / Collected rows and explicit reward badges).
 
 These are recorded in the two reviews linked above. A review should distinguish
 an existing implementation, a deliberate design choice, and a proposed fix.

@@ -1,7 +1,9 @@
+import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/navigation/presentation/adaptive_navigation.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_scaffold.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -341,4 +343,70 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.getRect(indicator), end);
   });
+
+  testWidgets(
+    'DesktopRailShell pops imperatively pushed drill-down routes on rail tap',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          ShellRoute(
+            builder: (context, state, child) => DesktopRailShell(child: child),
+            routes: [
+              GoRoute(
+                path: '/home',
+                name: 'home',
+                builder: (context, state) => Consumer(
+                  builder: (context, ref, _) {
+                    final index = ref.watch(navigationStateProvider);
+                    return Scaffold(
+                      body: Column(
+                        children: [
+                          Text('Home tab $index'),
+                          ElevatedButton(
+                            onPressed: () => context.pushNamed('detail'),
+                            child: const Text('Open detail'),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              GoRoute(
+                path: '/detail',
+                name: 'detail',
+                builder: (context, state) =>
+                    const Scaffold(body: Text('Detail screen')),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(child: MaterialApp.router(routerConfig: router)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Home tab 2'), findsOneWidget);
+      await tester.tap(find.text('Open detail'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detail screen'), findsOneWidget);
+      expect(find.byType(NavigationRail), findsOneWidget);
+
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Detail screen'), findsNothing);
+      expect(find.text('Home tab 4'), findsOneWidget);
+    },
+  );
 }

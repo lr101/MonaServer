@@ -1,8 +1,8 @@
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/custom_feed.dart';
-import 'package:buff_lisa/widgets/group_selector/presentation/top_status_bar.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:buff_lisa/widgets/group_selector/presentation/group_filter.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ActiveGroupFeed extends ConsumerStatefulWidget {
   const ActiveGroupFeed({super.key});
@@ -16,6 +16,9 @@ class _ActiveGroupFeedState extends ConsumerState<ActiveGroupFeed>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
+    final theme = Theme.of(context);
 
     return SafeArea(
       bottom: false,
@@ -31,13 +34,28 @@ class _ActiveGroupFeedState extends ConsumerState<ActiveGroupFeed>
             floating: true,
             snap: true,
             automaticallyImplyLeading: false,
-            toolbarHeight: 64,
             flexibleSpace: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 880),
-                child: const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 8, 16, 6),
-                  child: TopStatusBar(showUserLevel: false),
+                constraints: BoxConstraints(maxWidth: isWide ? 1040 : 552),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Feed',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 20,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const GroupFilterWidget(showLabel: true),
+                    ],
+                  ),
                 ),
               ),
             ),

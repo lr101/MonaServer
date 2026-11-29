@@ -74,8 +74,14 @@ class _GroupEditState extends ConsumerState<GroupEdit> {
             );
         if (result == null && context.mounted) {
           if (widget.embedded) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(const SnackBar(content: Text('Group updated.')));
+            final bottomInset = MediaQuery.paddingOf(context).bottom;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text('Group updated.'),
+                behavior: SnackBarBehavior.floating,
+                margin: EdgeInsets.fromLTRB(16, 0, 16, 86 + bottomInset),
+              ),
+            );
           } else {
             Navigator.of(context).pop();
           }
