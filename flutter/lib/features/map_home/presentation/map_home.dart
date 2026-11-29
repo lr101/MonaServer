@@ -2,7 +2,6 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/geojson_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
-import 'package:buff_lisa/features/map_home/presentation/circle_with_indicator.dart';
 import 'package:buff_lisa/features/map_home/presentation/join_group_hint.dart';
 import 'package:buff_lisa/features/map_home/presentation/osm_copyright.dart';
 import 'package:buff_lisa/features/map_home/presentation/pin_cluster_preview_marker.dart';
@@ -12,6 +11,7 @@ import 'package:buff_lisa/features/navigation/presentation/floating_navigation_d
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
+import 'package:buff_lisa/widgets/custom_marker/presentation/map_marker_bitmaps.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/map_top_bar.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +61,11 @@ class _MapHomeState extends ConsumerState<MapHome>
   List<Marker>? _lastSourceMarkers;
   String? _lastFilteredSelectedPinId;
   List<Marker> _cachedClusterMarkers = const [];
+  // The cluster layer calls its builder for every visible cluster on every
+  // pan/zoom frame. Returning the same widget for an unchanged cluster lets
+  // Flutter skip rebuilding it. Reset on each MapHome build so theme or
+  // marker changes still reach the bubbles.
+  Expando<Widget> _clusterBubbles = Expando('map-cluster-bubbles');
 
   static const double maxMapZoom = 18;
 
@@ -130,14 +135,14 @@ class _MapHomeState extends ConsumerState<MapHome>
     );
     final selectedPin = _reconcileSelectedPin(mapState.markers);
     final clusterMarkers = _clusterMarkersFor(mapState.markers, selectedPin);
+    _clusterBubbles = Expando('map-cluster-bubbles');
     return Stack(
       children: [
         Positioned.fill(
           child: FlutterMap(
             mapController: _controller,
             options: MapOptions(
-              backgroundColor:
-                  Theme.of(context).brightness == Brightness.dark
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
                   ? const Color(0xFF1E242C)
                   : const Color(0xFFECEEEB),
               minZoom: 2,
@@ -154,7 +159,8 @@ class _MapHomeState extends ConsumerState<MapHome>
                 ref.read(districtServiceProvider.notifier).refetch();
               },
               onMapEvent: (event) {
-                if (event is MapEventDoubleTapZoomEnd) {
+                if (event is MapEventDoubleTapZoomEnd ||
+                    event is MapEventScrollWheelZoom) {
                   ref.read(districtServiceProvider.notifier).refetch();
                 }
               },
@@ -180,6 +186,7 @@ class _MapHomeState extends ConsumerState<MapHome>
                 flags:
                     InteractiveFlag.pinchZoom |
                     InteractiveFlag.doubleTapZoom |
+                    InteractiveFlag.scrollWheelZoom |
                     InteractiveFlag.drag,
               ),
             ),
@@ -204,10 +211,7 @@ class _MapHomeState extends ConsumerState<MapHome>
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: const Color(0xFF1A73E8),
-                            border: Border.all(
-                              color: Colors.white,
-                              width: 2.5,
-                            ),
+                            border: Border.all(color: Colors.white, width: 2.5),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.28),
@@ -234,25 +238,11 @@ class _MapHomeState extends ConsumerState<MapHome>
                     color: Colors.transparent,
                   ),
                   onMarkerTap: onMarkerTab,
-                  builder: (context, markers) {
-                    final pins = markers
-                        .whereType<CustomMarkerWidget>()
-                        .map((marker) => marker.pinDto)
-                        .toList();
-                    final clusterKey = _clusterKey(markers);
-                    final clusterCenter = _clusterCenter(markers);
-                    void onCountTap() => _onClusterNumberPressed(
-                      clusterKey,
-                      clusterCenter,
-                      pins,
-                      markerSignature,
-                    );
-                    return CircleWithIndicator(
-                      color: Theme.of(context).highlightColor,
-                      number: markers.length,
-                      onTap: onCountTap,
-                    );
-                  },
+                  builder: (context, markers) =>
+                      _clusterBubbles[markers] ??= MapClusterBubble(
+                        count: markers.length,
+                        onTap: () => _onClusterNumberPressed(markers),
+                      ),
                 ),
               ),
               if (selectedPin != null)
@@ -260,7 +250,10 @@ class _MapHomeState extends ConsumerState<MapHome>
                   markers: [
                     Marker(
                       key: ValueKey('selected-pin-marker-${selectedPin.pinId}'),
-                      point: LatLng(selectedPin.latitude, selectedPin.longitude),
+                      point: LatLng(
+                        selectedPin.latitude,
+                        selectedPin.longitude,
+                      ),
                       width: 68,
                       height: 78,
                       alignment: Alignment.topCenter,
@@ -288,7 +281,9 @@ class _MapHomeState extends ConsumerState<MapHome>
                                         color: Colors.black.withValues(
                                           alpha: isLight ? 0.28 : 0.55,
                                         ),
-                                        borderRadius: BorderRadius.circular(999),
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -519,12 +514,7 @@ class _MapHomeState extends ConsumerState<MapHome>
         ),
         SafeArea(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              hasDock ? 8 : 16,
-              16,
-              0,
-            ),
+            padding: EdgeInsets.fromLTRB(16, hasDock ? 8 : 16, 16, 0),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -542,9 +532,7 @@ class _MapHomeState extends ConsumerState<MapHome>
             right: hasDock ? 16 : null,
             bottom: hasDock ? bottomInset - 2 : 16 + bottomInset,
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: hasDock ? 420 : 428,
-              ),
+              constraints: BoxConstraints(maxWidth: hasDock ? 420 : 428),
               child: SelectedPinCard(
                 pin: selectedPin,
                 onOpenDetails: () => context.pushNamed(
@@ -662,14 +650,18 @@ class _MapHomeState extends ConsumerState<MapHome>
       LatLngBounds.fromPoints(markers.map((marker) => marker.point).toList())
           .center;
 
-  void _onClusterNumberPressed(
-    String clusterKey,
-    LatLng clusterCenter,
-    List<PinEntity> pins,
-    int markerSignature,
-  ) {
+  void _onClusterNumberPressed(List<Marker> markers) {
+    final clusterCenter = _clusterCenter(markers);
     final currentZoom = ref.read(mapZoomLevelProvider);
     if (currentZoom >= maxMapZoom) {
+      final pins = markers
+          .whereType<CustomMarkerWidget>()
+          .map((marker) => marker.pinDto)
+          .toList();
+      final clusterKey = _clusterKey(markers);
+      final markerSignature = _markerSignature(
+        ref.read(mapStatesProvider).markers,
+      );
       if (pins.isEmpty) return;
       final selection = _ClusterPreviewSelection(
         clusterKey: clusterKey,
@@ -830,7 +822,12 @@ class _SelectedPinTipPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final path = Path()
       ..moveTo(0, 0)
-      ..quadraticBezierTo(size.width * 0.25, size.height * 0.5, size.width / 2, size.height)
+      ..quadraticBezierTo(
+        size.width * 0.25,
+        size.height * 0.5,
+        size.width / 2,
+        size.height,
+      )
       ..quadraticBezierTo(size.width * 0.75, size.height * 0.5, size.width, 0)
       ..close();
     canvas.drawPath(path, Paint()..color = fillColor);

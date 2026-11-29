@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
@@ -8,9 +9,28 @@ import 'package:buff_lisa/features/progression/presentation/small_profile_pictur
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
+import 'package:buff_lisa/widgets/custom_marker/presentation/map_marker_bitmaps.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
+
+/// Grayscale filter applied to the group image of a pin marked gone.
+const ColorFilter pinGoneColorFilter = ColorFilter.matrix([
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0.2126, 0.7152, 0.0722, 0, 0, //
+  0, 0, 0, 1, 0, //
+]);
+
+String pinMarkerSemanticsLabel({
+  required bool isGone,
+  required MapPinDesign design,
+}) {
+  final designSuffix = design.style != 'classic'
+      ? ' · ${design.name} pin design'
+      : '';
+  return isGone ? 'Pin marked gone$designSuffix' : 'Pin$designSuffix';
+}
 
 class PinMarkerImage extends StatelessWidget {
   const PinMarkerImage({
@@ -29,38 +49,11 @@ class PinMarkerImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolvedDesign = design ?? MapPinDesign.forStyle(style);
-    final hasCustomDesign = resolvedDesign.style != 'classic';
     final pinImage = isGone
-        ? ColorFiltered(
-            colorFilter: const ColorFilter.matrix([
-              0.2126,
-              0.7152,
-              0.0722,
-              0,
-              0,
-              0.2126,
-              0.7152,
-              0.0722,
-              0,
-              0,
-              0.2126,
-              0.7152,
-              0.0722,
-              0,
-              0,
-              0,
-              0,
-              0,
-              1,
-              0,
-            ]),
-            child: image,
-          )
+        ? ColorFiltered(colorFilter: pinGoneColorFilter, child: image)
         : image;
     return Semantics(
-      label: isGone
-          ? 'Pin marked gone${hasCustomDesign ? ' · ${resolvedDesign.name} pin design' : ''}'
-          : 'Pin${hasCustomDesign ? ' · ${resolvedDesign.name} pin design' : ''}',
+      label: pinMarkerSemanticsLabel(isGone: isGone, design: resolvedDesign),
       image: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -104,7 +97,7 @@ class PinMarkerImage extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     Positioned.fromRect(
-                      rect: _mapPinCircleRect(
+                      rect: mapPinCircleRect(
                         Size(width - strokeWidth, height - strokeWidth),
                       ).shift(Offset(strokeWidth / 2, strokeWidth / 2)),
                       child: ClipOval(child: pinImage),
@@ -203,7 +196,7 @@ class PinMarkerImage extends StatelessWidget {
   }
 }
 
-class CustomMarkerContent extends ConsumerWidget {
+class CustomMarkerContent extends ConsumerStatefulWidget {
   static const double markerWidth = 36;
   static const double markerHeight = 42;
   static const double markerHitTargetWidth = 48;
@@ -214,33 +207,75 @@ class CustomMarkerContent extends ConsumerWidget {
   const CustomMarkerContent({super.key, required this.pinDto});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CustomMarkerContent> createState() =>
+      _CustomMarkerContentState();
+}
+
+class _CustomMarkerContentState extends ConsumerState<CustomMarkerContent> {
+  void _onBitmapReady() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pinDto = widget.pinDto;
     final group = ref.watch(groupMetadataProvider(pinDto.groupId)).value;
     final catalog = ref
         .watch(groupPinDesignCatalogProvider(pinDto.groupId))
         .value;
     final style = group?.pinStyle ?? 'classic';
     final design = MapPinDesign.forCatalog(catalog, style);
-    final markerImage = PinMarkerImage(
-      isGone: pinDto.isGone,
-      style: style,
-      design: design,
-      image: Image.memory(
+    final Uint8List imageBytes =
         ref.watch(groupProfilePictureSmallByIdProvider(pinDto.groupId)).value ??
-            ref.read(defaultErrorImageProvider),
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-      ),
+        ref.read(defaultErrorImageProvider);
+    // Dense maps repaint every visible marker on each pan/zoom frame, so draw
+    // a cached bitmap once the group image is decoded.
+    final bitmap = MapMarkerBitmaps.pin(
+      imageBytes: imageBytes,
+      design: design,
+      isGone: pinDto.isGone,
+      isDark: Theme.of(context).brightness == Brightness.dark,
+      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+      onReady: _onBitmapReady,
     );
+    final Widget markerImage = bitmap == null
+        ? PinMarkerImage(
+            isGone: pinDto.isGone,
+            style: style,
+            design: design,
+            image: Image.memory(
+              imageBytes,
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+            ),
+          )
+        : Semantics(
+            label: pinMarkerSemanticsLabel(
+              isGone: pinDto.isGone,
+              design: design,
+            ),
+            image: true,
+            child: CustomPaint(
+              key: ValueKey('pin-bitmap-${design.style}'),
+              size: const Size(
+                CustomMarkerContent.markerWidth,
+                CustomMarkerContent.markerHeight,
+              ),
+              painter: MarkerBitmapPainter(
+                bitmap,
+                margin: MapMarkerBitmaps.pinMargin,
+              ),
+            ),
+          );
 
     return SizedBox(
-      width: markerHitTargetWidth,
-      height: markerHitTargetHeight,
+      width: CustomMarkerContent.markerHitTargetWidth,
+      height: CustomMarkerContent.markerHitTargetHeight,
       child: Align(
         alignment: Alignment.bottomCenter,
         child: SizedBox(
-          width: markerWidth,
-          height: markerHeight,
+          width: CustomMarkerContent.markerWidth,
+          height: CustomMarkerContent.markerHeight,
           child: markerImage,
         ),
       ),
@@ -258,7 +293,7 @@ class _MapPinShadowPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final scale = size.width / 48;
     final pathSize = Size(size.width - strokeWidth, size.height - strokeWidth);
-    final path = _mapPinPath(
+    final path = mapPinPath(
       pathSize,
       design.shape,
     ).shift(Offset(strokeWidth / 2, strokeWidth / 2));
@@ -290,7 +325,7 @@ class _MapPinOutlinePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (strokeWidth <= 0) return;
     final pathSize = Size(size.width - strokeWidth, size.height - strokeWidth);
-    final path = _mapPinPath(
+    final path = mapPinPath(
       pathSize,
       design.shape,
     ).shift(Offset(strokeWidth / 2, strokeWidth / 2));
@@ -319,7 +354,7 @@ class _MapPinClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     final pathSize = Size(size.width - strokeWidth, size.height - strokeWidth);
-    return _mapPinPath(
+    return mapPinPath(
       pathSize,
       shape,
     ).shift(Offset(strokeWidth / 2, strokeWidth / 2));
@@ -330,7 +365,7 @@ class _MapPinClipper extends CustomClipper<Path> {
       oldClipper.shape != shape || oldClipper.strokeWidth != strokeWidth;
 }
 
-Path _mapPinPath(Size size, String shape) {
+Path mapPinPath(Size size, String shape) {
   final width = size.width;
   final height = size.height;
   final center = width / 2;
@@ -347,7 +382,7 @@ Path _mapPinPath(Size size, String shape) {
   }
 
   if (shape == 'circle') {
-    return Path()..addOval(_mapPinCircleRect(size));
+    return Path()..addOval(mapPinCircleRect(size));
   }
 
   return Path()
@@ -387,7 +422,7 @@ Path _mapPinPath(Size size, String shape) {
     ..close();
 }
 
-Rect _mapPinCircleRect(Size size) {
+Rect mapPinCircleRect(Size size) {
   final radius = math.min(size.width * .46, size.height * .42);
   final centerY = size.height - radius;
   return Rect.fromCircle(
