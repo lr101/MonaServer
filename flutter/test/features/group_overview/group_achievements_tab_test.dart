@@ -124,7 +124,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Sticks'), findsOneWidget);
+    expect(find.text('Pin'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
 
     await tester.tap(findTooltip('Achievements'));

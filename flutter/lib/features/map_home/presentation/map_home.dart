@@ -8,20 +8,21 @@ import 'package:buff_lisa/features/map_home/presentation/join_group_hint.dart';
 import 'package:buff_lisa/features/map_home/presentation/osm_copyright.dart';
 import 'package:buff_lisa/features/map_home/presentation/pin_cluster_preview_marker.dart';
 import 'package:buff_lisa/features/map_home/presentation/ranking_panel.dart';
+import 'package:buff_lisa/features/map_home/presentation/selected_pin_card.dart';
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
-import 'package:buff_lisa/widgets/group_selector/presentation/mode_selector.dart';
-import 'package:buff_lisa/widgets/group_selector/presentation/top_status_bar.dart';
+import 'package:buff_lisa/widgets/group_selector/presentation/map_top_bar.dart';
+import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:latlong2/latlong.dart' hide Path;
 
 class _ClusterPreviewSelection {
   const _ClusterPreviewSelection({
@@ -57,6 +58,7 @@ class _MapHomeState extends ConsumerState<MapHome>
   int? _previewMarkerSignature;
   _ClusterPreviewSelection? _pendingClusterPreview;
   bool _previewInvalidationScheduled = false;
+  PinEntity? _selectedPin;
 
   static const double maxMapZoom = 18;
 
@@ -94,14 +96,25 @@ class _MapHomeState extends ConsumerState<MapHome>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    ref.listen<PinEntity?>(mapFocusPinProvider, (_, next) {
+      if (next == null) return;
+      setState(() {
+        _selectedPin = next;
+        _openClusterKey = null;
+        _pendingClusterPreview = null;
+      });
+      setLocation(LatLng(next.latitude, next.longitude), 16);
+      ref.read(mapFocusPinProvider.notifier).clear();
+    });
     final panelHeaderSize = rankingHeaderHeight(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final hasDock =
         MediaQuery.sizeOf(context).width < 600 &&
         MediaQuery.viewInsetsOf(context).bottom == 0;
-    final navigationClearance = hasDock
-        ? navigationDockHeight + navigationDockMargin
-        : 0.0;
+    final trayBottom = hasDock
+        ? bottomInset - (navigationDockHeight + navigationDockMargin)
+        : bottomInset;
+    final navigationClearance = hasDock ? navigationDockHeight + 8.0 : 0.0;
     final mapState = ref.watch(mapStatesProvider);
     final initialZoom = ref.read(mapZoomLevelProvider);
     ref.watch(markerWindowStateProvider);
@@ -114,20 +127,27 @@ class _MapHomeState extends ConsumerState<MapHome>
     final previewSize = PinClusterPreviewMarker.sizeForCount(
       _previewPins.length,
     );
+    final selectedPin = _selectedPin;
     return Stack(
       children: [
         Positioned.fill(
           child: FlutterMap(
             mapController: _controller,
             options: MapOptions(
-              backgroundColor: Theme.of(context).brightness == Brightness.dark
-                  ? const Color(0xFF1A2029)
-                  : const Color(0xFFEAECE8),
+              backgroundColor:
+                  Theme.of(context).brightness == Brightness.dark
+                  ? const Color(0xFF1E242C)
+                  : const Color(0xFFECEEEB),
               minZoom: 2,
               maxZoom: maxMapZoom,
               initialZoom: initialZoom,
               keepAlive: true,
               initialCenter: ref.read(lastKnownLocationProvider),
+              onTap: (_, _) {
+                if (_selectedPin != null) {
+                  setState(() => _selectedPin = null);
+                }
+              },
               onPointerUp: (event, point) {
                 ref.read(districtServiceProvider.notifier).refetch();
               },
@@ -163,14 +183,59 @@ class _MapHomeState extends ConsumerState<MapHome>
             ),
             children: [
               CustomTileLayer(),
+              CurrentLocationLayer(
+                style: LocationMarkerStyle(
+                  markerSize: const Size.square(34),
+                  accuracyCircleColor: const Color(0x221A73E8),
+                  marker: Center(
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0x291A73E8),
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 15,
+                          height: 15,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: const Color(0xFF1A73E8),
+                            border: Border.all(
+                              color: Colors.white,
+                              width: 2.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                blurRadius: 5,
+                                offset: const Offset(0, 1.5),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               MarkerClusterLayerWidget(
                 options: MarkerClusterLayerOptions(
                   disableClusteringAtZoom: maxMapZoom.toInt(),
                   size: const Size(80, 80),
-                  maxClusterRadius: 120,
+                  maxClusterRadius: 44,
                   zoomToBoundsOnClick: false,
                   spiderfyCluster: false,
-                  markers: mapState.markers,
+                  markers: selectedPin == null
+                      ? mapState.markers
+                      : mapState.markers
+                            .where(
+                              (marker) =>
+                                  marker is! CustomMarkerWidget ||
+                                  marker.pinDto.pinId != selectedPin.pinId,
+                            )
+                            .toList(),
                   polygonOptions: const PolygonOptions(
                     color: Colors.transparent,
                   ),
@@ -196,7 +261,109 @@ class _MapHomeState extends ConsumerState<MapHome>
                   },
                 ),
               ),
-              const CurrentLocationLayer(),
+              if (selectedPin != null)
+                MarkerLayer(
+                  markers: [
+                    Marker(
+                      key: ValueKey('selected-pin-marker-${selectedPin.pinId}'),
+                      point: LatLng(selectedPin.latitude, selectedPin.longitude),
+                      width: 68,
+                      height: 78,
+                      alignment: Alignment.topCenter,
+                      child: IgnorePointer(
+                        child: Builder(
+                          builder: (context) {
+                            final theme = Theme.of(context);
+                            final colors = theme.colorScheme;
+                            final isLight =
+                                theme.brightness == Brightness.light;
+                            final accent = colors.primaryContainer;
+                            return SizedBox(
+                              width: 68,
+                              height: 78,
+                              child: Stack(
+                                alignment: Alignment.topCenter,
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Positioned(
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 14,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(
+                                          alpha: isLight ? 0.28 : 0.55,
+                                        ),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    bottom: 3,
+                                    child: CustomPaint(
+                                      size: const Size(20, 14),
+                                      painter: _SelectedPinTipPainter(
+                                        fillColor: accent,
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    top: 4,
+                                    child: Container(
+                                      width: 60,
+                                      height: 60,
+                                      padding: const EdgeInsets.all(3),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: accent,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: accent.withValues(
+                                              alpha: isLight ? 0.42 : 0.50,
+                                            ),
+                                            blurRadius: 14,
+                                            spreadRadius: 2,
+                                          ),
+                                          BoxShadow(
+                                            color: Colors.black.withValues(
+                                              alpha: isLight ? 0.22 : 0.48,
+                                            ),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 3),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(2),
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: isLight
+                                              ? Colors.white
+                                              : colors.surfaceContainerLowest,
+                                        ),
+                                        child: ClipOval(
+                                          child: RemotePinImage(
+                                            pinId: selectedPin.pinId,
+                                            photoId: selectedPin.photoId,
+                                            thumbnailUrl:
+                                                selectedPin.photoThumbnailUrl,
+                                            imageUrl: selectedPin.photoUrl,
+                                            blurhash: selectedPin.imageBlurhash,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               if (_previewPins.isNotEmpty && _previewCenter != null)
                 MarkerLayer(
                   markers: [
@@ -226,12 +393,13 @@ class _MapHomeState extends ConsumerState<MapHome>
               return ValueListenableBuilder<double>(
                 valueListenable: _rankingExtent,
                 builder: (context, extent, _) {
-                  final trayBottom = bottomInset - navigationClearance;
                   final availableHeight = constraints.maxHeight - trayBottom;
                   final trayHeight = extent == 0
                       ? panelHeaderSize + navigationClearance
                       : availableHeight * extent;
-                  final controlBottom = trayBottom + trayHeight;
+                  final controlBottom = selectedPin != null
+                      ? bottomInset + 170
+                      : trayBottom + trayHeight;
                   final isWideMap = !hasDock && constraints.maxWidth >= 600;
                   return Stack(
                     children: [
@@ -243,13 +411,14 @@ class _MapHomeState extends ConsumerState<MapHome>
                             final colors = Theme.of(context).colorScheme;
                             final isLight =
                                 colors.brightness == Brightness.light;
-                            return FloatingActionButton(
+                            final controlBg = isLight
+                                ? colors.surfaceContainerLowest
+                                : colors.surfaceContainerHigh;
+                            final recenterButton = FloatingActionButton(
                               heroTag: 'moveToCurrentLocation',
                               tooltip: 'My location',
                               shape: const CircleBorder(),
-                              backgroundColor: isLight
-                                  ? colors.surfaceContainerLowest
-                                  : colors.surfaceContainerHigh,
+                              backgroundColor: controlBg,
                               foregroundColor: colors.onSurface,
                               elevation: 4,
                               onPressed: () => moveToCurrentPosition(
@@ -257,12 +426,94 @@ class _MapHomeState extends ConsumerState<MapHome>
                               ),
                               child: const Icon(Icons.my_location_rounded),
                             );
+                            if (!isWideMap) return recenterButton;
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Material(
+                                  color: controlBg,
+                                  elevation: 4,
+                                  shadowColor: Colors.black.withValues(
+                                    alpha: isLight ? 0.18 : 0.45,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(24),
+                                    side: BorderSide(
+                                      color: colors.outlineVariant.withValues(
+                                        alpha: isLight ? 0.65 : 0.72,
+                                      ),
+                                    ),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: 'Zoom in',
+                                        onPressed: () {
+                                          final camera = _controller.camera;
+                                          final nextZoom = (camera.zoom + 1)
+                                              .clamp(2.0, maxMapZoom);
+                                          _controller.move(
+                                            camera.center,
+                                            nextZoom,
+                                          );
+                                        },
+                                        constraints:
+                                            const BoxConstraints.tightFor(
+                                              width: 44,
+                                              height: 44,
+                                            ),
+                                        color: colors.onSurface,
+                                        icon: const Icon(
+                                          Icons.add_rounded,
+                                          size: 20,
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 26,
+                                        height: 1,
+                                        color: colors.outlineVariant.withValues(
+                                          alpha: 0.55,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Zoom out',
+                                        onPressed: () {
+                                          final camera = _controller.camera;
+                                          final nextZoom = (camera.zoom - 1)
+                                              .clamp(2.0, maxMapZoom);
+                                          _controller.move(
+                                            camera.center,
+                                            nextZoom,
+                                          );
+                                        },
+                                        constraints:
+                                            const BoxConstraints.tightFor(
+                                              width: 44,
+                                              height: 44,
+                                            ),
+                                        color: colors.onSurface,
+                                        icon: const Icon(
+                                          Icons.remove_rounded,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                recenterButton,
+                              ],
+                            );
                           },
                         ),
                       ),
                       Positioned(
                         bottom: isWideMap ? 16 : controlBottom + 6,
-                        left: isWideMap ? 388 : 16,
+                        left: isWideMap
+                            ? (selectedPin != null ? 456 : 388)
+                            : 16,
                         child: const OsmCopyright(),
                       ),
                     ],
@@ -275,55 +526,69 @@ class _MapHomeState extends ConsumerState<MapHome>
         SafeArea(
           child: Padding(
             padding: EdgeInsets.fromLTRB(
-              hasDock ? 16 : 16,
+              16,
               hasDock ? 8 : 16,
-              hasDock ? 16 : 16,
+              16,
               0,
             ),
-            child: Align(
-              alignment: hasDock ? Alignment.topCenter : Alignment.topLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: hasDock ? 560 : 360),
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    TopStatusBar(),
-                    SizedBox(height: 8),
-                    MapScopeControls(groupHint: JoinGroupHintOverlay()),
-                  ],
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                MapTopBar(),
+                SizedBox(height: 8),
+                JoinGroupHintOverlay(),
+              ],
+            ),
+          ),
+        ),
+        if (selectedPin != null)
+          Positioned(
+            left: 16,
+            right: hasDock ? 16 : null,
+            bottom: hasDock ? bottomInset - 2 : 16 + bottomInset,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: hasDock ? 420 : 428,
+              ),
+              child: SelectedPinCard(
+                pin: selectedPin,
+                onOpenDetails: () => context.pushNamed(
+                  'viewImage',
+                  pathParameters: {'id': selectedPin.pinId},
                 ),
+                onClose: () => setState(() => _selectedPin = null),
+              ),
+            ),
+          )
+        else
+          Positioned.fill(
+            bottom: trayBottom,
+            child: NotificationListener<DraggableScrollableNotification>(
+              onNotification: (notification) {
+                _rankingExtent.value = notification.extent;
+                return false;
+              },
+              child: RankingSlidingPanel(
+                headerPixelHeight: panelHeaderSize,
+                navigationClearance: navigationClearance,
+                onRefreshRegion: () => ref
+                    .read(districtServiceProvider.notifier)
+                    .refetch(force: true),
               ),
             ),
           ),
-        ),
-
-        Positioned.fill(
-          bottom: bottomInset - navigationClearance,
-          child: NotificationListener<DraggableScrollableNotification>(
-            onNotification: (notification) {
-              _rankingExtent.value = notification.extent;
-              return false;
-            },
-            child: RankingSlidingPanel(
-              headerPixelHeight: panelHeaderSize,
-              navigationClearance: navigationClearance,
-              onRefreshRegion: () {
-                ref.read(districtServiceProvider.notifier).refetch();
-              },
-            ),
-          ),
-        ),
       ],
     );
   }
 
   void onMarkerTab(Marker marker) {
     final tappedMarker = marker as CustomMarkerWidget;
-    context.pushNamed(
-      'viewImage',
-      pathParameters: {'id': tappedMarker.pinDto.pinId},
-    );
+    setState(() {
+      _selectedPin = tappedMarker.pinDto;
+      _openClusterKey = null;
+      _pendingClusterPreview = null;
+    });
   }
 
   String _clusterKey(List<Marker> markers) {
@@ -497,4 +762,24 @@ class _MapHomeState extends ConsumerState<MapHome>
 
   @override
   bool get wantKeepAlive => true;
+}
+
+class _SelectedPinTipPainter extends CustomPainter {
+  const _SelectedPinTipPainter({required this.fillColor});
+
+  final Color fillColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, 0)
+      ..quadraticBezierTo(size.width * 0.25, size.height * 0.5, size.width / 2, size.height)
+      ..quadraticBezierTo(size.width * 0.75, size.height * 0.5, size.width, 0)
+      ..close();
+    canvas.drawPath(path, Paint()..color = fillColor);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SelectedPinTipPainter oldDelegate) =>
+      oldDelegate.fillColor != fillColor;
 }

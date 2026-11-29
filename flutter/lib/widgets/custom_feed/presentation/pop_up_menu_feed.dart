@@ -14,12 +14,14 @@ class PopUpMenuFeed extends ConsumerWidget {
     super.key,
     required this.pinDto,
     this.onDownloadPhoto,
+    this.onCopyCoordinates,
     this.isDownloadingPhoto = false,
     this.tooltip = 'Post options',
   });
 
   final PinEntity pinDto;
   final VoidCallback? onDownloadPhoto;
+  final VoidCallback? onCopyCoordinates;
   final bool isDownloadingPhoto;
   final String tooltip;
 
@@ -40,6 +42,12 @@ class PopUpMenuFeed extends ConsumerWidget {
               title: isDownloadingPhoto ? 'Downloading…' : 'Download photo',
               icon: Icons.download_outlined,
               enabled: !isDownloadingPhoto,
+            ),
+          if (onCopyCoordinates != null)
+            CustomMenuItem<int>(
+              value: 6,
+              title: 'Copy coordinates',
+              icon: Icons.content_copy_rounded,
             ),
           CustomMenuItem<int>(
             value: 0,
@@ -102,6 +110,8 @@ class PopUpMenuFeed extends ConsumerWidget {
             _deleteStick(ref, context, ref.read(pinServiceProvider));
           case 5:
             onDownloadPhoto?.call();
+          case 6:
+            onCopyCoordinates?.call();
         }
       },
     );

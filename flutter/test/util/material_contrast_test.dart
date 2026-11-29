@@ -14,47 +14,59 @@ void main() {
     MaterialTheme.lightScheme(),
     MaterialTheme.darkScheme(),
   ]) {
-    test('theme text and input outline contrast in ${scheme.brightness}', () {
-      expect(
-        contrast(scheme.onSurface, scheme.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        contrast(scheme.onSurfaceVariant, scheme.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        contrast(scheme.primaryOnSurface, scheme.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(
-        contrast(scheme.onPrimary, scheme.primary),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(contrast(scheme.error, scheme.surface), greaterThanOrEqualTo(4.5));
-      expect(contrast(scheme.outline, scheme.surface), greaterThanOrEqualTo(3));
-      for (final background in [
-        scheme.surfaceContainer,
-        scheme.surfaceContainerHighest,
-      ]) {
+    test(
+      'theme text and input outline contrast in ${scheme.brightness}',
+      () {
         expect(
-          contrast(scheme.onSurface, background),
+          contrast(scheme.onSurface, scheme.surface),
           greaterThanOrEqualTo(4.5),
         );
         expect(
-          contrast(scheme.onSurfaceVariant, background),
+          contrast(scheme.onSurfaceVariant, scheme.surface),
           greaterThanOrEqualTo(4.5),
         );
-      }
-      expect(
-        contrast(scheme.onPrimaryContainer, scheme.primaryContainer),
-        greaterThanOrEqualTo(4.5),
-      );
-      expect(contrast(scheme.onError, scheme.error), greaterThanOrEqualTo(4.5));
-      expect(
-        contrast(scheme.onErrorContainer, scheme.errorContainer),
-        greaterThanOrEqualTo(4.5),
-      );
-    });
+        expect(
+          contrast(scheme.primaryOnSurface, scheme.surface),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(scheme.onPrimary, scheme.primary),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(scheme.error, scheme.surface),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(scheme.outline, scheme.surface),
+          greaterThanOrEqualTo(3),
+        );
+        for (final background in [
+          scheme.surfaceContainer,
+          scheme.surfaceContainerHighest,
+        ]) {
+          expect(
+            contrast(scheme.onSurface, background),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(scheme.onSurfaceVariant, background),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+        expect(
+          contrast(scheme.onPrimaryContainer, scheme.primaryContainer),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(scheme.onError, scheme.error),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(scheme.onErrorContainer, scheme.errorContainer),
+          greaterThanOrEqualTo(4.5),
+        );
+      },
+    );
   }
 }

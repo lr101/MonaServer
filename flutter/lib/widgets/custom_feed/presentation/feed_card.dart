@@ -1,8 +1,8 @@
 import 'package:buff_lisa/widgets/custom_feed/data/feed_item_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_thumbnail.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class FeedCard extends ConsumerWidget {
   const FeedCard({
@@ -22,31 +22,32 @@ class FeedCard extends ConsumerWidget {
     final viewport = MediaQuery.sizeOf(context);
     final card = Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final maxWidth = constraints.maxWidth;
-            final defaultHeight = maxWidth * 4 / 3;
-            final maxHeight =
-                gridImageHeight ??
-                (viewport.width >= 600
-                    ? defaultHeight.clamp(280.0, viewport.height * 0.54)
-                    : defaultHeight);
-            if (thumbnailsOnly) {
-              return FeedCardThumbnail(
+      clipBehavior: Clip.antiAlias,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxWidth = constraints.maxWidth;
+          final defaultHeight = maxWidth * 4 / 3;
+          final maxHeight = gridImageHeight ??
+              (viewport.width >= 600
+                  ? defaultHeight.clamp(280.0, viewport.height * 0.54)
+                  : defaultHeight);
+          if (thumbnailsOnly) {
+            return Padding(
+              padding: const EdgeInsets.all(8),
+              child: FeedCardThumbnail(
                 item: item,
-                maxWidth: maxWidth,
+                maxWidth: maxWidth - 16,
                 maxHeight: maxHeight,
-              );
-            }
-            return FeedCardImage(
-              item: item,
-              maxWidth: maxWidth,
-              maxHeight: maxHeight,
+              ),
             );
-          },
-        ),
+          }
+          return FeedCardImage(
+            item: item,
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+            flushTop: true,
+          );
+        },
       ),
     );
     if (inGrid) {

@@ -13,18 +13,117 @@ class SettingsPageScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          title,
-          style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        ),
-      ),
+      appBar: isWide
+          ? PreferredSize(
+              preferredSize: const Size.fromHeight(kToolbarHeight),
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SizedBox(
+                    height: kToolbarHeight,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (Navigator.of(context).canPop())
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () =>
+                                  Navigator.of(context).maybePop(),
+                              style: TextButton.styleFrom(
+                                foregroundColor:
+                                    Theme.of(context).colorScheme.onSurface,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                minimumSize: const Size(0, 40),
+                                shape: const StadiumBorder(),
+                                textStyle: textTheme.labelLarge?.copyWith(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.arrow_back_rounded,
+                                size: 18,
+                              ),
+                              label: const Text('Back'),
+                            ),
+                          ),
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          : AppBar(
+              leadingWidth: Navigator.of(context).canPop() ? 64 : null,
+              leading: Navigator.of(context).canPop()
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: Center(
+                        child: IconButton.filledTonal(
+                          tooltip: 'Back',
+                          style: IconButton.styleFrom(
+                            backgroundColor:
+                                Theme.of(context).brightness == Brightness.light
+                                ? Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHigh
+                                : Theme.of(
+                                    context,
+                                  ).colorScheme.surfaceContainerHighest,
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onSurface,
+                            side:
+                                Theme.of(context).brightness == Brightness.dark
+                                ? BorderSide(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .outlineVariant
+                                        .withValues(alpha: 0.75),
+                                  )
+                                : null,
+                          ),
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
+                    )
+                  : null,
+              title: Text(
+                title,
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Divider(
+                  height: 1,
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: 0.45),
+                ),
+              ),
+            ),
       body: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
+            constraints: const BoxConstraints(maxWidth: 680),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               child: child,
@@ -43,18 +142,21 @@ class SettingsSectionCard extends StatelessWidget {
     required this.children,
     this.description,
     this.icon,
+    this.danger = false,
   });
 
   final String title;
   final String? description;
   final IconData? icon;
   final List<Widget> children;
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -69,10 +171,12 @@ class SettingsSectionCard extends StatelessWidget {
                     ExcludeSemantics(
                       child: Icon(
                         icon,
-                        size: 16,
-                        color: isLight
-                            ? const Color(0xFF9A5B00)
-                            : colors.primary,
+                        size: isWide ? 18 : 16,
+                        color: danger
+                            ? colors.error
+                            : (isLight
+                                  ? const Color(0xFF9A5B00)
+                                  : colors.primary),
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -81,8 +185,9 @@ class SettingsSectionCard extends StatelessWidget {
                     child: Text(
                       title,
                       style: theme.textTheme.labelLarge?.copyWith(
+                        fontSize: isWide ? 15 : null,
                         fontWeight: FontWeight.w700,
-                        color: colors.onSurfaceVariant,
+                        color: danger ? colors.error : colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -93,6 +198,7 @@ class SettingsSectionCard extends StatelessWidget {
                 Text(
                   description!,
                   style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: isWide ? 13.5 : null,
                     color: colors.onSurfaceVariant,
                   ),
                 ),
@@ -103,6 +209,14 @@ class SettingsSectionCard extends StatelessWidget {
         Card(
           margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
+          shape: danger
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(
+                    color: colors.error.withValues(alpha: isLight ? 0.45 : 0.55),
+                  ),
+                )
+              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -223,7 +337,7 @@ class SettingsEmptyState extends StatelessWidget {
             title,
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 6),

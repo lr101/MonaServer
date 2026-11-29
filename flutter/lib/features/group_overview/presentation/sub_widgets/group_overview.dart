@@ -71,8 +71,16 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
                 child: IconButton.filledTonal(
                   tooltip: 'Group settings',
                   style: IconButton.styleFrom(
-                    backgroundColor: colors.surfaceContainerHigh,
+                    backgroundColor:
+                        Theme.of(context).brightness == Brightness.light
+                        ? colors.surfaceContainerHigh
+                        : colors.surfaceContainerHighest,
                     foregroundColor: colors.onSurface,
+                    side: Theme.of(context).brightness == Brightness.dark
+                        ? BorderSide(
+                            color: colors.outlineVariant.withValues(alpha: 0.75),
+                          )
+                        : null,
                   ),
                   icon: const Icon(Icons.settings_outlined),
                   onPressed: () => context.pushNamed(
@@ -104,22 +112,45 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
         style: Theme.of(context).textTheme.titleLarge
             ?.copyWith(fontWeight: FontWeight.bold, fontSize: 20, height: 1.15),
       ),
-      hasBackButton: false,
+      hasBackButton: true,
       profileQuickViewBoxes: _buildQuickStats(members, pins),
+      wideHeaderContext: _buildWideHeaderContext(context, group),
+      wideStatsMaxWidth: 230,
       bottom: TabBar(
         controller: _tabController,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-        tabs: const [
+        isScrollable: MediaQuery.sizeOf(context).width >= 840,
+        tabAlignment: MediaQuery.sizeOf(context).width >= 840
+            ? TabAlignment.start
+            : TabAlignment.fill,
+        padding: EdgeInsets.zero,
+        labelPadding: EdgeInsets.symmetric(
+          horizontal: MediaQuery.sizeOf(context).width >= 840 ? 16 : 4,
+        ),
+        labelStyle: TextStyle(
+          fontFamily: 'Signika',
+          fontSize: MediaQuery.sizeOf(context).width >= 840 ? 15 : 14,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: TextStyle(
+          fontFamily: 'Signika',
+          fontSize: MediaQuery.sizeOf(context).width >= 840 ? 15 : 14,
+          fontWeight: FontWeight.w500,
+        ),
+        tabs: [
           Tab(
             child: Tooltip(
               message: 'Members',
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.groups_outlined, size: 18),
-                  SizedBox(width: 6),
-                  Flexible(
+                  Icon(
+                    Icons.groups_outlined,
+                    size: MediaQuery.sizeOf(context).width >= 840 ? 18 : 16,
+                  ),
+                  SizedBox(
+                    width: MediaQuery.sizeOf(context).width >= 840 ? 6 : 4,
+                  ),
+                  const Flexible(
                     child: Text('Members', overflow: TextOverflow.ellipsis),
                   ),
                 ],
@@ -132,9 +163,14 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.grid_on_rounded, size: 17),
-                  SizedBox(width: 6),
-                  Flexible(
+                  Icon(
+                    Icons.grid_on_rounded,
+                    size: MediaQuery.sizeOf(context).width >= 840 ? 17 : 15,
+                  ),
+                  SizedBox(
+                    width: MediaQuery.sizeOf(context).width >= 840 ? 6 : 4,
+                  ),
+                  const Flexible(
                     child: Text('Pins', overflow: TextOverflow.ellipsis),
                   ),
                 ],
@@ -147,9 +183,14 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.emoji_events_outlined, size: 18),
-                  SizedBox(width: 6),
-                  Flexible(
+                  Icon(
+                    Icons.emoji_events_outlined,
+                    size: MediaQuery.sizeOf(context).width >= 840 ? 18 : 16,
+                  ),
+                  SizedBox(
+                    width: MediaQuery.sizeOf(context).width >= 840 ? 6 : 4,
+                  ),
+                  const Flexible(
                     child: Text(
                       'Achievements',
                       overflow: TextOverflow.ellipsis,
@@ -162,24 +203,13 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
         ],
       ),
       boxes: [
-        if (group?.userIsMember != true &&
+        if (MediaQuery.sizeOf(context).width < 840 &&
+            group?.userIsMember != true &&
             (group?.description?.isNotEmpty == true ||
                 group?.link != null ||
                 group?.bestSeason != null))
           SliverToBoxAdapter(
-            child: ListTile(
-              minTileHeight: 48,
-              dense: true,
-              title: Text(
-                group?.description ?? 'Group information',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: const Icon(
-                Icons.info_outline,
-                size: 20,
-                semanticLabel: 'Group information',
-              ),
+            child: InkWell(
               onTap: () => showModalBottomSheet<void>(
                 context: context,
                 showDragHandle: true,
@@ -213,6 +243,49 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
                   ),
                 ),
               ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (group?.description?.trim().isNotEmpty == true)
+                      Text(
+                        group!.description!.trim(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    if (group != null) ...[
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            group.visibility == 1
+                                ? Icons.lock_outline_rounded
+                                : Icons.public_rounded,
+                            size: 14,
+                            color: colors.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            group.visibility == 1
+                                ? 'Private group'
+                                : 'Public group',
+                            style: Theme.of(context).textTheme.labelMedium
+                                ?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
       ],
@@ -220,14 +293,50 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
         controller: _tabController,
         children: [
           members.when(
-            data: (data) => ListView.builder(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemBuilder: (context, index) => MemberTile(
-                memberDto: data[index],
-                adminId: group?.groupAdmin ?? "",
-              ),
-              itemCount: data.length,
-            ),
+            data: (data) {
+              final isWide = MediaQuery.sizeOf(context).width >= 840;
+              if (!isWide) {
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemBuilder: (context, index) => MemberTile(
+                    memberDto: data[index],
+                    adminId: group?.groupAdmin ?? "",
+                  ),
+                  itemCount: data.length,
+                );
+              }
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                children: [
+                  for (var i = 0; i < data.length; i += 2)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: MemberTile(
+                              memberDto: data[i],
+                              adminId: group?.groupAdmin ?? "",
+                              margin: EdgeInsets.zero,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: i + 1 < data.length
+                                ? MemberTile(
+                                    memberDto: data[i + 1],
+                                    adminId: group?.groupAdmin ?? "",
+                                    margin: EdgeInsets.zero,
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
             error: (err, _) =>
                 const Center(child: Text("Ups something went wrong")),
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -263,31 +372,36 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     AsyncValue<List<MemberEntity>> members,
     AsyncValue<List<PinEntity>?> pins,
   ) {
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
+    final memberCount = members.whenOrNull(data: (data) => data.length);
+    final stickCount = pins.whenOrNull(
+      data: (values) => (values ?? const <PinEntity>[])
+          .map((entry) => entry.pinId)
+          .toSet()
+          .length,
+    );
     final stats = Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      mainAxisAlignment: isWide
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.spaceEvenly,
       children: [
         Expanded(
           child: _statItem(
-            'Members',
-            members.whenOrNull(data: (data) => data.length.toString()) ?? '0',
+            memberCount == 1 ? 'Member' : 'Members',
+            (memberCount ?? 0).toString(),
+            isWide: isWide,
           ),
         ),
         Expanded(
           child: pins.hasError
               ? TextButton(
                   onPressed: _retryGroupPins,
-                  child: const Text('Retry sticks'),
+                  child: const Text('Retry pins'),
                 )
               : _statItem(
-                  'Sticks',
-                  pins.whenOrNull(
-                        data: (values) => (values ?? const <PinEntity>[])
-                            .map((entry) => entry.pinId)
-                            .toSet()
-                            .length
-                            .toString(),
-                      ) ??
-                      '0',
+                  stickCount == 1 ? 'Pin' : 'Pins',
+                  (stickCount ?? 0).toString(),
+                  isWide: isWide,
                 ),
         ),
       ],
@@ -295,18 +409,18 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     return stats;
   }
 
-  Widget _statItem(String label, String value) {
+  Widget _statItem(String label, String value, {bool isWide = false}) {
     final colors = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w800,
-            fontSize: 20,
+            fontSize: isWide ? 24 : 20,
             height: 1.15,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         const SizedBox(height: 2),
@@ -315,11 +429,57 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: isWide ? 14 : 12.5,
             height: 1.2,
             fontWeight: FontWeight.w500,
             color: colors.onSurfaceVariant,
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget? _buildWideHeaderContext(BuildContext context, dynamic group) {
+    if (group == null) return null;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final description = (group.description as String?)?.trim();
+    final hasDescription = description != null && description.isNotEmpty;
+    final isPublic = group.visibility == 0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (hasDescription)
+          Text(
+            description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 15,
+              color: colors.onSurface,
+              height: 1.35,
+            ),
+          ),
+        if (hasDescription) const SizedBox(height: 6),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isPublic ? Icons.public_rounded : Icons.lock_outline_rounded,
+              size: 15,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              isPublic ? 'Public group' : 'Private group',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontSize: 13.5,
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
       ],
     );

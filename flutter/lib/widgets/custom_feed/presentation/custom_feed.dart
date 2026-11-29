@@ -268,15 +268,15 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
         return SliverLayoutBuilder(
           builder: (context, constraints) {
             final availableWidth = constraints.crossAxisExtent;
-            final sidePadding = ((availableWidth - 848.0) / 2).clamp(
+            final sidePadding = ((availableWidth - 1008.0) / 2).clamp(
               16.0,
               double.infinity,
             );
             final gridWidth = availableWidth - sidePadding * 2;
             final columnWidth = (gridWidth - 16.0) / 2;
-            final imageWidth = (columnWidth - 16.0).clamp(160.0, 500.0);
-            final imageHeight = (imageWidth * 1.05).clamp(240.0, 420.0);
-            final tileHeight = imageHeight + 90.0;
+            final imageWidth = columnWidth.clamp(160.0, 520.0);
+            final imageHeight = (imageWidth * 1.0).clamp(260.0, 440.0);
+            final tileHeight = imageHeight + 78.0;
             return SliverPadding(
               padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 16),
               sliver: PagedSliverGrid<int, PinEntity>(

@@ -11,8 +11,8 @@ import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_sca
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class OtherUserProfile extends ConsumerWidget {
   const OtherUserProfile({super.key, required this.userId});
@@ -64,9 +64,15 @@ class OtherUserProfile extends ConsumerWidget {
         ),
         actions: [PopUpMenuOtherUser(userId: userId)],
         profileQuickViewBoxes: _buildQuickStats(context),
-        bottom: const TabBar(
-          labelPadding: EdgeInsets.symmetric(horizontal: 8),
-          tabs: [
+        bottom: TabBar(
+          isScrollable: MediaQuery.sizeOf(context).width >= 840,
+          tabAlignment: MediaQuery.sizeOf(context).width >= 840
+              ? TabAlignment.start
+              : TabAlignment.fill,
+          labelPadding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.sizeOf(context).width >= 840 ? 16 : 8,
+          ),
+          tabs: const [
             Tab(
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -126,54 +132,72 @@ class OtherUserProfile extends ConsumerWidget {
   }
 
   Widget _buildQuickStats(BuildContext context) {
+    final isWide = MediaQuery.sizeOf(context).width >= 840;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      mainAxisAlignment: isWide
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.spaceEvenly,
       children: [
         Consumer(
           builder: (context, ref, _) {
             final sticks = ref.watch(
               profileGridEntriesProvider(userId).select(
-                (pins) => pins.whenOrNull(
-                  data: (entries) =>
-                      countUniqueContributedSticks(entries).toString(),
-                ),
+                (pins) => pins.hasValue
+                    ? countUniqueContributedSticks(pins.value!)
+                    : null,
               ),
             );
-            return _statItem(context, 'Sticks', sticks ?? '---');
+            return _statItem(
+              context,
+              sticks == 1 ? 'Pin' : 'Pins',
+              sticks?.toString() ?? '---',
+              isWide: isWide,
+            );
           },
         ),
         Consumer(
           builder: (context, ref, _) {
             final likeCount = ref.watch(
-              userLikeServiceProvider(userId)
-                  .select((value) => value.value?.likeCount.toString()),
+              userLikeServiceProvider(
+                userId,
+              ).select((value) => value.value?.likeCount),
             );
-            return _statItem(context, 'Likes', likeCount ?? '-');
+            return _statItem(
+              context,
+              likeCount == 1 ? 'Like' : 'Likes',
+              likeCount?.toString() ?? '-',
+              isWide: isWide,
+            );
           },
         ),
       ],
     );
   }
 
-  Widget _statItem(BuildContext context, String label, String value) {
+  Widget _statItem(
+    BuildContext context,
+    String label,
+    String value, {
+    bool isWide = false,
+  }) {
     final colors = Theme.of(context).colorScheme;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
           value,
-          style: const TextStyle(
+          style: TextStyle(
             fontWeight: FontWeight.w800,
-            fontSize: 20,
+            fontSize: isWide ? 24 : 20,
             height: 1.15,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
           style: TextStyle(
-            fontSize: 12,
+            fontSize: isWide ? 14 : 12.5,
             fontWeight: FontWeight.w500,
             color: colors.onSurfaceVariant,
           ),

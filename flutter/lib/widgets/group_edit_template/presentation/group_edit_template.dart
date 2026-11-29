@@ -2,10 +2,10 @@ import 'dart:typed_data';
 
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
-import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/group_edit_template/service/group_create_service.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class GroupEditTemplate extends ConsumerStatefulWidget {
@@ -46,12 +46,16 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
 
   bool _isSubmitting = false;
   bool _showImageError = false;
+  bool _hasName = false;
+  bool _hasDescription = false;
 
   bool get _isCreating => widget.groupDto == null;
 
   @override
   void initState() {
     super.initState();
+    _textEditControllerName.addListener(_handleRequiredFieldsChanged);
+    _textEditControllerDescription.addListener(_handleRequiredFieldsChanged);
     final groupDto = widget.groupDto;
     if (groupDto == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -61,7 +65,9 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
     }
 
     _textEditControllerName.text = groupDto.name;
+    _hasName = groupDto.name.trim().isNotEmpty;
     _textEditControllerDescription.text = groupDto.description ?? '';
+    _hasDescription = (groupDto.description ?? '').trim().isNotEmpty;
     _textEditControllerLink.text = groupDto.link ?? '';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -72,8 +78,23 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
     });
   }
 
+  void _handleRequiredFieldsChanged() {
+    final hasName = _textEditControllerName.text.trim().isNotEmpty;
+    final hasDescription = _textEditControllerDescription.text
+        .trim()
+        .isNotEmpty;
+    if ((hasName != _hasName || hasDescription != _hasDescription) && mounted) {
+      setState(() {
+        _hasName = hasName;
+        _hasDescription = hasDescription;
+      });
+    }
+  }
+
   @override
   void dispose() {
+    _textEditControllerName.removeListener(_handleRequiredFieldsChanged);
+    _textEditControllerDescription.removeListener(_handleRequiredFieldsChanged);
     _textEditControllerName.dispose();
     _textEditControllerDescription.dispose();
     _textEditControllerLink.dispose();
@@ -129,9 +150,9 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Group photo',
+                            _isCreating ? 'Group photo *' : 'Group photo',
                             style: textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 3),
@@ -180,7 +201,7 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
                       : null,
                   decoration: _fieldDecoration(
                     colorScheme,
-                    label: 'Group name',
+                    label: 'Group name *',
                     hint: 'Choose a name people will recognize',
                   ),
                 ),
@@ -195,7 +216,7 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
                 Text(
                   'About your group',
                   style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -204,14 +225,14 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
                   textInputAction: TextInputAction.newline,
-                  minLines: 3,
-                  maxLines: 6,
+                  minLines: 2,
+                  maxLines: 5,
                   validator: (value) => value == null || value.trim().isEmpty
                       ? 'Please enter a group description'
                       : null,
                   decoration: _fieldDecoration(
                     colorScheme,
-                    label: 'Description',
+                    label: 'Description *',
                     hint: 'What should people know about it?',
                     alignLabelWithHint: true,
                   ),
@@ -246,7 +267,7 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
                 Text(
                   'Who can join?',
                   style: textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -274,6 +295,9 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
       ),
     );
     final isLight = Theme.of(context).brightness == Brightness.light;
+    final canSubmit =
+        !_isSubmitting &&
+        (!_isCreating || (_hasName && _hasDescription && pickedImage != null));
     final submitBar = SafeArea(
       top: false,
       child: Container(
@@ -292,51 +316,25 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
-            child: SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton.icon(
-                onPressed: _isSubmitting ? null : _submit,
-                icon: _isSubmitting
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.onPrimary,
-                        ),
-                      )
-                    : Icon(
-                        _isCreating
-                            ? Icons.group_add_outlined
-                            : Icons.save_outlined,
-                      ),
-                label: Text(
-                  _isSubmitting
-                      ? (_isCreating ? 'Creating…' : 'Saving…')
-                      : (_isCreating ? 'Create group' : 'Save changes'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (widget.embedded) {
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                form,
-                const SizedBox(height: 16),
+                if (_isCreating && !canSubmit && !_isSubmitting) ...[
+                  Text(
+                    'Add a group name, description, and photo to create your group.',
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 SizedBox(
+                  width: double.infinity,
                   height: 50,
                   child: FilledButton.icon(
-                    onPressed: _isSubmitting ? null : _submit,
+                    onPressed: canSubmit ? _submit : null,
                     icon: _isSubmitting
                         ? SizedBox(
                             width: 20,
@@ -346,22 +344,97 @@ class _GroupEditTemplateState extends ConsumerState<GroupEditTemplate> {
                               color: colorScheme.onPrimary,
                             ),
                           )
-                        : const Icon(Icons.save_outlined),
-                    label: Text(_isSubmitting ? 'Saving…' : 'Save changes'),
+                        : Icon(
+                            _isCreating
+                                ? Icons.group_add_outlined
+                                : Icons.save_outlined,
+                          ),
+                    label: Text(
+                      _isSubmitting
+                          ? (_isCreating ? 'Creating…' : 'Saving…')
+                          : (_isCreating ? 'Create group' : 'Save changes'),
+                    ),
                   ),
                 ),
-                if (widget.footerItems.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  ...widget.footerItems,
-                ],
               ],
             ),
           ),
         ),
+      ),
+    );
+    if (widget.embedded) {
+      return Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      form,
+                      if (widget.footerItems.isNotEmpty) ...[
+                        const SizedBox(height: 16),
+                        ...widget.footerItems,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          submitBar,
+        ],
       );
     }
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
+    void handleBack() {
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).maybePop();
+      } else {
+        context.goNamed('home');
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: isWide ? 112 : 60,
+        leading: isWide
+            ? Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: handleBack,
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('Back'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colorScheme.onSurface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Center(
+                  child: IconButton.filledTonal(
+                    tooltip: 'Back',
+                    onPressed: handleBack,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colorScheme.surfaceContainerHigh,
+                      foregroundColor: colorScheme.onSurface,
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                  ),
+                ),
+              ),
         title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SingleChildScrollView(
@@ -449,7 +522,9 @@ class _VisibilityToggle extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.7)),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.7),
+        ),
       ),
       child: Row(
         children: [
@@ -497,23 +572,23 @@ class _VisibilitySegment extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final fg = selected ? colors.primaryOnSurface : colors.onSurfaceVariant;
+    final activeBg = isLight
+        ? colors.primary.withValues(alpha: 0.22)
+        : colors.primary.withValues(alpha: 0.24);
+    final activeBorder = colors.primary.withValues(alpha: isLight ? 0.60 : 0.65);
+    final fg = selected
+        ? (isLight ? const Color(0xFF7A4200) : colors.primary)
+        : colors.onSurfaceVariant;
     return Semantics(
       button: true,
       selected: selected,
       label: label,
       child: Material(
-        color: selected
-            ? colors.primary.withValues(alpha: isLight ? 0.44 : 0.32)
-            : Colors.transparent,
+        color: selected ? activeBg : Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
           side: selected
-              ? BorderSide(
-                  color: colors.primaryOnSurface.withValues(
-                    alpha: isLight ? 0.28 : 0.36,
-                  ),
-                )
+              ? BorderSide(color: activeBorder, width: 1.2)
               : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,

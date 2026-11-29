@@ -99,12 +99,14 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
                             author,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
-                              fontSize: 14,
+                              fontSize: MediaQuery.sizeOf(context).width >= 720
+                                  ? 15
+                                  : 14,
                               height: 1.1,
-                              shadows: [
+                              shadows: const [
                                 Shadow(
                                   color: Color(0x73000000),
                                   blurRadius: 4,
@@ -119,12 +121,15 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
                               author,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w700,
-                                fontSize: 14,
+                                fontSize:
+                                    MediaQuery.sizeOf(context).width >= 720
+                                    ? 15
+                                    : 14,
                                 height: 1.1,
-                                shadows: [
+                                shadows: const [
                                   Shadow(
                                     color: Color(0x73000000),
                                     blurRadius: 4,
@@ -184,28 +189,44 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
         style: textStyle,
       );
     }
-    if (kIsWeb) {
+    final fallbackCoords = _coordinateFallback(
+      widget.pin.latitude,
+      widget.pin.longitude,
+    );
+    if (kIsWeb || _location == null) {
+      if (fallbackCoords == null) return const SizedBox.shrink();
       return Text(
-        _coordinateLabel(),
+        fallbackCoords,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: textStyle,
       );
     }
-    if (_location == null) return const SizedBox.shrink();
 
     return FutureBuilder<List<Placemark>>(
       future: _location,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return const SizedBox.shrink();
+          if (fallbackCoords == null) return const SizedBox.shrink();
+          return Text(
+            fallbackCoords,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textStyle,
+          );
         }
         final placemarks = snapshot.data;
         final label = placemarks == null || placemarks.isEmpty
             ? null
             : _placemarkLabel(placemarks.first);
+        final resolved = (label != null && label.isNotEmpty)
+            ? label
+            : fallbackCoords;
+        if (resolved == null || resolved.isEmpty) {
+          return const SizedBox.shrink();
+        }
         return Text(
-          label ?? _coordinateLabel(),
+          resolved,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: textStyle,
@@ -214,11 +235,12 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
     );
   }
 
-  String _coordinateLabel() {
-    final latitude = widget.pin.latitude;
-    final longitude = widget.pin.longitude;
-    return '${latitude.abs().toStringAsFixed(4)}° ${latitude < 0 ? 'S' : 'N'} · '
-        '${longitude.abs().toStringAsFixed(4)}° ${longitude < 0 ? 'W' : 'E'}';
+  String? _coordinateFallback(double latitude, double longitude) {
+    if (latitude == 0 && longitude == 0) return null;
+    final latDir = latitude >= 0 ? 'N' : 'S';
+    final lonDir = longitude >= 0 ? 'E' : 'W';
+    return '${latitude.abs().toStringAsFixed(2)}° $latDir, '
+        '${longitude.abs().toStringAsFixed(2)}° $lonDir';
   }
 
   String? _placemarkLabel(Placemark placemark) {

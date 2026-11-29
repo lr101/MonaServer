@@ -19,14 +19,16 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image_heade
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 import '../../support/finders.dart';
+
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -396,12 +398,107 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
       expect(tester.takeException(), isNull);
       expect(findTooltip('Photo information'), findsNothing);
-      expect(find.textContaining('50.1100'), findsOneWidget);
+      expect(find.textContaining('50.1100'), findsNothing);
       await pumpImageLoads(tester);
       await tester.pump(const Duration(seconds: 11));
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets(
+    'pin details hides raw coordinates, opens group on row tap, and keeps copy coordinates in menu',
+    (tester) async {
+      String? navigatedGroupId;
+      final router = GoRouter(
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const ViewImage(pinId: 'pin'),
+          ),
+          GoRoute(
+            path: '/groups/:id',
+            name: 'groupOverview',
+            builder: (context, state) {
+              navigatedGroupId = state.pathParameters['id'];
+              return Scaffold(body: Text('Group ${state.pathParameters['id']}'));
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourceProvider.overrideWith(
+              (ref, request) async => PinImageSource(
+                url: 'https://fixture.test/photo.jpg',
+                cacheKey:
+                    'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
+              ),
+            ),
+            defaultErrorImageProvider.overrideWithValue(kTransparentImage),
+            getUserProfileSmallProvider('artist')
+                .overrideWith((ref) => Stream.value(kTransparentImage)),
+            groupProfilePictureSmallByIdProvider('group')
+                .overrideWith((ref) => Stream.value(kTransparentImage)),
+            feedMapBuilderProvider.overrideWithValue(
+              (pin) => const ColoredBox(color: Colors.grey),
+            ),
+            globalDataServiceProvider.overrideWithValue(
+              const GlobalDataDto(
+                userId: 'viewer',
+                refreshToken: null,
+                cameras: [],
+              ),
+            ),
+            groupMetadataProvider('group').overrideWith(
+              (ref) => Stream.value(
+                GroupEntity(
+                  groupId: 'group',
+                  name: 'Neighbourhood Art Crew',
+                  visibility: 0,
+                  userIsMember: true,
+                  ttl: DateTime.utc(2099),
+                  onlySession: false,
+                ),
+              ),
+            ),
+            likeServiceProvider('pin').overrideWith(_Likes.new),
+            pinByIdProvider('pin').overrideWith((ref) => Stream.value(pin)),
+            pinImageBytesProvider('pin')
+                .overrideWith((ref) => Stream.value(kTransparentImage)),
+            currentLocationProvider.overrideWith((ref) => const Stream.empty()),
+            pinPhotoHistoryProvider('pin')
+                .overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Raw lat/long coordinates must not be shown on the Pin details canvas.
+      expect(find.textContaining('50.1100'), findsNothing);
+      expect(find.textContaining('8.6800'), findsNothing);
+      expect(find.text('Open on map'), findsOneWidget);
+
+      // Copy coordinates remains available in the overflow menu.
+      await tester.tap(findTooltip('Pin options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copy coordinates'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Tapping anywhere on the Group row navigates to groupOverview.
+      final groupRow = find.text('Neighbourhood Art Crew');
+      await tester.ensureVisible(groupRow);
+      await tester.pumpAndSettle();
+      await tester.tap(groupRow);
+      await tester.pumpAndSettle();
+      expect(navigatedGroupId, 'group');
+      expect(find.text('Group group'), findsOneWidget);
+    },
+  );
 }
 
 class _Likes extends LikeService {

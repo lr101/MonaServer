@@ -94,11 +94,6 @@ Stream<List<PinEntity>> _gallery(Ref ref, PhotoScope scope) {
               }
               return;
             }
-            if (error != null) {
-              lastWasError = true;
-              sink.addError(error);
-              return;
-            }
             final entries = owner
                 .entriesForPhotos(snapshot.photos)
                 .where(
@@ -108,6 +103,15 @@ Stream<List<PinEntity>> _gallery(Ref ref, PhotoScope scope) {
                       !hiddenUsers.contains(owner.parent(p.pinId)?.creator),
                 )
                 .toList();
+            if (error != null) {
+              if (entries.isNotEmpty && lastEmitted == null) {
+                lastEmitted = entries;
+                sink.add(entries);
+              }
+              lastWasError = true;
+              sink.addError(error);
+              return;
+            }
             if (entries.isEmpty && !snapshot.loaded) return;
             if (!lastWasError &&
                 lastEmitted != null &&

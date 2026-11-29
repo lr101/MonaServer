@@ -85,11 +85,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sticksStat = find
-          .ancestor(of: find.text('Sticks'), matching: find.byType(Column))
+      final pinsStat = find
+          .ancestor(of: find.text('Pin'), matching: find.byType(Column))
           .first;
       expect(
-        find.descendant(of: sticksStat, matching: find.text('1')),
+        find.descendant(of: pinsStat, matching: find.text('1')),
         findsOneWidget,
       );
       expect(find.text('UPDATE'), findsNothing);
