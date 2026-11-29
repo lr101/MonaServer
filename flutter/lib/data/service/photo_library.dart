@@ -60,21 +60,26 @@ class PhotoLibrary {
     required this.fetchHistory,
     required this.resolvePhotos,
     required this.publish,
+    this.publishRenewed,
     this.revokePinUrls,
-  });
+    DateTime Function()? clock,
+  }) : _now = clock ?? DateTime.now;
   final IPinPhotoHistoryRepository histories;
   final IPinRepository pins;
   final Future<GalleryPhotoPage> Function(PhotoScope, String?) fetchPage;
   final Future<List<PinPhotoDto>> Function(String) fetchHistory;
   final Future<Map<String, PinPhotoDto?>> Function(List<String>) resolvePhotos;
   final void Function(String, List<PinPhotoDto>) publish;
+  final void Function(String, List<PinPhotoDto>)? publishRenewed;
   final void Function(Iterable<String>)? revokePinUrls;
+  final DateTime Function() _now;
   final _changes = StreamController<void>.broadcast(sync: true);
   final Map<String, PinPhotoDto> _photos = {};
   final Map<String, PinEntity> _pins = {};
   final Map<PhotoScope, Set<String>> _galleries = {};
   final Map<PhotoScope, DateTime> _galleryLoadedAt = {};
   static const Duration _galleryHistoryFreshness = Duration(minutes: 2);
+  static const Duration _hydratedUrlFreshness = Duration(minutes: 5);
   final Map<PhotoScope, Object> _errors = {};
   final Set<PhotoScope> _scopes = {};
   // Sync can discover updates for the map/feed without mounting a gallery.
@@ -210,8 +215,12 @@ class PhotoLibrary {
       }
     }
     _historyIndexRevision = -1;
-    for (final pinId in saved.keys) {
-      publish(pinId, history(pinId));
+    final now = _now().toUtc();
+    for (final item in saved.entries) {
+      if (now.difference(item.value.fetchedAt.toUtc()) <
+          _hydratedUrlFreshness) {
+        publish(item.key, history(item.key));
+      }
     }
     _notify(
       pinIds: changedPins,
@@ -746,6 +755,7 @@ class PhotoLibrary {
           return;
         }
         final affected = <String>{};
+        final resolvedByPin = <String, List<PinPhotoDto>>{};
         final changedPhotos = <PinPhotoDto>[];
         for (final id in batch) {
           if (!results.containsKey(id)) {
@@ -775,14 +785,16 @@ class PhotoLibrary {
           } else {
             _photos[id] = photo;
             affected.add(photo.pinId);
+            (resolvedByPin[photo.pinId] ??= []).add(photo);
             changedPhotos.add(photo);
           }
           requests[id]!.complete(photo);
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }
-        for (final id in affected) {
-          publish(id, history(id));
+        final publisher = publishRenewed ?? publish;
+        for (final entry in resolvedByPin.entries) {
+          publisher(entry.key, entry.value);
         }
         _notify(pinIds: affected, scopes: _scopesMatching(changedPhotos));
         await _persist({for (final id in affected) id: history(id)});
@@ -947,6 +959,7 @@ final photoApiProvider = Provider<PhotoApi>(
   (ref) => PhotoApi(ref.watch(openApiConfigProvider)),
 );
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
+  watchSession(ref);
   final library = PhotoLibrary(
     histories: ref.watch(pinPhotoHistoryRepositoryProvider),
     pins: ref.watch(pinRepositoryProvider),
@@ -959,6 +972,13 @@ final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
     },
     resolvePhotos: (ids) => ref.read(photoApiProvider).resolve(ids),
     publish: (id, photos) => registerOriginalPinPhotoImageUrls(ref, id, photos),
+    publishRenewed: (id, photos) => registerOriginalPinPhotoImageUrls(
+      ref,
+      id,
+      photos,
+      notify: false,
+      renewed: true,
+    ),
     revokePinUrls: (ids) =>
         ref.read(suppliedImageUrlRegistryProvider).invalidatePinPhotos(ids),
   );
