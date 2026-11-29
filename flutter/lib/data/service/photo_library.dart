@@ -321,6 +321,9 @@ class PhotoLibrary {
 
   Future<void> _refreshGallery(PhotoScope scope) async {
     final started = _revision;
+    if (_errors.remove(scope) != null) {
+      _notify(scopes: [scope]);
+    }
     try {
       await hydrate();
     } catch (error) {
@@ -864,7 +867,7 @@ class PhotoApi {
         if (scope.userId != null) QueryParam('userId', scope.userId!),
         if (scope.groupId != null) QueryParam('groupId', scope.groupId!),
         if (cursor != null) QueryParam('cursor', cursor),
-        const QueryParam('limit', '100'),
+        const QueryParam('limit', '50'),
       ],
     );
     final rawItems = data['items'];

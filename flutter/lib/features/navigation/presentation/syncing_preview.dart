@@ -1,8 +1,9 @@
 import 'dart:async';
+
 import 'package:buff_lisa/data/service/init_service.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SyncingPreview extends ConsumerWidget {
   const SyncingPreview({super.key});
@@ -12,14 +13,14 @@ class SyncingPreview extends ConsumerWidget {
     final syncing = ref.watch(syncingServiceProvider);
     ref.watch(initServiceProvider); // request permissions
     if (syncing == SyncState.syncing) {
-      return  _content(true);
+      return _content(true);
     } else if (syncing == SyncState.failed) {
       return _content(false);
     } else {
       return const SizedBox.shrink();
     }
   }
-  
+
   Widget _content(bool loading) {
     return Padding(
       padding: const EdgeInsets.all(10.0),
@@ -29,12 +30,16 @@ class SyncingPreview extends ConsumerWidget {
           borderRadius: BorderRadius.circular(8.0),
         ),
         padding: const EdgeInsets.all(10),
-        child: loading ? const LoadingTextAnimation() : Text("Offline", style: TextStyle(
-          fontStyle: FontStyle.italic,
-          fontWeight: FontWeight.bold,
-          color: Colors.blueGrey.shade600,
-        ),
-        ),
+        child: loading
+            ? const LoadingTextAnimation()
+            : Text(
+                "Offline",
+                style: TextStyle(
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blueGrey.shade600,
+                ),
+              ),
       ),
     );
   }
@@ -81,18 +86,9 @@ class _LoadingTextAnimationState extends State<LoadingTextAnimation> {
     return Stack(
       children: [
         // Invisible text that reserves the maximum width.
-        Opacity(
-          opacity: 0,
-          child: Text(
-            "Syncing...",
-            style: textStyle,
-          ),
-        ),
+        Opacity(opacity: 0, child: Text("Syncing...", style: textStyle)),
         // Animated text overlaid on top.
-        Text(
-          "Syncing${"." * _dotCount}",
-          style: textStyle,
-        ),
+        Text("Syncing${"." * _dotCount}", style: textStyle),
       ],
     );
   }

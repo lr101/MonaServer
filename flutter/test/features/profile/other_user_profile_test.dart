@@ -3,18 +3,19 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
-import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
+import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/profile/presentation/other_user_profile.dart';
 import 'package:buff_lisa/features/progression/data/public_user_progression_provider.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import '../../support/finders.dart';
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -71,10 +72,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Lv 4'), findsOneWidget);
-    expect(
-      find.byTooltip('Level 4, 60% progress to next level'),
-      findsOneWidget,
-    );
+    expect(findTooltip('Level 4, 60% progress to next level'), findsOneWidget);
     expect(find.text('Achievements'), findsOneWidget);
 
     await tester.tap(find.text('Achievements'));

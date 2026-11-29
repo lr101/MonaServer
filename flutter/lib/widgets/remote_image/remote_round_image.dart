@@ -1,8 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RemoteRoundImage extends ConsumerWidget {
   const RemoteRoundImage({
@@ -22,11 +24,26 @@ class RemoteRoundImage extends ConsumerWidget {
       ref.watch(defaultErrorImageProvider),
       fit: BoxFit.cover,
     );
-    return SizedBox.square(
-      dimension: radius * 2,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final targetDimension = radius * 2;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : targetDimension;
+        final maxHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : targetDimension;
+        final dimension = math.min(
+          targetDimension,
+          math.min(maxWidth, maxHeight),
+        );
+        return SizedBox.square(
+          dimension: dimension,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
           DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
@@ -43,9 +60,25 @@ class RemoteRoundImage extends ConsumerWidget {
               errorWidget: fallback,
             ),
           ),
+          if (isDark)
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: theme.colorScheme.outlineVariant.withValues(
+                      alpha: 0.72,
+                    ),
+                    width: 1,
+                  ),
+                ),
+              ),
+            ),
           if (child != null) child!,
-        ],
-      ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

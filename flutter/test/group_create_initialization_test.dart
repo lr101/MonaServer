@@ -7,9 +7,9 @@ import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/group_edit_template/presentation/group_edit_template.dart';
 import 'package:buff_lisa/widgets/group_edit_template/service/group_create_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 void main() {

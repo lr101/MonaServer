@@ -242,7 +242,7 @@ class UserGroupService extends _$UserGroupService {
     final pinsApi = _pinsApi;
     // update group entity
     final groupId = groupDto.id;
-    final library = ref.exists(photoLibraryProvider)
+    final library = ref.read(photoLibraryProvider.exists)
         ? ref.read(photoLibraryProvider)
         : null;
     final writeStarted = library?.beginWrite();

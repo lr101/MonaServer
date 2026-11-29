@@ -4,15 +4,21 @@ import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MemberTile extends ConsumerWidget {
   final MemberEntity memberDto;
   final String adminId;
+  final EdgeInsetsGeometry margin;
 
-  const MemberTile({super.key, required this.memberDto, required this.adminId});
+  const MemberTile({
+    super.key,
+    required this.memberDto,
+    required this.adminId,
+    this.margin = const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,6 +41,7 @@ class MemberTile extends ConsumerWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
+    final isWide = MediaQuery.sizeOf(context).width >= 820;
     final listTile = ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       minTileHeight: 62,
@@ -57,7 +64,7 @@ class MemberTile extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w700,
-                    fontSize: 15,
+                    fontSize: isWide ? 16 : 15,
                   ),
                 ),
               ),
@@ -77,7 +84,7 @@ class MemberTile extends ConsumerWidget {
                   child: Text(
                     'You',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: isWide ? 12 : 11,
                       fontWeight: FontWeight.w700,
                       color: colors.primaryOnSurface,
                     ),
@@ -105,6 +112,7 @@ class MemberTile extends ConsumerWidget {
                         Text(
                           'Admin',
                           style: theme.textTheme.labelSmall?.copyWith(
+                            fontSize: isWide ? 13 : null,
                             fontWeight: FontWeight.w600,
                             color: colors.onSurfaceVariant,
                           ),
@@ -114,7 +122,11 @@ class MemberTile extends ConsumerWidget {
                   ),
                 if (isGroupLeader && batch != null) const SizedBox(width: 8),
                 if (batch != null)
-                  Batch(batchId: batch, fontSize: 10, colorOverride: batchColor),
+                  Batch(
+                    batchId: batch,
+                    fontSize: 10,
+                    colorOverride: batchColor,
+                  ),
               ],
             ),
           ],
@@ -128,8 +140,11 @@ class MemberTile extends ConsumerWidget {
           borderRadius: BorderRadius.circular(999),
         ),
         child: Text(
-          "${memberDto.points} sticks",
+          memberDto.points == 1
+              ? "${memberDto.points} pin"
+              : "${memberDto.points} pins",
           style: theme.textTheme.labelMedium?.copyWith(
+            fontSize: isWide ? 13.5 : null,
             fontWeight: FontWeight.w700,
             color: colors.onSurface,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -137,15 +152,10 @@ class MemberTile extends ConsumerWidget {
         ),
       ),
     );
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 880),
-        child: Card(
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          clipBehavior: Clip.antiAlias,
-          child: listTile,
-        ),
-      ),
+    return Card(
+      margin: margin,
+      clipBehavior: Clip.antiAlias,
+      child: listTile,
     );
   }
 }

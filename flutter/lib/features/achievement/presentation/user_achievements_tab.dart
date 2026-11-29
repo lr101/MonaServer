@@ -7,9 +7,9 @@ import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/util/types/achievement.dart';
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class UserAchievementsTab extends ConsumerStatefulWidget {
@@ -94,12 +94,44 @@ class _UserAchievementsTabState extends ConsumerState<UserAchievementsTab> {
                 !tier.claimed &&
                 (tier.claimable ?? _calculateProgress(tier) >= 1),
             progress: _calculateProgress,
+            onCollectAll: _collectAll,
             tierBuilder: (context, tier) =>
                 _AchievementMilestoneCard(achievement: tier),
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _collectAll(List<UserAchievementsDtoInner> readyTiers) async {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    var claimedCount = 0;
+    String? firstError;
+    for (final tier in readyTiers) {
+      final result = await ref
+          .read(achievementsProvider.notifier)
+          .claimAchievement(tier.achievementId);
+      if (result == null) {
+        claimedCount++;
+      } else {
+        firstError ??= result;
+      }
+    }
+    if (!mounted) return;
+    if (claimedCount > 0 && !reduceMotion) {
+      await HapticFeedback.lightImpact();
+    }
+    if (firstError != null) {
+      CustomErrorSnackBar.message(
+        message: firstError,
+        type: CustomErrorSnackBarType.error,
+      );
+    } else if (claimedCount > 0) {
+      CustomErrorSnackBar.message(
+        message: 'Collected $claimedCount rewards',
+        type: CustomErrorSnackBarType.success,
+      );
+    }
   }
 }
 
@@ -230,18 +262,46 @@ class _AchievementRewardPreview extends StatelessWidget {
         children: [
           if (colorValue != null)
             Container(
-              width: 12,
-              height: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
               decoration: BoxDecoration(
                 color: colorValue,
-                shape: BoxShape.circle,
-                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: theme.colorScheme.outlineVariant.withValues(
+                    alpha: 0.5,
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.workspace_premium_rounded,
+                    size: 11,
+                    color: colorValue.computeLuminance() > 0.45
+                        ? Colors.black87
+                        : Colors.white,
+                  ),
+                  if (color != null) ...[
+                    const SizedBox(width: 3),
+                    Text(
+                      _batchColorName(color),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: colorValue.computeLuminance() > 0.45
+                            ? Colors.black87
+                            : Colors.white,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          const SizedBox(width: 5),
+          const SizedBox(width: 6),
           Flexible(
             child: Text(
-              color == null ? 'Badge color' : '${_batchColorName(color)} color',
+              'badge color',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(

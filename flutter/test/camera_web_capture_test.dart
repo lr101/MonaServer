@@ -1,10 +1,9 @@
 import 'package:buff_lisa/features/camera/presentation/camera.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-// ignore: depend_on_referenced_packages
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:material_ui/material_ui.dart';
 
 // Like the web plugin, this picker does not implement getLostData.
 class _ImagePickerPlatform extends ImagePickerPlatform {

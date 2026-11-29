@@ -29,6 +29,7 @@ async function fixture() {
   await Promise.all([
     writeFile(join(directory, 'index.html'), '<!doctype html><title>probe</title>'),
     writeFile(join(directory, 'offline-sw.js'), '// service worker'),
+    writeFile(join(directory, 'app-version.json'), '{"version":"test"}'),
     writeFile(join(directory, 'worker.js'), 'postMessage(crossOriginIsolated)'),
     writeFile(join(directory, 'module.mjs'), 'export const ready = true'),
     writeFile(join(directory, 'module.wasm'), Buffer.from([0, 97, 115, 109])),
@@ -56,6 +57,14 @@ async function assertHeaders(base) {
     for (const [name, value] of Object.entries(headers)) {
       assert.equal(response.headers.get(name), value, `${path}: ${name}`);
     }
+    // Unhashed web files must revalidate so a deployment cannot mix builds.
+    assert.equal(response.headers.get('cache-control'), 'no-cache', `${path}: cache-control`);
+  }
+  const version = await fetch(`${base}/app-version.json?t=1`);
+  assert.equal(version.status, 200);
+  assert.equal(version.headers.get('cache-control'), 'no-store');
+  for (const [name, value] of Object.entries(headers)) {
+    assert.equal(version.headers.get(name), value, `/app-version.json: ${name}`);
   }
 }
 

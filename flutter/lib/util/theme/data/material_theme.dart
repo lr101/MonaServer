@@ -1,5 +1,5 @@
 import "package:buff_lisa/util/theme/data/app_color_scheme.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 class MaterialTheme {
   final TextTheme textTheme;
@@ -9,26 +9,18 @@ class MaterialTheme {
   static ColorScheme lightScheme() {
     return const ColorScheme(
       brightness: Brightness.light,
-
-      // PRIMARY: Warm Stick-It orange/amber brand accent
       primary: Color(0xFFFFB77C),
       onPrimary: Color(0xFF422100),
       primaryContainer: Color(0xFFE88F1D),
       onPrimaryContainer: Color(0xFF1F0E00),
-
-      // SECONDARY: Cool slate for balanced technical contrast
       secondary: Color(0xFF37474F),
       onSecondary: Color(0xFFFFFFFF),
       secondaryContainer: Color(0xFFE4EBF0),
       onSecondaryContainer: Color(0xFF14222A),
-
-      // TERTIARY: Muted teal for earned/completed accents
       tertiary: Color(0xFF006978),
       onTertiary: Color(0xFFFFFFFF),
       tertiaryContainer: Color(0xFFC4EEF4),
       onTertiaryContainer: Color(0xFF001F24),
-
-      // SURFACES: Cool neutral canvas with crisp pure-white elevated surfaces
       surface: Color(0xFFF3F5F8),
       onSurface: Color(0xFF171C22),
       surfaceContainerLowest: Color(0xFFFFFFFF),
@@ -37,15 +29,12 @@ class MaterialTheme {
       surfaceContainerHigh: Color(0xFFEEF2F6),
       surfaceContainerHighest: Color(0xFFE2E7EE),
       onSurfaceVariant: Color(0xFF525B66),
-
       outline: Color(0xFF838B95),
       outlineVariant: Color(0xFFDCE2E9),
-
       error: Color(0xFFBA1A1A),
       onError: Color(0xFFFFFFFF),
       errorContainer: Color(0xFFFFDAD6),
       onErrorContainer: Color(0xFF410002),
-
       shadow: Color(0xFF000000),
       scrim: Color(0xFF000000),
       inverseSurface: Color(0xFF282E35),
@@ -56,44 +45,32 @@ class MaterialTheme {
   static ColorScheme darkScheme() {
     return const ColorScheme(
       brightness: Brightness.dark,
-
-      // PRIMARY: Warm lightened orange for dark mode visibility
       primary: Color(0xFFFFB77C),
       onPrimary: Color(0xFF422100),
       primaryContainer: Color(0xFFE88F1D),
       onPrimaryContainer: Color(0xFF1A0B00),
-
-      // SECONDARY: Blue-grey
       secondary: Color(0xFFB0BEC5),
       onSecondary: Color(0xFF263238),
       secondaryContainer: Color(0xFF2E3A42),
       onSecondaryContainer: Color(0xFFECEFF1),
-
-      // TERTIARY: Cyan accent
       tertiary: Color(0xFF4DD0E1),
       onTertiary: Color(0xFF00363D),
       tertiaryContainer: Color(0xFF004F58),
       onTertiaryContainer: Color(0xFF97F0FF),
-
-      // SURFACES: Deep blue-grey / onyx layered surfaces
       surface: Color(0xFF111418),
       onSurface: Color(0xFFE8ECF0),
-
       surfaceContainerLowest: Color(0xFF181D23),
       surfaceContainerLow: Color(0xFF1A2027),
       surfaceContainer: Color(0xFF1E252D),
       surfaceContainerHigh: Color(0xFF272F39),
       surfaceContainerHighest: Color(0xFF323B46),
-
       onSurfaceVariant: Color(0xFFA7B1BC),
       outline: Color(0xFF68727E),
-      outlineVariant: Color(0xFF2E3742),
-
+      outlineVariant: Color(0xFF394351),
       error: Color(0xFFFFB4AB),
       onError: Color(0xFF690005),
       errorContainer: Color(0xFF93000A),
       onErrorContainer: Color(0xFFFFDAD6),
-
       shadow: Color(0xFF000000),
       scrim: Color(0xFF000000),
       inverseSurface: Color(0xFFE8ECF0),
@@ -141,10 +118,14 @@ class MaterialTheme {
 
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: colorScheme.primary,
-          foregroundColor: colorScheme.onPrimary,
+          backgroundColor: isLight
+              ? colorScheme.primaryContainer
+              : const Color(0xFFF29A2E),
+          foregroundColor: isLight
+              ? colorScheme.onPrimaryContainer
+              : const Color(0xFF1F0E00),
           disabledBackgroundColor: colorScheme.surfaceContainerHighest,
-          disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.42),
+          disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.56),
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
@@ -187,7 +168,7 @@ class MaterialTheme {
       chipTheme: ChipThemeData(
         backgroundColor: colorScheme.surfaceContainerHigh,
         selectedColor: colorScheme.primary.withValues(
-          alpha: isLight ? 0.3 : 0.24,
+          alpha: isLight ? 0.30 : 0.26,
         ),
         checkmarkColor: primaryOnSurface,
         iconTheme: IconThemeData(color: colorScheme.onSurfaceVariant, size: 18),
@@ -269,7 +250,9 @@ class MaterialTheme {
           );
         }),
         hintStyle: TextStyle(
-          color: colorScheme.onSurfaceVariant.withValues(alpha: 0.65),
+          color: isLight
+              ? const Color(0xFF5E6873)
+              : colorScheme.onSurfaceVariant.withValues(alpha: 0.84),
         ),
         fillColor: isLight
             ? colorScheme.surfaceContainerLowest
@@ -358,13 +341,23 @@ class MaterialTheme {
         }),
         trackColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return colorScheme.primary.withValues(alpha: isLight ? 0.42 : 0.50);
+            return isLight
+                ? colorScheme.primary.withValues(alpha: 0.44)
+                : const Color(0xFF4A3114);
           }
-          return colorScheme.surfaceContainerHigh;
+          return isLight
+              ? colorScheme.surfaceContainerHighest
+              : colorScheme.surfaceContainerHigh;
         }),
         trackOutlineColor: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) return Colors.transparent;
-          return colorScheme.outlineVariant;
+          if (states.contains(WidgetState.selected)) {
+            return isLight
+                ? Colors.transparent
+                : colorScheme.primary.withValues(alpha: 0.55);
+          }
+          return isLight
+              ? colorScheme.outline.withValues(alpha: 0.72)
+              : colorScheme.outlineVariant;
         }),
         trackOutlineWidth: const WidgetStatePropertyAll(1.5),
       ),
@@ -376,7 +369,9 @@ class MaterialTheme {
       // 7. Navigation: Material 3 NavigationBar and NavigationRail
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colorScheme.surfaceContainer,
-        indicatorColor: colorScheme.primary.withValues(alpha: 0.26),
+        indicatorColor: isLight
+            ? colorScheme.primary.withValues(alpha: 0.30)
+            : const Color(0xFF3E2B14),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return IconThemeData(color: primaryOnSurface);
@@ -396,9 +391,9 @@ class MaterialTheme {
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: colorScheme.surfaceContainerLowest,
-        indicatorColor: colorScheme.primary.withValues(
-          alpha: isLight ? 0.30 : 0.26,
-        ),
+        indicatorColor: isLight
+            ? colorScheme.primary.withValues(alpha: 0.30)
+            : const Color(0xFF3E2B14),
         selectedIconTheme: IconThemeData(color: primaryOnSurface, size: 22),
         unselectedIconTheme: IconThemeData(
           color: colorScheme.onSurfaceVariant,

@@ -4,33 +4,28 @@ import 'package:buff_lisa/data/repository/geo_json_repository.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/view_service.dart';
+import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/group_ranking_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/user_ranking_tile.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-/// Reserve enough room for the two header lines at the active text scale.
-double rankingHeaderHeight(BuildContext context, {double minimum = 60}) {
+/// Reserve enough room for the sleek single-row header at the active text scale.
+double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   final theme = Theme.of(context);
-  double lineHeight(TextStyle? style) {
-    final painter = TextPainter(
-      text: TextSpan(text: 'Rankings', style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-      maxLines: 1,
-    )..layout();
-    final height = painter.height;
-    painter.dispose();
-    return height;
-  }
+  final painter = TextPainter(
+    text: TextSpan(text: 'Rankings', style: theme.textTheme.titleSmall),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final lineHeight = painter.height;
+  painter.dispose();
 
-  final required =
-      20 +
-      lineHeight(theme.textTheme.titleSmall) +
-      lineHeight(theme.textTheme.bodySmall);
+  final required = 18 + lineHeight;
   return required > minimum ? required : minimum;
 }
 
@@ -46,7 +41,7 @@ class RankingSlidingPanel extends ConsumerStatefulWidget {
 
   /// Space occupied by navigation overlaid on this tray.
   final double navigationClearance;
-  final VoidCallback? onRefreshRegion;
+  final FutureOr<void> Function()? onRefreshRegion;
 
   @override
   ConsumerState<RankingSlidingPanel> createState() =>
@@ -57,6 +52,20 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
   bool _expanded = false;
+  bool _refreshingRegion = false;
+
+  Future<void> _handleRefreshRegion() async {
+    final callback = widget.onRefreshRegion;
+    if (_refreshingRegion || callback == null) return;
+    setState(() => _refreshingRegion = true);
+    try {
+      await callback();
+    } finally {
+      if (mounted) {
+        setState(() => _refreshingRegion = false);
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -120,10 +129,12 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
               );
         final compactEmptyTarget = height <= 0
             ? 1.0
-            : ((headerHeight + clearance + bottomMargin + 84) / height).clamp(
-                minSize,
-                1.0,
-              );
+            : ((headerHeight +
+                          clearance +
+                          bottomMargin +
+                          (currentGid == null ? 152 : 148)) /
+                      height)
+                  .clamp(minSize, 1.0);
         final fullTarget = height <= 0
             ? 1.0
             : ((headerHeight + clearance + bottomMargin + 48) / height).clamp(
@@ -286,9 +297,11 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                                     theme,
                                     asyncRankings,
                                     view,
+                                    currentGid: currentGid,
+                                    regionName: regionName,
                                   ),
                                   const SliverPadding(
-                                    padding: EdgeInsets.only(bottom: 12),
+                                    padding: EdgeInsets.only(bottom: 16),
                                   ),
                                 ],
                               ),
@@ -351,6 +364,9 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
         : null;
 
     final isLight = theme.brightness == Brightness.light;
+    final accentColor = isLight
+        ? const Color(0xFF9A5B00)
+        : theme.colorScheme.primary;
 
     return Container(
       width: double.infinity,
@@ -360,84 +376,81 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Handle
+          // Subtle drag indicator
           Container(
-            width: 36,
-            height: 4,
+            width: 30,
+            height: 3.5,
             decoration: BoxDecoration(
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-
+          const SizedBox(height: 6),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                // 1. LEFT SIDE: Icon + Title (Flexible to avoid overflow)
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.leaderboard_outlined,
+                    size: 18,
+                    color: accentColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Row(
                     children: [
-                      ExcludeSemantics(
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withValues(
-                              alpha: isLight ? 0.16 : 0.20,
-                            ),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.leaderboard_outlined,
-                            size: 17,
-                            color: isLight
-                                ? const Color(0xFF9A5B00)
-                                : theme.colorScheme.primary,
+                      Flexible(
+                        child: Text(
+                          'Rankings',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: MediaQuery.sizeOf(context).width >= 820
+                                ? 15.5
+                                : null,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      // Flexible allows Text to shrink and show ellipsis
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          '·',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: MediaQuery.sizeOf(context).width >= 820
+                                ? 14
+                                : null,
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withValues(alpha: 0.72),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                       Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'Rankings',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                        flex: 2,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: MediaQuery.sizeOf(context).width >= 820
+                                ? 13.5
+                                : null,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-
-                const SizedBox(width: 8),
-                Icon(
-                  _expanded ? Icons.expand_more : Icons.expand_less,
-                  color: theme.colorScheme.onSurfaceVariant,
-                  semanticLabel: '',
-                ),
                 if (myRankItem != null) ...[
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Flexible(
+                    flex: 0,
                     child: _buildMyRankBadge(
                       context,
                       theme,
@@ -447,6 +460,13 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                     ),
                   ),
                 ],
+                const SizedBox(width: 6),
+                Icon(
+                  _expanded ? Icons.expand_more : Icons.expand_less,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  semanticLabel: '',
+                ),
               ],
             ),
           ),
@@ -512,43 +532,105 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     BuildContext context,
     ThemeData theme,
     AsyncValue<List<dynamic>?> asyncRankings,
-    ViewState view,
-  ) {
+    ViewState view, {
+    required String? currentGid,
+    required String regionName,
+  }) {
     return asyncRankings.when(
       data: (rankings) {
         if (rankings == null || rankings.isEmpty) {
+          final isUnresolvedRegion = currentGid == null;
+          final title = isUnresolvedRegion
+              ? 'Region not detected here'
+              : view == ViewState.group
+              ? 'No ranked groups in $regionName'
+              : 'No ranked hunters in $regionName';
+          final subtitle = isUnresolvedRegion
+              ? 'Couldn’t identify a region for this map area. Move the map or try again.'
+              : 'Pins posted to public groups count toward regional rankings.';
           return SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Pan to a mapped city to view local rankings.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        height: 1.35,
-                      ),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
-                  if (widget.onRefreshRegion != null) ...[
-                    const SizedBox(width: 12),
-                    FilledButton.tonalIcon(
-                      onPressed: widget.onRefreshRegion,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: theme.colorScheme.surfaceContainerHigh,
-                        foregroundColor: theme.colorScheme.onSurface,
-                        minimumSize: const Size(0, 34),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        shape: const StadiumBorder(),
-                      ),
-                      icon: const Icon(Icons.refresh_rounded, size: 15),
-                      label: const Text('Refresh'),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                      height: 1.32,
                     ),
-                  ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (!isUnresolvedRegion)
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () => ref
+                                .read(navigationStateProvider.notifier)
+                                .setIndex(1),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 38),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              shape: const StadiumBorder(),
+                            ),
+                            icon: const Icon(
+                              Icons.add_a_photo_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('Add sticker'),
+                          ),
+                        ),
+                      if (!isUnresolvedRegion && widget.onRefreshRegion != null)
+                        const SizedBox(width: 8),
+                      if (widget.onRefreshRegion != null)
+                        OutlinedButton.icon(
+                          onPressed: _refreshingRegion
+                              ? null
+                              : _handleRefreshRegion,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: theme.colorScheme.onSurface,
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            shape: const StadiumBorder(),
+                          ),
+                          icon: _refreshingRegion
+                              ? SizedBox.square(
+                                  dimension: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh_rounded, size: 16),
+                          label: Text(
+                            _refreshingRegion
+                                ? 'Checking…'
+                                : isUnresolvedRegion
+                                ? 'Check this map area'
+                                : 'Refresh',
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -594,7 +676,7 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
               if (widget.onRefreshRegion != null) ...[
                 const SizedBox(height: 10),
                 FilledButton.tonalIcon(
-                  onPressed: widget.onRefreshRegion,
+                  onPressed: _refreshingRegion ? null : _handleRefreshRegion,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size(0, 36),
                     padding: const EdgeInsets.symmetric(
@@ -603,8 +685,16 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                     ),
                     shape: const StadiumBorder(),
                   ),
-                  icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: const Text('Try again'),
+                  icon: _refreshingRegion
+                      ? SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 16),
+                  label: Text(_refreshingRegion ? 'Checking…' : 'Try again'),
                 ),
               ],
             ],

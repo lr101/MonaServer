@@ -10,16 +10,16 @@ import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/camera/data/camera_state.dart';
 import 'package:buff_lisa/features/camera/presentation/camera.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
-// ignore: depend_on_referenced_packages
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camera_web/camera_web.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-// ignore: depend_on_referenced_packages
 import 'package:flutter_web_plugins/flutter_web_plugins.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:web/web.dart' as web;
+
+import '../support/finders.dart';
 
 void main() {
   testWidgets(
@@ -103,8 +103,8 @@ void main() {
         2,
         reason: 'Only permission and selected-camera streams should open',
       );
-      expect(find.byTooltip('Select camera'), findsOneWidget);
-      expect(find.byTooltip('Choose from gallery'), findsOneWidget);
+      expect(findTooltip('Select camera'), findsOneWidget);
+      expect(findTooltip('Choose from gallery'), findsOneWidget);
       expect(find.text('Take photo'), findsNothing);
       final bytes = await tester.runAsync(() async {
         final picture = await controller.takePicture().timeout(

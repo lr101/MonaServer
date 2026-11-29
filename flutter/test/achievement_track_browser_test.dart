@@ -1,6 +1,8 @@
 import 'package:buff_lisa/features/achievement/presentation/achievement_track_browser.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/finders.dart';
 
 typedef Tier = ({String name, bool claimed, bool ready, double progress});
 
@@ -107,7 +109,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Old pin tier'), findsOneWidget);
       expect(find.text('Future pin tier'), findsOneWidget);
-      await tester.tap(find.byTooltip('All achievement tracks'));
+      await tester.tap(findTooltip('All achievement tracks'));
       await tester.pumpAndSettle();
       expect(find.text('Future pin tier'), findsNothing);
       expect(find.text('Photo reward'), findsOneWidget);

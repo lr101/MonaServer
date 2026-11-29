@@ -1,7 +1,7 @@
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GroupTile extends ConsumerWidget {
   final GroupEntity groupDto;
@@ -51,7 +51,7 @@ class GroupTile extends ConsumerWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w600,
               fontSize: inGrid ? 16 : 15,
               height: 1.2,
             ),
@@ -90,11 +90,11 @@ class GroupTile extends ConsumerWidget {
       ),
       leading: SmallProfilePicture.group(
         groupId: groupDto.groupId,
-        radius: inGrid ? 25 : 23,
+        radius: 21,
         imageUrl: imageUrl,
         cachedImageOnly: userCachedImage,
         loadImage: loadImage,
-        placeholderAvatar: !loadImage ? const CircleAvatar(radius: 23) : null,
+        placeholderAvatar: !loadImage ? const CircleAvatar(radius: 24) : null,
       ),
     );
     if (inGrid) {

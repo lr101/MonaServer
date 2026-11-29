@@ -1,10 +1,13 @@
 import 'package:buff_lisa/widgets/group_selector/helper/dotted_border_painter.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RoundDottedGroupCard extends StatelessWidget {
+  const RoundDottedGroupCard({
+    super.key,
+    required this.icon,
+    required this.onTab,
+  });
 
-  const RoundDottedGroupCard({super.key, required this.icon, required this.onTab});
-  
   final IconData icon;
   final VoidCallback onTab;
 
@@ -29,7 +32,7 @@ class RoundDottedGroupCard extends StatelessWidget {
             CircleAvatar(
               radius: baseHeight / 2 - 5, // Reduced radius for dot visibility
               backgroundColor: Colors.transparent,
-              child: Icon(icon, color: Colors.grey.withValues(alpha: 0.8),),
+              child: Icon(icon, color: Colors.grey.withValues(alpha: 0.8)),
             ),
           ],
         ),

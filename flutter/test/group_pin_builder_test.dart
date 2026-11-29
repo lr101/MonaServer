@@ -1,7 +1,7 @@
 import 'package:buff_lisa/features/group_overview/presentation/group_pin_builder.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('combines earned colors and shapes without a symbol', (

@@ -8,8 +8,8 @@ import 'package:buff_lisa/features/progression/presentation/small_profile_pictur
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class PinMarkerImage extends StatelessWidget {
@@ -75,7 +75,17 @@ class PinMarkerImage extends StatelessWidget {
               .clamp(0.0, 1.0);
           final width = 48 * scale;
           final height = 56 * scale;
-          final strokeWidth = resolvedDesign.outlineWidth * scale;
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          final effectiveOutlineWidth = resolvedDesign.outlineWidth <= 0
+              ? 2.0
+              : math.max(resolvedDesign.outlineWidth, 2.0);
+          final strokeWidth = math.max(effectiveOutlineWidth * scale, 2.0);
+          final effectiveOutlineColor =
+              resolvedDesign.outlineWidth <= 0 ||
+                  (isDark &&
+                      resolvedDesign.outlineColor.computeLuminance() < 0.35)
+              ? Colors.white.withValues(alpha: 0.92)
+              : resolvedDesign.outlineColor;
           final headDiameter = math.min(
             width * (resolvedDesign.shape == 'circle' ? .9 : .88),
             height * (resolvedDesign.shape == 'circle' ? .82 : .72),
@@ -125,6 +135,7 @@ class PinMarkerImage extends StatelessWidget {
                       foregroundPainter: _MapPinOutlinePainter(
                         resolvedDesign,
                         strokeWidth: strokeWidth,
+                        outlineColor: effectiveOutlineColor,
                       ),
                       child: ClipPath(
                         clipper: _MapPinClipper(
@@ -265,14 +276,19 @@ class _MapPinShadowPainter extends CustomPainter {
 }
 
 class _MapPinOutlinePainter extends CustomPainter {
-  const _MapPinOutlinePainter(this.design, {required this.strokeWidth});
+  const _MapPinOutlinePainter(
+    this.design, {
+    required this.strokeWidth,
+    required this.outlineColor,
+  });
 
   final MapPinDesign design;
   final double strokeWidth;
+  final Color outlineColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (design.outlineWidth <= 0) return;
+    if (strokeWidth <= 0) return;
     final pathSize = Size(size.width - strokeWidth, size.height - strokeWidth);
     final path = _mapPinPath(
       pathSize,
@@ -281,7 +297,7 @@ class _MapPinOutlinePainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = design.outlineColor
+        ..color = outlineColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth,
     );
@@ -289,7 +305,9 @@ class _MapPinOutlinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MapPinOutlinePainter oldDelegate) =>
-      oldDelegate.design != design || oldDelegate.strokeWidth != strokeWidth;
+      oldDelegate.design != design ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.outlineColor != outlineColor;
 }
 
 class _MapPinClipper extends CustomClipper<Path> {

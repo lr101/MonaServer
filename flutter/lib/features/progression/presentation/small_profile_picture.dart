@@ -8,8 +8,8 @@ import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_cached_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A compact, consistently sized user or group avatar.
 class SmallProfilePicture extends ConsumerWidget {
@@ -173,7 +173,7 @@ class UserXpAvatarIndicator extends StatelessWidget {
               ),
               SizedBox.square(dimension: avatarDiameter, child: avatar),
               Positioned(
-                left: radius < 24 ? -4 : 0,
+                left: radius < 24 ? -5 : 0,
                 bottom: 0,
                 child: _levelBadge(
                   context,
@@ -221,7 +221,7 @@ Widget _levelBadge(
       constraints: BoxConstraints(minHeight: badgeHeight),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: (radius * 0.13).clamp(3.0, 6.0),
+          horizontal: (radius * 0.12).clamp(3.0, 5.5),
           vertical: 1,
         ),
         child: Center(
@@ -230,8 +230,8 @@ Widget _levelBadge(
               'Lv $level',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.onPrimary,
-                fontSize: (radius * 0.28).clamp(9.0, 11.5),
-                fontWeight: FontWeight.w800,
+                fontSize: (radius * 0.28).clamp(9.5, 12.0),
+                fontWeight: FontWeight.w700,
                 height: 1.0,
               ),
             ),

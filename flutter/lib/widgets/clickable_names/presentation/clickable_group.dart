@@ -1,5 +1,5 @@
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,6 +14,7 @@ class ClickableGroup extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
       return GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: () => context.pushNamed("groupOverview", pathParameters: {"id": groupId}),
         child: child,
       );

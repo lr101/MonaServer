@@ -10,8 +10,8 @@ import 'package:buff_lisa/features/progression/data/group_achievement_provider.d
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/presentation/group_achievements_card.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GroupAchievementsPanel extends ConsumerStatefulWidget {
   const GroupAchievementsPanel({

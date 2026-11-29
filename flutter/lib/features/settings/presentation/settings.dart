@@ -4,12 +4,12 @@ import 'package:buff_lisa/features/settings/presentation/state/notification_stat
 import 'package:buff_lisa/util/routing/routing.dart';
 import 'package:buff_lisa/util/theme/service/theme_state.dart';
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_dialog.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:in_app_review/in_app_review.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Settings extends ConsumerWidget {
   const Settings({super.key});
@@ -45,27 +45,17 @@ class Settings extends ConsumerWidget {
               ListTile(
                 leading: const Icon(Icons.language_outlined),
                 title: const Text('Language'),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'English',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
+                trailing: Text(
+                  'English',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
           SettingsSectionCard(
             title: 'Notifications',
             icon: Icons.notifications_outlined,
@@ -126,10 +116,25 @@ class Settings extends ConsumerWidget {
                 routeName: 'hiddenUserSettings',
               ),
               ListTile(
-                leading: const Icon(Icons.cached_outlined),
-                title: const Text('Delete cache'),
-                subtitle: const Text('Refresh app data on this device'),
-                trailing: const Icon(Icons.chevron_right),
+                leading: const Icon(Icons.cleaning_services_outlined),
+                title: const Text('Clear cached data'),
+                subtitle: const Text(
+                  'Removes cached photos and data on this device',
+                ),
+                trailing: OutlinedButton(
+                  onPressed: () => _confirmDeleteCache(context),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    shape: const StadiumBorder(),
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Clear'),
+                ),
                 onTap: () => _confirmDeleteCache(context),
               ),
             ],
@@ -146,6 +151,14 @@ class Settings extends ConsumerWidget {
                 onTap: () => context.pushNamed(
                   'report',
                   extra: ['Bug', 'Feature Request', 'Other'],
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.star_border_rounded),
+                title: const Text('Rate Stick-It'),
+                trailing: const Icon(Icons.open_in_new),
+                onTap: () => InAppReview.instance.openStoreListing(
+                  appStoreId: dotenv.env['APPSTORE_ID'],
                 ),
               ),
               ListTile(
@@ -183,7 +196,11 @@ class Settings extends ConsumerWidget {
                 ),
               ),
               ListTile(
-                leading: const Icon(Icons.share_outlined),
+                titleAlignment: ListTileTitleAlignment.top,
+                leading: const Padding(
+                  padding: EdgeInsets.only(top: 2),
+                  child: Icon(Icons.share_outlined),
+                ),
                 title: const Text('Follow Stick-It'),
                 subtitle: Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -209,13 +226,6 @@ class Settings extends ConsumerWidget {
                         onPressed: () =>
                             clickedOnLink(dotenv.env['URL_GITHUB_REPO']),
                       ),
-                      _socialButton(
-                        tooltip: 'Rate Stick-It',
-                        icon: const Icon(Icons.star_border),
-                        onPressed: () => InAppReview.instance.openStoreListing(
-                          appStoreId: dotenv.env['APPSTORE_ID'],
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -225,22 +235,8 @@ class Settings extends ConsumerWidget {
           const SizedBox(height: 16),
           SettingsSectionCard(
             title: 'Session',
+            icon: Icons.manage_accounts_outlined,
             children: [
-              ListTile(
-                leading: Icon(
-                  Icons.delete_forever_outlined,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                title: Text(
-                  'Delete account',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                subtitle: const Text(
-                  'Permanently remove your account and data',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => context.pushNamed('deleteSettings'),
-              ),
               ListTile(
                 leading: const Icon(Icons.logout_outlined),
                 title: const Text('Log out'),
@@ -255,6 +251,32 @@ class Settings extends ConsumerWidget {
                     onPressed: () => context.goNamed('logout'),
                   ),
                 ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SettingsSectionCard(
+            title: 'Danger zone',
+            icon: Icons.warning_amber_rounded,
+            danger: true,
+            children: [
+              ListTile(
+                leading: Icon(
+                  Icons.delete_forever_outlined,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  'Delete account',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Permanently remove your account and data',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => context.pushNamed('deleteSettings'),
               ),
             ],
           ),

@@ -96,6 +96,15 @@ server {
     index index.html;
     add_header Cross-Origin-Opener-Policy same-origin always;
     add_header Cross-Origin-Embedder-Policy credentialless always;
+    # Web file names are not content-hashed; caches must revalidate them.
+    add_header Cache-Control "no-cache" always;
+
+    location = /app-version.json {
+        add_header Cache-Control "no-store" always;
+        add_header Cross-Origin-Opener-Policy same-origin always;
+        add_header Cross-Origin-Embedder-Policy credentialless always;
+        try_files \$uri =404;
+    }
 
     location ^~ /assets/ {
         try_files \$uri =404;

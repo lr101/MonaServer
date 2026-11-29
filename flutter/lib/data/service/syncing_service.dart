@@ -7,13 +7,13 @@ import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/group_repository.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/repository/pending_pin_repository.dart';
-import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_pins_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/features/progression/data/group_achievement_provider.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
@@ -288,12 +288,21 @@ class SyncingService extends _$SyncingService {
     profilePinIds.removeAll(profileDeletedPinIds);
 
     if (!isCurrent()) return;
-    final pinsToCache = changedPins.values
+    final syncedProfileDtos = changedPins.values
         .where((pin) => !profileDeletedPinIds.contains(pin.id))
+        .toList();
+    final pinsToCache = syncedProfileDtos
         .map((pin) => PinEntity.fromDto(pin, false, keepAlive: true))
         .toList();
     await _pinRepository.putMultiple(pinsToCache);
     if (!isCurrent()) return;
+    final authoredProfileDtos = syncedProfileDtos
+        .where((pin) => pin.creationUser == userId)
+        .toList();
+    if (authoredProfileDtos.isNotEmpty) {
+      await photoLibrary.ingestOriginals(authoredProfileDtos);
+      if (!isCurrent()) return;
+    }
     final additionalDeletedPinIds = profileDeletedPinIds
         .difference(deletedPinIds)
         .toList();

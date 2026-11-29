@@ -10,7 +10,7 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_description.dart
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
@@ -28,6 +28,10 @@ class FeedCardImage extends ConsumerStatefulWidget {
     this.initialPhotoId,
     this.onPhotoChanged,
     this.isDetail = false,
+    this.flushTop = false,
+    this.showFooter = true,
+    this.showMiniMap = true,
+    this.detailMeta,
   });
   final PinEntity item;
   final double maxWidth;
@@ -38,6 +42,10 @@ class FeedCardImage extends ConsumerStatefulWidget {
   final String? initialPhotoId;
   final ValueChanged<PinEntity>? onPhotoChanged;
   final bool isDetail;
+  final bool flushTop;
+  final bool showFooter;
+  final bool showMiniMap;
+  final String? detailMeta;
   @override
   ConsumerState<FeedCardImage> createState() => _FeedCardImageState();
 }
@@ -120,7 +128,9 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
           width: widget.maxWidth,
           height: widget.maxHeight,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: widget.flushTop
+                ? BorderRadius.zero
+                : BorderRadius.circular(14),
             child: PinPhotoCarousel(
               key: ValueKey(widget.item.entryId),
               pinId: parent.pinId,
@@ -215,164 +225,241 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
                         ),
                       ),
                     ),
-                  Positioned(
-                    right: 10,
-                    bottom: 10,
-                    child: Container(
-                      width: 84,
-                      height: 84,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.88),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.22),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
+                  if (widget.showMiniMap) ...[
+                    Positioned(
+                      right: 10,
+                      bottom: 10,
+                      child: Container(
+                        width: 88,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(13),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            width: 1.5,
                           ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(11.5),
-                        child: Material(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .surfaceContainerHighest,
-                          child: InkWell(
-                            onTap: () => ref
-                                .read(
-                                  feedMapStateProvider(widget.item.entryId)
-                                      .notifier,
-                                )
-                                .update(),
-                            child: showPhoto
-                                ? Semantics(
-                                    button: true,
-                                    label: 'Show map',
-                                    child: ref.watch(feedMapBuilderProvider)(
-                                      widget.item,
-                                    ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.22),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(11.5),
+                          child: Material(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .surfaceContainerHighest,
+                            child: InkWell(
+                              onTap: () => ref
+                                  .read(
+                                    feedMapStateProvider(widget.item.entryId)
+                                        .notifier,
                                   )
-                                : Tooltip(
-                                    message: 'Show photo',
-                                    child: RemotePinImage(
-                                      pinId: parent.pinId,
-                                      photoId: selected.photoId,
-                                      thumbnailUrl:
-                                          selected.photoThumbnailUrl ??
-                                          originalPhoto?.imageThumbnail,
-                                      imageUrl:
-                                          selected.photoUrl ??
-                                          originalPhoto?.image,
-                                      blurhash: selected.imageBlurhash,
+                                  .update(),
+                              child: showPhoto
+                                  ? Semantics(
+                                      button: true,
+                                      label: 'Show map',
+                                      child: ref.watch(feedMapBuilderProvider)(
+                                        widget.item,
+                                      ),
+                                    )
+                                  : Tooltip(
+                                      message: 'Show photo',
+                                      child: RemotePinImage(
+                                        pinId: parent.pinId,
+                                        photoId: selected.photoId,
+                                        thumbnailUrl:
+                                            selected.photoThumbnailUrl ??
+                                            originalPhoto?.imageThumbnail,
+                                        imageUrl:
+                                            selected.photoUrl ??
+                                            originalPhoto?.image,
+                                        blurhash: selected.imageBlurhash,
+                                      ),
                                     ),
-                                  ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    right: 11.5,
-                    bottom: 11.5,
-                    width: 81,
-                    child: IgnorePointer(
-                      child: ExcludeSemantics(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.60),
-                            borderRadius: const BorderRadius.vertical(
-                              bottom: Radius.circular(11),
                             ),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (!showPhoto) ...[
-                                const Icon(
-                                  Icons.photo_outlined,
-                                  size: 12,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 4),
-                              ],
-                              Flexible(
-                                child: Text(
-                                  showPhoto ? 'Map' : 'Photo',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 11.5,
+                      bottom: 11.5,
+                      width: 85,
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.74),
+                              borderRadius: const BorderRadius.vertical(
+                                bottom: Radius.circular(11),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (!showPhoto) ...[
+                                  const Icon(
+                                    Icons.photo_outlined,
+                                    size: 12,
                                     color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    showPhoto
+                                        ? (widget.isDetail
+                                              ? 'Map preview'
+                                              : 'Map')
+                                        : 'Photo',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
           ),
         ),
-        if (selected.title?.trim().isNotEmpty ?? false)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-            child: Text(
-              selected.title!.trim(),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+        if (widget.showFooter) ...[
+          if (selected.title?.trim().isNotEmpty ?? false)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                widget.flushTop
+                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
+                    : 4,
+                widget.flushTop
+                    ? (MediaQuery.sizeOf(context).width >= 720 ? 14 : 12)
+                    : 10,
+                widget.flushTop
+                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
+                    : 4,
+                0,
+              ),
+              child: widget.isDetail
+                  ? Text(
+                      selected.title!.trim(),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: MediaQuery.sizeOf(context).width >= 720
+                            ? 17.5
+                            : null,
+                      ),
+                    )
+                  : InkWell(
+                      onTap: openDetails,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              selected.title!.trim(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize:
+                                        MediaQuery.sizeOf(context).width >= 720
+                                        ? 17.5
+                                        : null,
+                                  ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: MediaQuery.sizeOf(context).width >= 720
+                                ? 20
+                                : 18,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
+          if (selected.description?.trim().isNotEmpty ?? false)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                widget.flushTop
+                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
+                    : 4,
+                (selected.title?.trim().isNotEmpty ?? false)
+                    ? 4
+                    : (widget.flushTop ? 12 : 10),
+                widget.flushTop
+                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
+                    : 4,
+                0,
+              ),
+              child: DefaultTextStyle.merge(
+                style: (selected.title?.trim().isNotEmpty ?? false)
+                    ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontSize: MediaQuery.sizeOf(context).width >= 720
+                            ? 14.5
+                            : null,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        height: 1.35,
+                      )
+                    : Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        fontSize: MediaQuery.sizeOf(context).width >= 720
+                            ? 16.5
+                            : 15,
+                        height: 1.3,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                child: FeedDescriptionExpandable(pin: selected),
               ),
             ),
-          ),
-        if (selected.description?.trim().isNotEmpty ?? false)
           Padding(
             padding: EdgeInsets.fromLTRB(
-              4,
-              (selected.title?.trim().isNotEmpty ?? false) ? 3 : 10,
-              4,
-              0,
+              widget.flushTop
+                  ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
+                  : 4,
+              (selected.title?.trim().isNotEmpty ?? false) ||
+                      (selected.description?.trim().isNotEmpty ?? false)
+                  ? (MediaQuery.sizeOf(context).width >= 720 ? 4 : 2)
+                  : (widget.flushTop ? 6 : 4),
+              widget.flushTop
+                  ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
+                  : 4,
+              widget.flushTop
+                  ? (MediaQuery.sizeOf(context).width >= 720 ? 12 : 8)
+                  : 2,
             ),
-            child: DefaultTextStyle.merge(
-              style: (selected.title?.trim().isNotEmpty ?? false)
-                  ? Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      height: 1.35,
-                    )
-                  : Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 15,
-                      height: 1.3,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-              child: FeedDescriptionExpandable(pin: selected),
+            child: FeedCardSubtitle(
+              pin: selected,
+              showDescription: false,
+              showContext: !widget.isDetail,
+              animateLikeChanges: false,
+              trailingMeta: widget.isDetail ? widget.detailMeta : null,
             ),
           ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            4,
-            (selected.title?.trim().isNotEmpty ?? false) ||
-                    (selected.description?.trim().isNotEmpty ?? false)
-                ? 2
-                : 4,
-            4,
-            2,
-          ),
-          child: FeedCardSubtitle(
-            pin: selected,
-            showDescription: false,
-            showContext: !widget.isDetail,
-            animateLikeChanges: false,
-          ),
-        ),
+        ],
       ],
     );
   }

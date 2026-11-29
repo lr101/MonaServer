@@ -1,7 +1,7 @@
 import 'dart:ui' show SemanticsRole;
 
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const navigationTransitionDuration = Duration(milliseconds: 320);
 const navigationDockHeight = 64.0;
@@ -10,7 +10,7 @@ const navigationDockMargin = 12.0;
 /// Shared horizontal bounds for the dock and its attached map tray.
 double navigationDockWidth(double availableWidth) {
   final margin = ((availableWidth - 252) / 2).clamp(0.0, 16.0);
-  return (availableWidth - margin * 2).clamp(0.0, 360.0);
+  return (availableWidth - margin * 2).clamp(0.0, 420.0);
 }
 
 const navigationDestinations = <(IconData, IconData, String)>[
@@ -53,14 +53,14 @@ class FloatingNavigationDock extends StatelessWidget {
               borderRadius: BorderRadius.circular(32),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isLight ? 0.13 : 0.44),
-                  blurRadius: 18,
+                  color: Colors.black.withValues(alpha: isLight ? 0.13 : 0.56),
+                  blurRadius: isLight ? 18 : 22,
                   offset: const Offset(0, 4),
                 ),
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: isLight ? 0.06 : 0.24),
-                  blurRadius: 4,
-                  offset: const Offset(0, -1),
+                  color: Colors.black.withValues(alpha: isLight ? 0.06 : 0.46),
+                  blurRadius: isLight ? 4 : 12,
+                  offset: Offset(0, isLight ? -1 : -4),
                 ),
               ],
             ),
@@ -68,15 +68,15 @@ class FloatingNavigationDock extends StatelessWidget {
               key: const ValueKey('floating-navigation-dock'),
               color: isLight
                   ? colors.surfaceContainerLowest
-                  : colors.surfaceContainerHigh,
+                  : colors.surfaceContainerHighest,
               surfaceTintColor: Colors.transparent,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(32),
                 side: BorderSide(
-                  color: colors.outlineVariant.withValues(
-                    alpha: isLight ? 0.85 : 0.85,
-                  ),
+                  color: isLight
+                      ? colors.outlineVariant.withValues(alpha: 0.85)
+                      : Colors.white.withValues(alpha: 0.14),
                 ),
               ),
               clipBehavior: Clip.antiAlias,
@@ -98,17 +98,20 @@ class FloatingNavigationDock extends StatelessWidget {
                         child: DecoratedBox(
                           key: const ValueKey('floating-dock-indicator'),
                           decoration: BoxDecoration(
-                            color: colors.primary.withValues(
-                              alpha: isLight ? 0.30 : 0.28,
-                            ),
-                            borderRadius: BorderRadius.circular(28),
+                            color: isLight
+                                ? (Theme.of(
+                                        context,
+                                      ).navigationBarTheme.indicatorColor ??
+                                      colors.primary.withValues(alpha: 0.30))
+                                : const Color(0xFF3E2B14),
                             border: isLight
                                 ? null
                                 : Border.all(
                                     color: colors.primary.withValues(
-                                      alpha: 0.36,
+                                      alpha: 0.45,
                                     ),
                                   ),
+                            borderRadius: BorderRadius.circular(28),
                           ),
                         ),
                       ),
@@ -157,7 +160,7 @@ class FloatingNavigationDock extends StatelessWidget {
                                           color: index == selectedIndex
                                               ? colors.primaryOnSurface
                                               : colors.onSurface.withValues(
-                                                  alpha: isLight ? 0.78 : 0.84,
+                                                  alpha: isLight ? 0.82 : 0.88,
                                                 ),
                                         ),
                                       ),

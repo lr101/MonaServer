@@ -1,10 +1,12 @@
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomCloseKeyboardScaffold extends StatelessWidget {
+  const CustomCloseKeyboardScaffold({
+    super.key,
+    required this.body,
+    this.appBar,
+  });
 
-  const CustomCloseKeyboardScaffold({super.key, required this.body, this.appBar});
-  
   final Widget body;
   final PreferredSizeWidget? appBar;
 
@@ -13,10 +15,7 @@ class CustomCloseKeyboardScaffold extends StatelessWidget {
     return GestureDetector(
       onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
       onVerticalDragDown: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-      child: Scaffold(
-        appBar: appBar,
-        body: body,
-      ),
+      child: Scaffold(appBar: appBar, body: body),
     );
   }
 }
