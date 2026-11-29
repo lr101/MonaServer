@@ -90,6 +90,21 @@ static app files; API responses, object-store images and map tiles are outside
 its scope. The first visit must finish installing the worker. User data and
 drafts remain in Drift, under the account cleanup rules below.
 
+Deployments reach open and cached apps through `app-version.json`, which holds
+the build's content hash and is served `no-store`. The page reads it with a
+unique query on startup, when it becomes visible, when it comes online and
+every 15 minutes, then registers `offline-sw.js?v=<hash>`. The new worker
+downloads files under `?v=<hash>` URLs, reuses unchanged files from the old
+cache, and rejects any file whose SHA-256 does not match the build, so a stale
+browser, proxy or CDN cache cannot produce a mixed build; a failed install is
+retried at the next check. The installed worker waits until the page has not
+drawn its first frame yet or is hidden, then activates and every open tab
+reloads onto the new build. A visible running app is not reloaded under the
+user. Workers from before this protocol are replaced immediately and reload
+their pages once. All other static files are served `Cache-Control: no-cache`
+because their names are not content-hashed; `web-update.test.mjs` covers the
+update flow in a browser.
+
 `app/production_bootstrap.dart` loads configuration, opens Drift, runs legacy
 cache cleanup, selects secure storage, initializes native map tiles/Firebase,
 and wires Riverpod. It closes Drift if a later startup step fails. It bridges the
