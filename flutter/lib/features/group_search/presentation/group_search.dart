@@ -21,11 +21,11 @@ class GroupSearch extends ConsumerStatefulWidget {
 
 class _GroupSearchState extends ConsumerState<GroupSearch> {
   late final _pagingController = PagingController<int, GroupEntity>(
-    getNextPageKey: (state) => state.pages == null
+    getNextPageKey: (state) => !state.hasFetched
         ? 0
-        : state.pages!.last.length < _pageSize
+        : state.pages.last.length < _pageSize
         ? null
-        : state.keys!.last + 1,
+        : state.keys.last + 1,
     fetchPage: updatePage,
   );
 

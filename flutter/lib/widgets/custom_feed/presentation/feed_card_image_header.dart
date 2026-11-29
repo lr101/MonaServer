@@ -53,7 +53,7 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
   void _loadLocation() {
     _location = widget.showLocation && widget.distance == null && !kIsWeb
         ? Future<List<Placemark>>.sync(
-            () => placemarkFromCoordinates(
+            () => Geocoding().placemarkFromCoordinates(
               widget.pin.latitude,
               widget.pin.longitude,
             ),

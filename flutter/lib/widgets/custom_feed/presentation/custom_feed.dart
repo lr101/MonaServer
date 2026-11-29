@@ -65,8 +65,8 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
               hasNextPage: initialCount < _pins.length,
             ),
       getNextPageKey: (state) {
-        final count = state.items?.length ?? 0;
-        if (state.pages == null) return 0;
+        final count = state.items.length;
+        if (!state.hasFetched) return 0;
         return count < _pins.length ? count : null;
       },
       fetchPage: _fetchPage,
@@ -116,15 +116,14 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
 
   void _updatePagingSnapshot() {
     final currentItems = _pagingController.value.items;
-    final loaded = currentItems?.length ?? 0;
+    final loaded = currentItems.length;
     if (loaded == 0) {
       _pagingController.refresh();
     } else {
       final count = loaded.clamp(0, _pins.length);
       final nextItems = _pins.take(count).toList();
       final nextHasNextPage = count < _pins.length;
-      if (currentItems != null &&
-          _pagingController.value.hasNextPage == nextHasNextPage &&
+      if (_pagingController.value.hasNextPage == nextHasNextPage &&
           _samePinList(currentItems, nextItems)) {
         return;
       }
@@ -200,7 +199,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     ref.listen(widget.pinProvider, (previous, next) {
       if (!next.hasValue || next.isLoading || next.hasError) return;
       final incoming = next.value ?? <PinEntity>[];
-      final loaded = _pagingController.value.items?.length ?? 0;
+      final loaded = _pagingController.value.items.length;
       final List<PinEntity> nextPins;
       if (widget.index == null && widget.entryId == null && _atTop) {
         _pendingSortedPins = null;
@@ -211,8 +210,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
             : null;
         nextPins = reconcileFeedEntries(_pins, incoming, loaded);
       }
-      if (_samePinList(_pins, nextPins) &&
-          _pagingController.value.items != null) {
+      if (_samePinList(_pins, nextPins) && _pagingController.value.hasFetched) {
         return;
       }
       _pins = nextPins;
