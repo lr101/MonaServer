@@ -7,10 +7,10 @@ import 'package:buff_lisa/widgets/custom_feed/data/feed_item_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_snapshot.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/like_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomFeed extends ConsumerStatefulWidget {
   const CustomFeed({
@@ -65,8 +65,8 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
               hasNextPage: initialCount < _pins.length,
             ),
       getNextPageKey: (state) {
-        final count = state.items?.length ?? 0;
-        if (state.pages == null) return 0;
+        final count = state.items.length;
+        if (!state.hasFetched) return 0;
         return count < _pins.length ? count : null;
       },
       fetchPage: _fetchPage,
@@ -116,15 +116,14 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
 
   void _updatePagingSnapshot() {
     final currentItems = _pagingController.value.items;
-    final loaded = currentItems?.length ?? 0;
+    final loaded = currentItems.length;
     if (loaded == 0) {
       _pagingController.refresh();
     } else {
       final count = loaded.clamp(0, _pins.length);
       final nextItems = _pins.take(count).toList();
       final nextHasNextPage = count < _pins.length;
-      if (currentItems != null &&
-          _pagingController.value.hasNextPage == nextHasNextPage &&
+      if (_pagingController.value.hasNextPage == nextHasNextPage &&
           _samePinList(currentItems, nextItems)) {
         return;
       }
@@ -200,7 +199,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     ref.listen(widget.pinProvider, (previous, next) {
       if (!next.hasValue || next.isLoading || next.hasError) return;
       final incoming = next.value ?? <PinEntity>[];
-      final loaded = _pagingController.value.items?.length ?? 0;
+      final loaded = _pagingController.value.items.length;
       final List<PinEntity> nextPins;
       if (widget.index == null && widget.entryId == null && _atTop) {
         _pendingSortedPins = null;
@@ -211,8 +210,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
             : null;
         nextPins = reconcileFeedEntries(_pins, incoming, loaded);
       }
-      if (_samePinList(_pins, nextPins) &&
-          _pagingController.value.items != null) {
+      if (_samePinList(_pins, nextPins) && _pagingController.value.hasFetched) {
         return;
       }
       _pins = nextPins;
@@ -270,15 +268,15 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
         return SliverLayoutBuilder(
           builder: (context, constraints) {
             final availableWidth = constraints.crossAxisExtent;
-            final sidePadding = ((availableWidth - 848.0) / 2).clamp(
+            final sidePadding = ((availableWidth - 1008.0) / 2).clamp(
               16.0,
               double.infinity,
             );
             final gridWidth = availableWidth - sidePadding * 2;
             final columnWidth = (gridWidth - 16.0) / 2;
-            final imageWidth = (columnWidth - 16.0).clamp(160.0, 500.0);
-            final imageHeight = (imageWidth * 1.05).clamp(240.0, 420.0);
-            final tileHeight = imageHeight + 90.0;
+            final imageWidth = columnWidth.clamp(160.0, 520.0);
+            final imageHeight = (imageWidth * 1.0).clamp(260.0, 440.0);
+            final tileHeight = imageHeight + 78.0;
             return SliverPadding(
               padding: EdgeInsets.fromLTRB(sidePadding, 8, sidePadding, 16),
               sliver: PagedSliverGrid<int, PinEntity>(

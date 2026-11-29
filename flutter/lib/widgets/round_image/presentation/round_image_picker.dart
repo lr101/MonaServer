@@ -4,8 +4,8 @@ import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/custom_image_picker.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
 import 'package:buff_lisa/widgets/round_image/state/image_picker_state.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RoundImagePicker extends ConsumerWidget {
   final AsyncValue<Uint8List?> imageCallback;
@@ -32,10 +32,9 @@ class RoundImagePicker extends ConsumerWidget {
       context: context,
     );
     if (pickedImage != null) {
-      ref.read(imagePickerStateProvider.notifier).setImage(
-            imageUpload,
-            pickedImage,
-          );
+      ref
+          .read(imagePickerStateProvider.notifier)
+          .setImage(imageUpload, pickedImage);
     }
   }
 

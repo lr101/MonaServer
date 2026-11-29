@@ -1,7 +1,7 @@
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
 import 'package:buff_lisa/features/achievement/presentation/achievement_card.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class OtherUserAchievementsTab extends ConsumerWidget {
   const OtherUserAchievementsTab({super.key, required this.userId});

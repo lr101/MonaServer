@@ -1,9 +1,9 @@
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/features/settings/presentation/settings_widgets.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class EditHiddenPosts extends ConsumerWidget {
   const EditHiddenPosts({super.key});

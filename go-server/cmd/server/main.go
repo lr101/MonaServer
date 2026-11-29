@@ -870,7 +870,7 @@ func sendWeeklyNotification(ctx context.Context, sender notificationSender, clea
 }
 
 func serveOpenAPISpec(w http.ResponseWriter, _ *http.Request) {
-	spec, err := genapi.GetSwagger()
+	spec, err := genapi.GetSpec()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

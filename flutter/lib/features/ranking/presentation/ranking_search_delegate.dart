@@ -1,6 +1,6 @@
 import 'package:buff_lisa/features/ranking/data/ranking_state.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class RankingSearchDelegate extends SearchDelegate<RankingSearchDtoInner?> {
@@ -42,7 +42,9 @@ class RankingSearchDelegate extends SearchDelegate<RankingSearchDtoInner?> {
       builder: (context, snapshot) {
         if (snapshot.hasData) {
           final searchResults = snapshot.requireData
-              .where((item) => item.name.toLowerCase().contains(query.toLowerCase()),)
+              .where(
+                (item) => item.name.toLowerCase().contains(query.toLowerCase()),
+              )
               .toList();
           return ListView.builder(
             itemCount: searchResults.length,
@@ -69,18 +71,31 @@ class RankingSearchDelegate extends SearchDelegate<RankingSearchDtoInner?> {
       builder: (context, snapshot) {
         if (snapshot.hasData) {
           final suggestionList = query.isEmpty
-              ? [RankingSearchDtoInner(adminLevel: -1, name: _worldName, gid: _world)]
+              ? [
+                  RankingSearchDtoInner(
+                    adminLevel: -1,
+                    name: _worldName,
+                    gid: _world,
+                  ),
+                ]
               : snapshot.requireData
-                  .where((item) =>
-                      item.name.toLowerCase().contains(query.toLowerCase()),)
-                  .toList();
+                    .where(
+                      (item) =>
+                          item.name.toLowerCase().contains(query.toLowerCase()),
+                    )
+                    .toList();
           return ListView.builder(
             itemCount: suggestionList.length,
             itemBuilder: (context, index) {
               return ListTile(
                 title: Text(suggestionList[index].name),
                 onTap: () {
-                  close(context, suggestionList[index].gid == _world ? null : suggestionList[index]);
+                  close(
+                    context,
+                    suggestionList[index].gid == _world
+                        ? null
+                        : suggestionList[index],
+                  );
                 },
               );
             },

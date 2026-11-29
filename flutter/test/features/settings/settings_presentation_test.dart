@@ -6,9 +6,11 @@ import 'package:buff_lisa/features/settings/presentation/sub_widgets/change_pass
 import 'package:buff_lisa/features/settings/presentation/sub_widgets/edit_hidden_posts.dart';
 import 'package:buff_lisa/features/settings/presentation/sub_widgets/edit_hidden_users.dart';
 import 'package:buff_lisa/util/theme/service/theme_state.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/finders.dart';
 
 void main() {
   testWidgets('settings groups preferences and toggles dark appearance', (
@@ -94,7 +96,7 @@ void main() {
     );
 
     expect(find.text('Hidden artwork'), findsOneWidget);
-    await tester.tap(find.byTooltip('Show this post again'));
+    await tester.tap(findTooltip('Show this post again'));
     await tester.pumpAndSettle();
 
     expect(find.text('Show this post again?'), findsOneWidget);

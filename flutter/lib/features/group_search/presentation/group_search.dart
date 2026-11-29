@@ -6,10 +6,10 @@ import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_scaffold.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/group_tile.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class GroupSearch extends ConsumerStatefulWidget {
@@ -21,11 +21,11 @@ class GroupSearch extends ConsumerStatefulWidget {
 
 class _GroupSearchState extends ConsumerState<GroupSearch> {
   late final _pagingController = PagingController<int, GroupEntity>(
-    getNextPageKey: (state) => state.pages == null
+    getNextPageKey: (state) => !state.hasFetched
         ? 0
-        : state.pages!.last.length < _pageSize
+        : state.pages.last.length < _pageSize
         ? null
-        : state.keys!.last + 1,
+        : state.keys.last + 1,
     fetchPage: updatePage,
   );
 
@@ -56,8 +56,10 @@ class _GroupSearchState extends ConsumerState<GroupSearch> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
+    final isWide = MediaQuery.sizeOf(context).width >= 820;
     return CustomScaffold<GroupEntity>(
-      maxWidth: 680,
+      maxWidth: 652,
+      toolbarHeight: isWide ? 72 : 60,
       title: SizedBox(
         height: 44,
         child: SearchBar(
@@ -91,6 +93,18 @@ class _GroupSearchState extends ConsumerState<GroupSearch> {
                 ],
         ),
       ),
+      boxes: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text(
+            searchText.trim().isEmpty ? 'Discover groups' : 'Search results',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
       listBuilder: (context, item, index) => GroupTile(
         groupDto: item,
         onTap: () => context.pushNamed(

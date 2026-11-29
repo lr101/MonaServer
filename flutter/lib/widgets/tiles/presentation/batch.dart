@@ -1,6 +1,6 @@
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/util/types/achievement.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Batch extends StatelessWidget {
   final int batchId;

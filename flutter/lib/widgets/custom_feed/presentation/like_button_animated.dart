@@ -1,16 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/painter/bubbles_painter.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/painter/circle_painter.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/utils/like_button_model.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/utils/like_button_typedef.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/utils/like_button_util.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LikeButtonAnimated extends ConsumerStatefulWidget {
   const LikeButtonAnimated({
@@ -155,7 +150,9 @@ class LikeButtonAnimatedState extends ConsumerState<LikeButtonAnimated>
 
     _isLiked = widget.isLiked;
 
-    _likeCount = widget.likeCount?.clamp(0, 1 << 53);
+    _likeCount = widget.likeCount == null
+        ? null
+        : (widget.likeCount! < 0 ? 0 : widget.likeCount!);
     _preLikeCount = _likeCount;
 
     _controller = AnimationController(
@@ -184,7 +181,9 @@ class LikeButtonAnimatedState extends ConsumerState<LikeButtonAnimated>
     final wasLiked = _isLiked;
     _preLikeCount = _likeCount;
     _isLiked = widget.isLiked ?? false;
-    _likeCount = widget.likeCount?.clamp(0, 1 << 53);
+    _likeCount = widget.likeCount == null
+        ? null
+        : (widget.likeCount! < 0 ? 0 : widget.likeCount!);
     if (!widget.animateLikeChanges) {
       _preLikeCount = _likeCount;
       _controller!.reset();

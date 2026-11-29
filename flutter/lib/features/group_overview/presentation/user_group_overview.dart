@@ -2,8 +2,8 @@ import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_join_action_button.dart';
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_overview.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_scaffold.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class UserGroupOverview extends ConsumerWidget {
   const UserGroupOverview({super.key, required this.groupId, this.inviteUrl});

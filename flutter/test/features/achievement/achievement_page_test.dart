@@ -19,9 +19,9 @@ import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/profile/presentation/user_profile.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
@@ -85,11 +85,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final sticksStat = find
-          .ancestor(of: find.text('Sticks'), matching: find.byType(Column))
+      final pinsStat = find
+          .ancestor(of: find.text('Pin'), matching: find.byType(Column))
           .first;
       expect(
-        find.descendant(of: sticksStat, matching: find.text('1')),
+        find.descendant(of: pinsStat, matching: find.text('1')),
         findsOneWidget,
       );
       expect(find.text('UPDATE'), findsNothing);

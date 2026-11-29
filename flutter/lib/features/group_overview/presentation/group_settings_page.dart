@@ -6,8 +6,10 @@ import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_invite_share_button.dart';
 import 'package:buff_lisa/util/routing/routing.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:go_router/go_router.dart';
 
 /// Group information and actions, reached from the profile's settings button.
 class GroupSettingsPage extends ConsumerWidget {
@@ -17,8 +19,55 @@ class GroupSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final details = ref.watch(groupDetailsProvider(groupId));
+    final colors = Theme.of(context).colorScheme;
+    final isWide = MediaQuery.sizeOf(context).width >= 720;
+    void handleBack() {
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).maybePop();
+      } else {
+        context.goNamed('groupOverview', pathParameters: {'id': groupId});
+      }
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Group settings')),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leadingWidth: isWide ? 112 : 60,
+        leading: isWide
+            ? Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: handleBack,
+                    icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                    label: const Text('Back'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: colors.onSurface,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Center(
+                  child: IconButton.filledTonal(
+                    tooltip: 'Back',
+                    onPressed: handleBack,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.surfaceContainerHigh,
+                      foregroundColor: colors.onSurface,
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 20),
+                  ),
+                ),
+              ),
+        title: const Text('Group settings'),
+      ),
       body: details.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => Center(
@@ -110,9 +159,9 @@ class GroupSettingsPage extends ConsumerWidget {
                                   group.description!,
                                   style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
                                       ),
                                 ),
                               ],

@@ -4,8 +4,8 @@ import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/progression/presentation/user_xp_card.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/group_filter.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class TopStatusBar extends ConsumerWidget {
   const TopStatusBar({

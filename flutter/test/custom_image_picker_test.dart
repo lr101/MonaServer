@@ -1,9 +1,8 @@
 import 'package:buff_lisa/widgets/round_image/presentation/custom_image_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-// ignore: depend_on_referenced_packages
 import 'package:image_cropper_platform_interface/image_cropper_platform_interface.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   late ImageCropperPlatform originalPlatform;

@@ -1,7 +1,7 @@
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_close_keyboard_scaffold.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CustomScaffold<T> extends ConsumerWidget {
   final double? headerHeight;
@@ -17,6 +17,7 @@ class CustomScaffold<T> extends ConsumerWidget {
   final Widget? emptyState;
   final int Function(double width)? gridColumnsBuilder;
   final double gridMainAxisExtent;
+  final double? toolbarHeight;
 
   const CustomScaffold({
     super.key,
@@ -33,6 +34,7 @@ class CustomScaffold<T> extends ConsumerWidget {
     this.emptyState,
     this.gridColumnsBuilder,
     this.gridMainAxisExtent = 96,
+    this.toolbarHeight,
   });
 
   @override
@@ -43,12 +45,43 @@ class CustomScaffold<T> extends ConsumerWidget {
         ? 8.0
         : MediaQuery.paddingOf(context).bottom + 16;
 
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isLight = theme.brightness == Brightness.light;
     final scrollView = CustomScrollView(
       slivers: [
         SliverAppBar(
           snap: true,
           floating: true,
           centerTitle: false,
+          toolbarHeight: toolbarHeight ?? kToolbarHeight,
+          leadingWidth: canPop ? 64 : null,
+          leading: canPop
+              ? Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Center(
+                    child: IconButton.filledTonal(
+                      tooltip: 'Back',
+                      style: IconButton.styleFrom(
+                        backgroundColor: isLight
+                            ? colors.surfaceContainerHigh
+                            : colors.surfaceContainerHighest,
+                        foregroundColor: colors.onSurface,
+                        side: isLight
+                            ? null
+                            : BorderSide(
+                                color: colors.outlineVariant.withValues(
+                                  alpha: 0.75,
+                                ),
+                              ),
+                      ),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: () => Navigator.of(context).maybePop(),
+                    ),
+                  ),
+                )
+              : null,
           actions: actions,
           title: title,
           expandedHeight: headerHeight,

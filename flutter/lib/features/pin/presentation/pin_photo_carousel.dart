@@ -5,7 +5,7 @@ import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/util/image/memory_image_provider.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/pin_image_placeholder.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 /// The original pin picture followed by its later photo updates.

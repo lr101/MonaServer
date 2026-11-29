@@ -66,7 +66,13 @@ function serveStatic(request, response, staticRoot) {
   }
 
   const contentType = contentTypes.get(extname(file).toLowerCase());
-  response.writeHead(200, contentType ? { 'content-type': contentType } : {});
+  // Mirror the deployment: unhashed file names always revalidate, and the
+  // build identifier is never stored.
+  const headers = {
+    'cache-control': file.endsWith('/app-version.json') ? 'no-store' : 'no-cache',
+  };
+  if (contentType) headers['content-type'] = contentType;
+  response.writeHead(200, headers);
   if (request.method === 'HEAD') {
     response.end();
   } else {

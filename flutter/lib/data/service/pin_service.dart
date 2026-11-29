@@ -395,16 +395,13 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
       final currentSyncedPinCount = currentPins
           .where((pin) => pin.lastSynced != null)
           .length;
-      await preferences?.setInt(
-        syncKey,
-        nextSyncCursor.millisecondsSinceEpoch,
-      );
+      await preferences?.setInt(syncKey, nextSyncCursor.millisecondsSinceEpoch);
       await preferences?.setInt('$syncKey:count', currentSyncedPinCount);
     }
   }
 
   SharedPreferences? _sharedPreferencesOrNull() {
-    if (!ref.exists(sharedPreferencesProvider)) return null;
+    if (!ref.read(sharedPreferencesProvider.exists)) return null;
     return ref.read(sharedPreferencesProvider);
   }
 

@@ -719,6 +719,17 @@ func (s *Pin) resolveIdempotentPhoto(ctx context.Context, existing *db.PinPhoto,
 }
 
 func (s *Pin) photoDTO(ctx context.Context, photo db.PinPhoto) (*PinPhotoDTO, error) {
+	return s.photoDTOWithOptions(ctx, photo, nil, true)
+}
+
+// photoDTOFast signs URLs locally without performing synchronous S3 reads or
+// blurhash backfills, keeping bulk gallery and resolve endpoints fast and
+// immune to request timeouts on legacy rows with NULL image_blurhash.
+func (s *Pin) photoDTOFast(ctx context.Context, photo db.PinPhoto, fallbackBlurhash *string) (*PinPhotoDTO, error) {
+	return s.photoDTOWithOptions(ctx, photo, fallbackBlurhash, false)
+}
+
+func (s *Pin) photoDTOWithOptions(ctx context.Context, photo db.PinPhoto, fallbackBlurhash *string, backfillBlurhash bool) (*PinPhotoDTO, error) {
 	var imageURL, thumbnailURL *string
 	if s.obj != nil {
 		fullURL, err := s.obj.PresignedGet(ctx, photo.ImageKey)
@@ -737,7 +748,10 @@ func (s *Pin) photoDTO(ctx context.Context, photo db.PinPhoto) (*PinPhotoDTO, er
 		}
 	}
 	blurhash := photo.ImageBlurhash
-	if blurhash == nil {
+	if blurhash == nil && photo.IsOriginal && fallbackBlurhash != nil {
+		blurhash = fallbackBlurhash
+	}
+	if blurhash == nil && backfillBlurhash {
 		blurhash = s.ensurePinPhotoImageBlurhash(ctx, photo)
 	}
 	return &PinPhotoDTO{

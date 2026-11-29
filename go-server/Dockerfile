@@ -23,7 +23,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/backfill-thumbnails ./cmd/backfill-thumbnails
 
 # ---- runtime stage ----
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 WORKDIR /app
 COPY --from=build /out/monaserver /app/monaserver
 COPY --from=build /out/admin-auth /app/admin-auth

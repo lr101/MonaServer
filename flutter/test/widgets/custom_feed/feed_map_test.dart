@@ -1,10 +1,10 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_map_state.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   final pin = PinEntity(
@@ -29,11 +29,7 @@ void main() {
         container: container,
         child: MaterialApp(
           home: Scaffold(
-            body: SizedBox(
-              width: 300,
-              height: 300,
-              child: FeedMap(item: pin),
-            ),
+            body: SizedBox(width: 300, height: 300, child: FeedMap(item: pin)),
           ),
         ),
       ),

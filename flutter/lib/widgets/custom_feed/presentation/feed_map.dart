@@ -4,17 +4,59 @@ import 'package:buff_lisa/widgets/custom_feed/data/feed_map_state.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/like_service.dart';
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
+
+Widget _defaultFeedMapBuilder(PinEntity pin) => FeedMap(item: pin);
 
 /// Map rendering boundary, overridable when platform tile storage is unavailable.
 final feedMapBuilderProvider = Provider<Widget Function(PinEntity)>(
-  (ref) =>
-      (pin) => FeedMap(item: pin),
+  (ref) => _defaultFeedMapBuilder,
 );
+
+/// Inline neighborhood map preview for Pin Details. Reuses any test override of
+/// [feedMapBuilderProvider] so widget tests do not trigger tile network/cache IO.
+final pinDetailMapPreviewBuilderProvider = Provider<Widget Function(PinEntity)>(
+  (ref) {
+    final feedBuilder = ref.watch(feedMapBuilderProvider);
+    if (!identical(feedBuilder, _defaultFeedMapBuilder)) {
+      return feedBuilder;
+    }
+    return (pin) => PinDetailMapPreview(item: pin);
+  },
+);
+
+class PinDetailMapPreview extends StatelessWidget {
+  const PinDetailMapPreview({super.key, required this.item});
+
+  final PinEntity item;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AbsorbPointer(
+      child: FlutterMap(
+        options: MapOptions(
+          backgroundColor: isDark
+              ? const Color(0xFF1A2029)
+              : const Color(0xFFEAECE8),
+          initialZoom: 16.2,
+          initialCenter: LatLng(item.latitude, item.longitude),
+          interactionOptions: const InteractionOptions(
+            flags: InteractiveFlag.none,
+          ),
+        ),
+        children: [
+          const CustomTileLayer(),
+          MarkerLayer(markers: [CustomMarkerWidget(pinDto: item)]),
+        ],
+      ),
+    );
+  }
+}
 
 class FeedMap extends ConsumerStatefulWidget {
   const FeedMap({super.key, required this.item});
@@ -75,8 +117,7 @@ class FeedMapState extends ConsumerState<FeedMap> {
             child: FlutterMap(
               mapController: mapController,
               options: MapOptions(
-                backgroundColor:
-                    Theme.of(context).brightness == Brightness.dark
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
                     ? const Color(0xFF1A2029)
                     : const Color(0xFFEAECE8),
                 minZoom: 2,
@@ -195,7 +236,11 @@ class _CollapsedMapPreview extends StatelessWidget {
                 ),
                 child: Icon(
                   Icons.location_on_rounded,
-                  color: isLight ? const Color(0xFFD97706) : colors.primary,
+                  color: isLight
+                      ? (colors.primaryContainer == const Color(0xFFE88F1D)
+                            ? const Color(0xFFD97706)
+                            : colors.primaryContainer)
+                      : colors.primary,
                   size: 16,
                 ),
               ),

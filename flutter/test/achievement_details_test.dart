@@ -1,6 +1,8 @@
 import 'package:buff_lisa/features/achievement/presentation/achievement_card.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/finders.dart';
 
 void main() {
   testWidgets(
@@ -25,7 +27,7 @@ void main() {
         ),
       );
       expect(find.text('Add two pins to your group.'), findsNothing);
-      await tester.tap(find.byTooltip('About Spark'));
+      await tester.tap(findTooltip('About Spark'));
       await tester.pumpAndSettle();
       expect(find.text('Add two pins to your group.'), findsOneWidget);
       expect(find.text('Reward: 10 group XP'), findsOneWidget);

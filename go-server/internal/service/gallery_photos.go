@@ -48,7 +48,7 @@ func (s *Pin) Gallery(ctx context.Context, in db.GalleryPhotoSearch, cursor, sco
 	}
 	out := make([]GalleryPhoto, 0, len(rows))
 	for _, row := range rows {
-		photo, err := s.photoDTO(ctx, row.Photo)
+		photo, err := s.photoDTOFast(ctx, row.Photo, row.Pin.ImageBlurhash)
 		if err != nil {
 			return nil, "", err
 		}
@@ -66,7 +66,7 @@ func (s *Pin) ResolvePhotoURLs(ctx context.Context, caller uuid.UUID, ids []uuid
 	}
 	out := make(map[uuid.UUID]*PinPhotoDTO, len(rows))
 	for _, row := range rows {
-		photo, err := s.photoDTO(ctx, row.Photo)
+		photo, err := s.photoDTOFast(ctx, row.Photo, row.Pin.ImageBlurhash)
 		if err != nil {
 			out[row.Photo.ID] = nil
 			continue

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LikeItem extends StatelessWidget {
   final IconData iconLiked;
@@ -6,7 +6,13 @@ class LikeItem extends StatelessWidget {
   final int count;
   final bool liked;
 
-  const LikeItem({super.key, required this.iconLiked, required this.iconNotLiked, required this.count, required this.liked});
+  const LikeItem({
+    super.key,
+    required this.iconLiked,
+    required this.iconNotLiked,
+    required this.count,
+    required this.liked,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -19,10 +25,7 @@ class LikeItem extends StatelessWidget {
           size: 30,
         ),
         const SizedBox(height: 4),
-        Text(
-          count.toString(),
-          style: const TextStyle(fontSize: 16),
-        ),
+        Text(count.toString(), style: const TextStyle(fontSize: 16)),
       ],
     );
   }

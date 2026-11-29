@@ -41,7 +41,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.4
+          flutter-version: 3.50.1
           cache: true
 
       - name: Detect API generator changes
@@ -136,7 +136,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.4
+          flutter-version: 3.50.1
           cache: true
 
       - name: Build web release
@@ -150,12 +150,13 @@ jobs:
         working-directory: flutter
         run: bash docker/test_web_build.sh build/web
 
-      - name: Verify offline browser restart
+      - name: Verify offline browser restart and web updates
         working-directory: flutter/e2e
         run: |
           npm ci
           npx playwright install --with-deps chromium
           npm run test:offline
+          npm run test:update
 
       - name: Upload compiled web app
         uses: actions/upload-artifact@v7
@@ -215,7 +216,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.47.4
+          flutter-version: 3.50.1
           cache: true
 
       - name: Set up Java

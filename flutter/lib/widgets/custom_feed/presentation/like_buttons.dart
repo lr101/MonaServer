@@ -5,8 +5,8 @@ import 'package:buff_lisa/widgets/clickable_names/presentation/clickable_group.d
 import 'package:buff_lisa/widgets/custom_feed/data/like_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_description.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_button_animated.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class FeedCardSubtitle extends ConsumerWidget {
@@ -14,6 +14,7 @@ class FeedCardSubtitle extends ConsumerWidget {
   final bool showDescription;
   final bool showContext;
   final bool animateLikeChanges;
+  final String? trailingMeta;
 
   const FeedCardSubtitle({
     super.key,
@@ -21,6 +22,7 @@ class FeedCardSubtitle extends ConsumerWidget {
     this.showDescription = true,
     this.showContext = true,
     this.animateLikeChanges = true,
+    this.trailingMeta,
   });
 
   @override
@@ -81,6 +83,40 @@ class FeedCardSubtitle extends ConsumerWidget {
                     },
             ),
 
+            if (!showContext &&
+                trailingMeta != null &&
+                trailingMeta!.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  "·",
+                  style: TextStyle(
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.72,
+                    ),
+                    fontSize: MediaQuery.sizeOf(context).width >= 720
+                        ? 14.5
+                        : 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: Text(
+                  trailingMeta!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
+                    fontSize: MediaQuery.sizeOf(context).width >= 720
+                        ? 14.5
+                        : 13,
+                  ),
+                ),
+              ),
+            ],
+
             if (showContext) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -90,7 +126,9 @@ class FeedCardSubtitle extends ConsumerWidget {
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.72,
                     ),
-                    fontSize: 13,
+                    fontSize: MediaQuery.sizeOf(context).width >= 720
+                        ? 14.5
+                        : 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -106,10 +144,12 @@ class FeedCardSubtitle extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.84,
+                          alpha: 0.86,
                         ),
                         fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                        fontSize: MediaQuery.sizeOf(context).width >= 720
+                            ? 14.5
+                            : 13,
                       ),
                     ),
                   ),
@@ -132,7 +172,9 @@ class FeedCardSubtitle extends ConsumerWidget {
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.72,
                     ),
-                    fontSize: 13,
+                    fontSize: MediaQuery.sizeOf(context).width >= 720
+                        ? 14.5
+                        : 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -143,7 +185,9 @@ class FeedCardSubtitle extends ConsumerWidget {
                 _formatTimeAgo(pin.creationDate),
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 13,
+                  fontSize: MediaQuery.sizeOf(context).width >= 720
+                      ? 14.5
+                      : 13,
                 ),
               ),
             ],

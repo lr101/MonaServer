@@ -14,7 +14,9 @@ class InitService extends _$InitService {
   @override
   Future<bool> build() async {
     final prefs = ref.watch(sharedPreferencesProvider);
-    final isNotificationEnabled = prefs.getBool(GlobalDataRepository.isNotificationEnabledKey);
+    final isNotificationEnabled = prefs.getBool(
+      GlobalDataRepository.isNotificationEnabledKey,
+    );
     if (isNotificationEnabled != false) {
       return await requestPermission();
     }
@@ -32,10 +34,17 @@ class InitService extends _$InitService {
       final userApi = ref.watch(userApiProvider);
       try {
         await FirebaseMessaging.instance.subscribeToTopic("info");
-        final fcmToken = await FirebaseMessaging.instance.getToken();
-        await userApi.updateUser(
-            userId, UserUpdateDto(messagingToken: fcmToken));
-        if (kDebugMode) print('messagingToken updated: $fcmToken');
+        // Listen before registering so the installation ID event is not
+        // missed. The server addresses this ID through FCM direct send; the
+        // API field keeps its historical name.
+        final (fid, _) = await (
+          FirebaseMessaging.instance.onRegistered.first.timeout(
+            const Duration(seconds: 30),
+          ),
+          FirebaseMessaging.instance.register(),
+        ).wait;
+        await userApi.updateUser(userId, UserUpdateDto(messagingToken: fid));
+        if (kDebugMode) print('messagingToken updated: $fid');
         return true;
       } catch (e) {
         if (kDebugMode) print('Error updating messagingToken: $e');
@@ -50,10 +59,7 @@ class InitService extends _$InitService {
   Future<void> revokePermission() async {
     final prefs = ref.watch(sharedPreferencesProvider);
     final FirebaseMessaging messaging = FirebaseMessaging.instance;
-    await messaging.requestPermission(
-        alert: false,
-        sound: false
-    );
+    await messaging.requestPermission(alert: false, sound: false);
     prefs.setBool(GlobalDataRepository.isNotificationEnabledKey, false);
     await FirebaseMessaging.instance.unsubscribeFromTopic("info");
   }

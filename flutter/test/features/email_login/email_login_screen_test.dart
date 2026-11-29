@@ -1,8 +1,8 @@
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 import 'package:buff_lisa/features/email_login/presentation/email_login_screens.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('callback waits for an explicit confirmation before exchange', (

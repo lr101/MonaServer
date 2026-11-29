@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Retains visited destinations while the viewport slides to the selected page.
 class NavigationPages extends StatefulWidget {

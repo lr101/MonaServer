@@ -2,10 +2,10 @@
 # Stage 1: Build the Flutter Web App
 # ==========================================
 # Install the exact stable SDK used by the repository.
-FROM debian:bookworm-slim AS build
+FROM debian:trixie-slim AS build
 
-ARG FLUTTER_VERSION=3.47.4
-ARG FLUTTER_SHA256=5b45f0ceda99b9bebdc873e7e69f6450aeb4c30f454b505e2e62fc9255a907d3
+ARG FLUTTER_VERSION=3.50.1
+ARG FLUTTER_SHA256=4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
 
 ENV FLUTTER_ROOT=/opt/flutter
 ENV PATH=${FLUTTER_ROOT}/bin:${FLUTTER_ROOT}/bin/cache/dart-sdk/bin:${PATH}
