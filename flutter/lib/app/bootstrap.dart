@@ -1,5 +1,5 @@
 import 'package:buff_lisa/app/app_configuration.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Gates all platform/storage work on valid configuration and completed restore.
 /// Dependencies are supplied by the composition root, so startup can be tested

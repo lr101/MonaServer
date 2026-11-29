@@ -12,12 +12,13 @@ import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import '../../support/finders.dart';
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -96,7 +97,7 @@ void main() {
           ),
         );
         await tester.pump();
-        await tester.tap(find.byTooltip('Pins'));
+        await tester.tap(findTooltip('Pins'));
         await tester.pump(const Duration(milliseconds: 500));
         await pumpImageLoads(tester);
         expect(find.byType(SquareImage).hitTestable(), findsOneWidget);

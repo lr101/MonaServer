@@ -10,10 +10,10 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_description.dart
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class FeedCardImage extends ConsumerStatefulWidget {
@@ -328,9 +328,8 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
             padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
             child: Text(
               selected.title!.trim(),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         if (selected.description?.trim().isNotEmpty ?? false)

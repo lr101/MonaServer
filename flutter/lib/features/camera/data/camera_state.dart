@@ -4,9 +4,9 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/features/camera/platform/camera_access.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'camera_state.g.dart';
@@ -116,7 +116,6 @@ class CameraIndex extends _$CameraIndex {
     state = nextCameraIndex(state, cameras.length);
   }
 
-  // ignore: use_setters_to_change_properties
   void setIndex(int index) {
     final cameras = ref.read(
       globalDataServiceProvider.select((data) => data.cameras),
@@ -191,7 +190,6 @@ class CameraGroupIndex extends _$CameraGroupIndex {
     return 0;
   }
 
-  // ignore: use_setters_to_change_properties
   void updateIndex(int index) {
     final groupIds = ref.read(groupOrderServiceProvider);
     state = cameraIndexForLength(index, groupIds.length) ?? 0;
@@ -216,7 +214,6 @@ class CameraCapturing extends _$CameraCapturing {
     return false;
   }
 
-  // ignore: use_setters_to_change_properties
   void setCapturing(bool value) {
     state = value;
   }

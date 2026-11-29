@@ -7,7 +7,6 @@ import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camera_web/camera_web.dart';
 // camera_web has no public discovery hook. Keep this bridge isolated and pin
 // its version until upstream offers enumeration without opening every lens.
-// ignore: implementation_imports
 import 'package:camera_web/src/types/camera_metadata.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;

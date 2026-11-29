@@ -1,8 +1,6 @@
-
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class UserLikeIcon extends StatelessWidget {
-
   final int? likeCount;
   final IconData icon;
 
@@ -17,9 +15,7 @@ class UserLikeIcon extends StatelessWidget {
           SizedBox(
             height: 30,
             width: 30,
-            child: Center(
-              child: Icon(icon, size: 24),
-            ),
+            child: Center(child: Icon(icon, size: 24)),
           ),
           const SizedBox(height: 4),
           Text(getLikeCount(), textAlign: TextAlign.center),
@@ -27,7 +23,7 @@ class UserLikeIcon extends StatelessWidget {
       ),
     );
   }
-  
+
   String getLikeCount() {
     if (likeCount == null) {
       return "---";

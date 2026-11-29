@@ -1,7 +1,7 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_description.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FeedDescriptionExpandable extends ConsumerWidget {
   const FeedDescriptionExpandable({super.key, required this.pin});

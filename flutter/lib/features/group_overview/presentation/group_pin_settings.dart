@@ -5,8 +5,8 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/features/group_overview/presentation/group_pin_builder.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class GroupPinSettings extends ConsumerWidget {

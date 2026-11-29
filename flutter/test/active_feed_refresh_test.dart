@@ -8,10 +8,10 @@ import 'package:buff_lisa/features/feed/presentation/active_group_feed.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
@@ -62,7 +62,7 @@ void main() {
       controller.value = PagingState(pages: [old], keys: [0]);
       updates.add([pin('older', 3, photoId: 'new'), ...old]);
       await tester.idle();
-      expect(controller.value.items?.map((item) => item.entryId), [
+      expect(controller.value.items.map((item) => item.entryId), [
         'new',
         'older',
       ]);
@@ -72,12 +72,12 @@ void main() {
       scroll.jumpTo(20);
       updates.add([pin('newest', 4), pin('older', 3, photoId: 'new'), ...old]);
       await tester.idle();
-      expect(controller.value.items?.map((item) => item.entryId), [
+      expect(controller.value.items.map((item) => item.entryId), [
         'new',
         'older',
       ]);
       scroll.jumpTo(0);
-      expect(controller.value.items?.map((item) => item.entryId), [
+      expect(controller.value.items.map((item) => item.entryId), [
         'newest',
         'new',
       ]);
@@ -129,7 +129,7 @@ void main() {
     controller.value = PagingState(pages: [pins.take(9).toList()], keys: [0]);
     updates.add(List.of(pins));
     await tester.idle();
-    expect(controller.value.items?.length, 9);
+    expect(controller.value.items.length, 9);
     expect(controller.value.hasNextPage, isTrue);
   });
 }

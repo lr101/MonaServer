@@ -10,12 +10,13 @@ import 'package:buff_lisa/features/progression/data/group_achievement_provider.d
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import '../../support/finders.dart';
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -106,7 +107,7 @@ void main() {
     expect(find.text('Gatherer'), findsNothing);
     expect(find.text('Group level 2 · 70 XP'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byTooltip('Achievements'), findsOneWidget);
+    expect(findTooltip('Achievements'), findsOneWidget);
     expect(tester.getTopLeft(find.byType(UserXpAvatarIndicator)).dx, 17);
     expect(
       tester
@@ -117,7 +118,7 @@ void main() {
       0.5,
     );
     expect(
-      find.byTooltip(
+      findTooltip(
         'Level 2, 70 total XP, 30 of 60 XP into this level, '
         '30 XP to next level',
       ),
@@ -126,7 +127,7 @@ void main() {
     expect(find.text('Sticks'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Achievements'));
+    await tester.tap(findTooltip('Achievements'));
     await tester.pumpAndSettle();
 
     expect(find.text('Gatherer'), findsOneWidget);
@@ -140,12 +141,12 @@ void main() {
     expect(tester.takeException(), isNull);
 
     expect(find.text('Group level 2 · 70 XP'), findsNothing);
-    expect(find.byTooltip('Group settings'), findsOneWidget);
-    expect(find.byTooltip('Share group'), findsNothing);
+    expect(findTooltip('Group settings'), findsOneWidget);
+    expect(findTooltip('Share group'), findsNothing);
     expect(tester.widget<TabBar>(find.byType(TabBar)).tabs.length, 3);
     groupState.value = (group.copyWith()..userIsMember = false);
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Group settings'), findsNothing);
+    expect(findTooltip('Group settings'), findsNothing);
     expect(tester.takeException(), isNull);
     expect(tester.widget<TabBar>(find.byType(TabBar)).controller!.index, 2);
   });

@@ -1,5 +1,3 @@
-import 'package:buff_lisa/data/service/photo_library.dart';
-
 import 'dart:async';
 
 import 'package:buff_lisa/data/config/openapi_config.dart';
@@ -11,6 +9,7 @@ import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_pins_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/features/progression/data/group_achievement_provider.dart';
 import 'package:buff_lisa/features/progression/data/refresh_xp.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -1,7 +1,7 @@
 import 'dart:ui' show SemanticsRole;
 
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 const navigationTransitionDuration = Duration(milliseconds: 320);
 const navigationDockHeight = 64.0;
@@ -112,69 +112,74 @@ class FloatingNavigationDock extends StatelessWidget {
                           ),
                         ),
                       ),
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: padding),
-                      child: Row(
-                        children: [
-                          for (
-                            var index = 0;
-                            index < navigationDestinations.length;
-                            index++
-                          )
-                            AnimatedContainer(
-                              duration: duration,
-                              curve: Curves.easeOutCubic,
-                              width:
-                                  itemWidth +
-                                  (index == selectedIndex ? expansion : 0),
-                              height: navigationDockHeight,
-                              child: Semantics(
-                                role: SemanticsRole.tab,
-                                selected: index == selectedIndex,
-                                label: navigationDestinations[index].$3,
-                                onTap: () => onDestinationSelected(index),
-                                excludeSemantics: true,
-                                child: Tooltip(
-                                  message: navigationDestinations[index].$3,
-                                  excludeFromSemantics: true,
-                                  child: InkWell(
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: padding),
+                        child: Row(
+                          children: [
+                            for (
+                              var index = 0;
+                              index < navigationDestinations.length;
+                              index++
+                            )
+                              AnimatedContainer(
+                                duration: duration,
+                                curve: Curves.easeOutCubic,
+                                width:
+                                    itemWidth +
+                                    (index == selectedIndex ? expansion : 0),
+                                height: navigationDockHeight,
+                                child: Semantics(
+                                  role: SemanticsRole.tab,
+                                  selected: index == selectedIndex,
+                                  label: navigationDestinations[index].$3,
+                                  onTap: () => onDestinationSelected(index),
+                                  excludeSemantics: true,
+                                  child: Tooltip(
+                                    message: navigationDestinations[index].$3,
                                     excludeFromSemantics: true,
-                                    borderRadius: BorderRadius.circular(28),
-                                    onTap: () => onDestinationSelected(index),
-                                    child: Center(
-                                      child: TweenAnimationBuilder<double>(
-                                        duration: duration,
-                                        curve: Curves.easeOutCubic,
-                                        tween: Tween(
-                                          end: index == selectedIndex ? 28 : 24,
-                                        ),
-                                        builder: (context, size, _) => Icon(
-                                          index == selectedIndex
-                                              ? navigationDestinations[index].$2
-                                              : navigationDestinations[index]
-                                                    .$1,
-                                          size: size,
-                                          color: index == selectedIndex
-                                              ? colors.primaryOnSurface
-                                              : colors.onSurface.withValues(
-                                                  alpha: isLight ? 0.78 : 0.84,
-                                                ),
+                                    child: InkWell(
+                                      excludeFromSemantics: true,
+                                      borderRadius: BorderRadius.circular(28),
+                                      onTap: () => onDestinationSelected(index),
+                                      child: Center(
+                                        child: TweenAnimationBuilder<double>(
+                                          duration: duration,
+                                          curve: Curves.easeOutCubic,
+                                          tween: Tween(
+                                            end: index == selectedIndex
+                                                ? 28
+                                                : 24,
+                                          ),
+                                          builder: (context, size, _) => Icon(
+                                            index == selectedIndex
+                                                ? navigationDestinations[index]
+                                                      .$2
+                                                : navigationDestinations[index]
+                                                      .$1,
+                                            size: size,
+                                            color: index == selectedIndex
+                                                ? colors.primaryOnSurface
+                                                : colors.onSurface.withValues(
+                                                    alpha: isLight
+                                                        ? 0.78
+                                                        : 0.84,
+                                                  ),
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         );
       },
     );

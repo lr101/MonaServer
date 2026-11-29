@@ -3,12 +3,13 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_carousel.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import '../../support/finders.dart';
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -59,7 +60,7 @@ void main() {
 
     expect(find.text('1/2'), findsOneWidget);
     expect(find.text('Photos & updates'), findsOneWidget);
-    expect(find.byTooltip('Show Update 1'), findsOneWidget);
+    expect(findTooltip('Show Update 1'), findsOneWidget);
     expect(find.text('Still here today'), findsNothing);
     expect(
       tester.getSize(find.byType(PageView)).height,
@@ -142,16 +143,16 @@ void main() {
     await tester.pump();
     expect(find.text('2/2'), findsOneWidget);
     expect(find.text('Update 1'), findsOneWidget);
-    await tester.tap(find.byTooltip('Previous photo'));
+    await tester.tap(findTooltip('Previous photo'));
     await tester.pumpAndSettle();
     expect(find.text('1/2'), findsOneWidget);
     photos = List.of(photos);
     await tester.pumpWidget(carousel());
     await tester.pumpAndSettle();
     expect(find.text('1/2'), findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Show Update 1'));
+    await tester.ensureVisible(findTooltip('Show Update 1'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Show Update 1'));
+    await tester.tap(findTooltip('Show Update 1'));
     await tester.pumpAndSettle();
     expect(find.text('2/2'), findsOneWidget);
   });

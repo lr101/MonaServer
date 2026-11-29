@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"log/slog"
+	"regexp"
 
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
@@ -34,18 +35,31 @@ func firebaseOptions(configPath string) []option.ClientOption {
 	if configPath == "" {
 		return nil
 	}
-	return []option.ClientOption{option.WithCredentialsFile(configPath)}
+	// The configured file is the Firebase Admin service-account key.
+	return []option.ClientOption{option.WithAuthCredentialsFile(option.ServiceAccount, configPath)}
 }
 
-// SendToToken sends a push to a single device token.
+// firebaseInstallationID matches a Firebase Installation ID: 22 URL-safe
+// base64 characters whose first character encodes the 0111 FID prefix.
+var firebaseInstallationID = regexp.MustCompile(`^[c-f][A-Za-z0-9_-]{21}$`)
+
+// deviceMessage addresses one app instance. Current clients register a
+// Firebase Installation ID; rows written by older clients still hold an FCM
+// registration token until that device registers again.
+func deviceMessage(target string, notification *messaging.Notification) *messaging.Message {
+	if firebaseInstallationID.MatchString(target) {
+		return &messaging.Message{Fid: target, Notification: notification}
+	}
+	//lint:ignore SA1019 legacy registration tokens stay deliverable until their devices re-register with an FID.
+	return &messaging.Message{Token: target, Notification: notification}
+}
+
+// SendToToken sends a push to a single device (installation ID or legacy token).
 func (n *Notification) SendToToken(ctx context.Context, token, title, body string) error {
 	if !n.enabled {
 		return nil
 	}
-	_, err := n.client.Send(ctx, &messaging.Message{
-		Token:        token,
-		Notification: &messaging.Notification{Title: title, Body: body},
-	})
+	_, err := n.client.Send(ctx, deviceMessage(token, &messaging.Notification{Title: title, Body: body}))
 	return err
 }
 

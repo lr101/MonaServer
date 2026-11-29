@@ -1,7 +1,7 @@
 import 'package:buff_lisa/features/ranking/data/ranking_state.dart';
 import 'package:buff_lisa/features/ranking/presentation/ranking_search_delegate.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class RankingLocationSelector extends StatelessWidget {
@@ -24,9 +24,9 @@ class RankingLocationSelector extends StatelessWidget {
           ),
         ],
       ),
-      child:  Padding(
+      child: Padding(
         padding: const EdgeInsets.all(2.0),
-        child: Image.asset("assets/image/leaderboard.png",),
+        child: Image.asset("assets/image/leaderboard.png"),
       ),
     );
   }
@@ -44,7 +44,9 @@ class RankingLocationSearch extends ConsumerWidget {
           final selectedGid = await showSearch<RankingSearchDtoInner?>(
             context: context,
             delegate: RankingSearchDelegate(
-                ref: ref, searchFieldLabel: "Search a place",),
+              ref: ref,
+              searchFieldLabel: "Search a place",
+            ),
           );
           rankingStateNotifier.update(selectedGid);
         },

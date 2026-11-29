@@ -16,13 +16,14 @@ import 'package:buff_lisa/features/settings/presentation/sub_widgets/edit_hidden
 import 'package:buff_lisa/widgets/custom_feed/presentation/pop_up_menu_feed.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import 'support/finders.dart';
 import 'support/pin_image_test_cache.dart';
 
 PinEntity pin(String id, String creator) => PinEntity(
@@ -111,7 +112,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.text('Hidden artwork'), findsOneWidget);
-      await tester.tap(find.byTooltip('Show this post again'));
+      await tester.tap(findTooltip('Show this post again'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Show post'));
       await tester.pumpAndSettle();
@@ -207,7 +208,7 @@ void main() {
           hideUser ? const EditHiddenUsers() : const EditHiddenPosts(),
         );
         await tester.tap(
-          find.byTooltip(
+          findTooltip(
             hideUser ? 'Show this user’s posts again' : 'Show this post again',
           ),
         );

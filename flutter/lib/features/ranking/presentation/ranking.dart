@@ -8,9 +8,9 @@ import 'package:buff_lisa/features/ranking/presentation/ranking_tab_button.dart'
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_close_keyboard_scaffold.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/group_ranking_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/user_ranking_tile.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class Ranking extends ConsumerStatefulWidget {
@@ -24,19 +24,19 @@ class _RankingState extends ConsumerState<Ranking>
     with TickerProviderStateMixin {
   late final _pagingControllerGroup =
       PagingController<int, GroupRankingDtoInner>(
-        getNextPageKey: (state) => state.pages == null
+        getNextPageKey: (state) => !state.hasFetched
             ? 0
-            : state.pages!.last.length < _pageSize
+            : state.pages.last.length < _pageSize
             ? null
-            : state.keys!.last + 1,
+            : state.keys.last + 1,
         fetchPage: updatePageGroup,
       );
   late final _pagingControllerUser = PagingController<int, UserRankingDtoInner>(
-    getNextPageKey: (state) => state.pages == null
+    getNextPageKey: (state) => !state.hasFetched
         ? 0
-        : state.pages!.last.length < _pageSize
+        : state.pages.last.length < _pageSize
         ? null
-        : state.keys!.last + 1,
+        : state.keys.last + 1,
     fetchPage: updatePageUser,
   );
   late final _tabController = TabController(

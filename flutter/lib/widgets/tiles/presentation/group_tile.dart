@@ -1,7 +1,7 @@
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GroupTile extends ConsumerWidget {
   final GroupEntity groupDto;

@@ -8,8 +8,8 @@ import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_cached_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A compact, consistently sized user or group avatar.
 class SmallProfilePicture extends ConsumerWidget {

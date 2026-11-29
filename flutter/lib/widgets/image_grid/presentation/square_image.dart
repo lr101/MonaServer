@@ -1,5 +1,5 @@
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SquareImage extends StatelessWidget {
   const SquareImage({

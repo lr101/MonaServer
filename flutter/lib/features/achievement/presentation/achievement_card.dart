@@ -1,5 +1,5 @@
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Supplies the category identity to a milestone displayed in a track list.
 class AchievementTrackScope extends InheritedWidget {

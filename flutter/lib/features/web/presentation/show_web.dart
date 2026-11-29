@@ -1,9 +1,9 @@
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart'; // Ensure you add this package
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -51,16 +51,18 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
     // We use ref.read here safely since it's inside an isolated function
     final url = Uri.parse(widget.route);
     debugPrint(widget.route);
-    
+
     if (await canLaunchUrl(url)) {
       // webOnlyWindowName: '_self' forces it to act as a redirect in the current tab
       await launchUrl(url);
       if (mounted && Navigator.canPop(context)) {
         Navigator.pop(context);
       }
-      
     } else {
-      CustomErrorSnackBar.message(message: "Failed to open URL: ${widget.route}", type: CustomErrorSnackBarType.error);
+      CustomErrorSnackBar.message(
+        message: "Failed to open URL: ${widget.route}",
+        type: CustomErrorSnackBarType.error,
+      );
     }
   }
 
@@ -70,8 +72,11 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
     if (kIsWeb) {
       return Scaffold(
         appBar: AppBar(
-        title: Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-      ),
+          title: Text(
+            widget.title,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+        ),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -79,14 +84,19 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
     // Standard mobile UI
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(
+          widget.title,
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
-      body: WebViewWidget(controller: _controller), // Passed the cached controller
+      body: WebViewWidget(
+        controller: _controller,
+      ), // Passed the cached controller
       floatingActionButton: Padding(
         padding: const EdgeInsets.all(10),
         child: FloatingActionButton(
           heroTag: widget.key.toString(),
-          onPressed: copyToClip, 
+          onPressed: copyToClip,
           child: const Icon(Icons.copy),
         ),
       ),
@@ -95,13 +105,11 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
   }
 
   void copyToClip() {
-    Clipboard.setData(
-      ClipboardData(text: widget.route),
-    );
-    
+    Clipboard.setData(ClipboardData(text: widget.route));
+
     Fluttertoast.showToast(
-      msg: "${widget.title} url copied to clipboard", 
-      toastLength: Toast.LENGTH_SHORT, 
+      msg: "${widget.title} url copied to clipboard",
+      toastLength: Toast.LENGTH_SHORT,
       gravity: ToastGravity.CENTER,
     );
   }

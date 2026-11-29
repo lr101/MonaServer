@@ -6,8 +6,8 @@ import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_invite_share_button.dart';
 import 'package:buff_lisa/util/routing/routing.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Group information and actions, reached from the profile's settings button.
 class GroupSettingsPage extends ConsumerWidget {
@@ -110,9 +110,9 @@ class GroupSettingsPage extends ConsumerWidget {
                                   group.description!,
                                   style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
                                       ),
                                 ),
                               ],

@@ -5,11 +5,11 @@ import 'package:buff_lisa/features/camera/presentation/camera.dart'
     as camera_page;
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('replacing a map location animation removes stale callbacks', (

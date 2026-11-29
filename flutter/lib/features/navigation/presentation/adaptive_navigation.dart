@@ -1,5 +1,5 @@
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Keeps the page subtree in place while switching navigation for the window.
 class AdaptiveNavigation extends StatefulWidget {
@@ -164,9 +164,8 @@ class _AdaptiveNavigationState extends State<AdaptiveNavigation> {
                 VerticalDivider(
                   width: 1,
                   thickness: 1,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withValues(alpha: 0.7),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: 0.7),
                 ),
               ],
               Expanded(

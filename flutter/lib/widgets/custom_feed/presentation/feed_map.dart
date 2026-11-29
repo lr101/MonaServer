@@ -4,10 +4,10 @@ import 'package:buff_lisa/widgets/custom_feed/data/feed_map_state.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/like_service.dart';
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 /// Map rendering boundary, overridable when platform tile storage is unavailable.
@@ -75,8 +75,7 @@ class FeedMapState extends ConsumerState<FeedMap> {
             child: FlutterMap(
               mapController: mapController,
               options: MapOptions(
-                backgroundColor:
-                    Theme.of(context).brightness == Brightness.dark
+                backgroundColor: Theme.of(context).brightness == Brightness.dark
                     ? const Color(0xFF1A2029)
                     : const Color(0xFFEAECE8),
                 minZoom: 2,

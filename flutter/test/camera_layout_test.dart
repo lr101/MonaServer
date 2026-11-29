@@ -8,13 +8,14 @@ import 'package:buff_lisa/features/camera/presentation/camera.dart';
 import 'package:buff_lisa/features/camera/presentation/camera_group_selector.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
 import 'package:camera/camera.dart';
-// ignore: depend_on_referenced_packages
 import 'package:camera_platform_interface/camera_platform_interface.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/finders.dart';
 
 class _FakeCameraController extends CameraController {
   _FakeCameraController()
@@ -191,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Take pin photo'), findsNothing);
-    expect(find.byTooltip('Choose from gallery'), findsOneWidget);
+    expect(findTooltip('Choose from gallery'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -244,8 +245,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final upload = find.byTooltip('Choose from gallery');
-    final selector = find.byTooltip('Select camera');
+    final upload = findTooltip('Choose from gallery');
+    final selector = findTooltip('Select camera');
     expect(upload, findsOneWidget);
     expect(selector, findsOneWidget);
     expect(
@@ -330,7 +331,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(tester.takeException(), isNull);
-    await tester.tap(find.byTooltip('Select camera'));
+    await tester.tap(findTooltip('Select camera'));
     await tester.pumpAndSettle();
     expect(find.text('Back camera'), findsOneWidget);
     expect(find.text('Front camera'), findsOneWidget);

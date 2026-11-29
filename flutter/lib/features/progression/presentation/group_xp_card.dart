@@ -1,6 +1,6 @@
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
-import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class GroupXpCard extends StatelessWidget {

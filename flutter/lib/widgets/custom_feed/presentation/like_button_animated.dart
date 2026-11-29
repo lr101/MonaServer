@@ -1,16 +1,11 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/painter/bubbles_painter.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/painter/circle_painter.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/utils/like_button_model.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/utils/like_button_typedef.dart';
-// ignore: implementation_imports
 import 'package:like_button/src/utils/like_button_util.dart';
+import 'package:material_ui/material_ui.dart';
 
 class LikeButtonAnimated extends ConsumerStatefulWidget {
   const LikeButtonAnimated({

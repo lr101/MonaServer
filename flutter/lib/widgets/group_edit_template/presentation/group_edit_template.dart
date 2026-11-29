@@ -5,8 +5,8 @@ import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/group_edit_template/service/group_create_service.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image_picker.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GroupEditTemplate extends ConsumerStatefulWidget {
   const GroupEditTemplate({
@@ -449,9 +449,7 @@ class _VisibilityToggle extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.7),
-        ),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.7)),
       ),
       child: Row(
         children: [

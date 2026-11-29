@@ -23,10 +23,16 @@ test('editing a group refreshes its cached picture in the overview', async ({ pa
   const data = JSON.parse(readFileSync(dataPath(), 'utf8')) as E2eData;
   await login(page, data);
   await page.locator('[role="tab"][aria-label="Groups"]').click();
-  await page.getByRole('button', { name: 'Create group', exact: true }).click();
+  // The header action; an empty group list repeats it in its empty state.
+  await page.getByRole('button', { name: 'Create group', exact: true }).first().click();
 
   const groupName = `Image refresh ${Date.now()}`;
-  await chooseAndCropImage(page, resolve(process.cwd(), '../assets/achievements/art.jpeg'));
+  // A new group shows the brand placeholder, labelled "Add photo".
+  await chooseAndCropImage(
+    page,
+    resolve(process.cwd(), '../assets/achievements/art.jpeg'),
+    'Add photo',
+  );
   await typeFlutterField(page, 'Group name', groupName);
   await typeFlutterField(page, 'Description', 'Disposable UI image refresh check.');
 
@@ -125,7 +131,9 @@ async function login(page: Page, data: E2eData): Promise<void> {
 }
 
 async function typeFlutterField(page: Page, name: string, value: string): Promise<void> {
-  const field = page.getByRole('textbox', { name, exact: true });
+  // A focused, empty field also announces its visible hint after the label.
+  const label = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
+  const field = page.getByRole('textbox', { name: label });
   await field.click();
   await page.waitForTimeout(150);
   await page.keyboard.press('Control+A');
@@ -135,9 +143,13 @@ async function typeFlutterField(page: Page, name: string, value: string): Promis
   await page.keyboard.press('Tab');
 }
 
-async function chooseAndCropImage(page: Page, imagePath: string): Promise<void> {
+async function chooseAndCropImage(
+  page: Page,
+  imagePath: string,
+  buttonName = 'Change image',
+): Promise<void> {
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Change image' }).click();
+  await page.getByRole('button', { name: buttonName }).click();
   await (await chooser).setFiles(imagePath);
   await page.locator('.cropper-container').waitFor({ state: 'visible' });
   await page.waitForTimeout(400);

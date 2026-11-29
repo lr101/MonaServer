@@ -1,9 +1,9 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_presence_control.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('nearby range includes 50 meters and rejects farther pins', () {

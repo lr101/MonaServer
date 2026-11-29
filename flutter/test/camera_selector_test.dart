@@ -1,7 +1,9 @@
 import 'package:buff_lisa/features/camera/presentation/camera_selector.dart';
 import 'package:camera/camera.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/finders.dart';
 
 void main() {
   testWidgets('keeps camera choices behind a selection button', (tester) async {
@@ -34,11 +36,11 @@ void main() {
       ),
     );
 
-    expect(find.byTooltip('Select camera'), findsOneWidget);
+    expect(findTooltip('Select camera'), findsOneWidget);
     expect(find.text('Back camera'), findsNothing);
     expect(find.text('Front camera'), findsNothing);
 
-    await tester.tap(find.byTooltip('Select camera'));
+    await tester.tap(findTooltip('Select camera'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final openingPosition = tester.getTopLeft(find.text('Front camera'));
@@ -62,7 +64,7 @@ void main() {
     expect(find.text('Front camera'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('Front camera'), findsNothing);
-    await tester.tap(find.byTooltip('Select camera'));
+    await tester.tap(findTooltip('Select camera'));
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(100, 100));
     await tester.pumpAndSettle();
@@ -100,7 +102,7 @@ void main() {
       ),
     );
 
-    await tester.tap(find.byTooltip('Select camera'));
+    await tester.tap(findTooltip('Select camera'));
     await tester.pumpAndSettle();
     expect(find.text('Back camera'), findsOneWidget);
     expect(find.text('Front camera'), findsOneWidget);

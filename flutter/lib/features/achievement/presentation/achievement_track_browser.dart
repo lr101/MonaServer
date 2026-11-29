@@ -1,6 +1,6 @@
 import 'package:buff_lisa/features/achievement/presentation/achievement_card.dart';
 import 'package:buff_lisa/features/achievement/presentation/achievement_tier_carousel.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AchievementTrackData<T> {
   const AchievementTrackData({
@@ -117,8 +117,8 @@ class _AchievementTrackBrowserState<T>
         : next.isNotEmpty
         ? 'Next up'
         : 'Collected';
-    final headerText = selected?.title ??
-        (widget.showTitle ? widget.title : firstSection);
+    final headerText =
+        selected?.title ?? (widget.showTitle ? widget.title : firstSection);
     final useTitleStyle = selected != null || widget.showTitle;
 
     return Column(
@@ -200,7 +200,8 @@ class _AchievementTrackBrowserState<T>
             ),
         ] else ...[
           if (ready.isNotEmpty) ...[
-            if (widget.showTitle) _heading(context, 'Ready to collect', topPadding: 4),
+            if (widget.showTitle)
+              _heading(context, 'Ready to collect', topPadding: 4),
             ..._rows(ready),
           ],
           if (next.isNotEmpty) ...[

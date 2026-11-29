@@ -31,7 +31,9 @@ const path = require('path');
 const [bootstrapPath, indexPath, webRoot] = process.argv.slice(2);
 const bootstrap = fs.readFileSync(bootstrapPath, 'utf8');
 const buildConfigMatch = bootstrap.match(
-  /_flutter\.buildConfig\s*=\s*(\{.*?\});\s*\n\s*_flutter\.loader\.load/s,
+  // The generated assignment is one line; newer Flutter releases emit further
+  // statements between it and the loader call.
+  /^\s*_flutter\.buildConfig\s*=\s*(\{.*\});\s*$/m,
 );
 
 if (!buildConfigMatch) {

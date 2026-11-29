@@ -8,8 +8,8 @@ import 'package:buff_lisa/widgets/pin_image/presentation/pin_image_placeholder.d
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cached_network_image_platform_interface/cached_network_image_platform_interface.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _maxPinnedImageStreams = 120;
 
@@ -425,10 +425,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
       final signatureOnly =
           oldWidget.retryGeneration == widget.retryGeneration &&
           _sameImageObject(oldWidget.image.image, widget.image.image);
-      if (signatureOnly &&
-          _reportedReady &&
-          !_reportedFailed &&
-          !_scheduled) {
+      if (signatureOnly && _reportedReady && !_reportedFailed && !_scheduled) {
         return;
       }
       if (_scheduled || _reportedFailed || _attempt != widget.initialAttempt) {

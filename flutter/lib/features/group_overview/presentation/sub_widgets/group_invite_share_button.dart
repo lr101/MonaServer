@@ -2,9 +2,9 @@ import 'package:buff_lisa/app/app_links.dart';
 import 'package:buff_lisa/data/config/api_host.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 class GroupInviteShareButton extends StatefulWidget {

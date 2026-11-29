@@ -1,6 +1,6 @@
 import 'package:buff_lisa/data/entity/season_entity.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SeasonTile extends StatelessWidget {
   final SeasonEntity bestSeason;
@@ -10,7 +10,10 @@ class SeasonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      title: const Text("Best All-Time Season", style: TextStyle(fontWeight: FontWeight.bold),),
+      title: const Text(
+        "Best All-Time Season",
+        style: TextStyle(fontWeight: FontWeight.bold),
+      ),
       subtitle: Text.rich(
         TextSpan(
           children: [
@@ -21,14 +24,10 @@ class SeasonTile extends StatelessWidget {
                 color: _getColor(bestSeason.rank),
               ),
             ),
-            TextSpan(
-              text: " | ${_getCurrentMonth()} Season | ",
-            ),
+            TextSpan(text: " | ${_getCurrentMonth()} Season | "),
             TextSpan(
               text: "Points: ${bestSeason.points}",
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ],
         ),
@@ -60,7 +59,6 @@ class SeasonTile extends StatelessWidget {
     );
   }
 
-
   Color _getColor(int rankNr) {
     switch (rankNr) {
       case 1:
@@ -73,7 +71,6 @@ class SeasonTile extends StatelessWidget {
         return Colors.orangeAccent;
     }
   }
-
 
   String _getCurrentMonth() {
     final now = DateTime(bestSeason.year, bestSeason.month);

@@ -5,10 +5,10 @@ import 'package:buff_lisa/features/auth/presentation/auth_autofill_field.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_providers.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_use_cases.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_login/flutter_login.dart' show LoginData, SignupData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:string_validator/string_validator.dart';
 
 enum _AuthMode { login, signup, verificationPending }
@@ -481,10 +481,7 @@ class _AuthState extends ConsumerState<Auth> {
             key: const Key('auth-toggle-signin-method'),
             onPressed: _busy ? null : _togglePasswordSignIn,
             style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               minimumSize: const Size(0, 44),
             ),
             child: Text(
@@ -732,18 +729,16 @@ class _AuthState extends ConsumerState<Auth> {
       padding: EdgeInsets.zero,
       minimumSize: Size.zero,
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
-        fontWeight: FontWeight.w600,
-      ),
+      textStyle: Theme.of(context).textTheme.bodySmall
+          ?.copyWith(fontWeight: FontWeight.w600),
     ),
     onPressed: () => _openLegal(path == 'agb' ? 'agb' : path, label),
     child: Text(label),
   );
 
   Widget _legalLinks() {
-    final style = Theme.of(context).textTheme.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,

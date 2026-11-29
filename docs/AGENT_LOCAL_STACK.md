@@ -151,13 +151,13 @@ together when upgrading:
 
 ```bash
 rustfs_download_dir="$(mktemp -d)"
-rustfs_version='1.0.0-beta.12'
+rustfs_version='1.0.7'
 rustfs_asset="rustfs-linux-x86_64-musl-v${rustfs_version}.zip"
 curl --fail --location \
   "https://github.com/rustfs/rustfs/releases/download/${rustfs_version}/${rustfs_asset}" \
   --output "${rustfs_download_dir}/${rustfs_asset}"
 printf '%s  %s\n' \
-  '683bef16247ab04bedb76d0444736f286d21943375d2d57d2ded9ec277498427' \
+  'c90a40ba8cdc1468c71029a4d65fdd13449720183d3a8e00bc61ab09fcd448a5' \
   "${rustfs_download_dir}/${rustfs_asset}" | sha256sum --check --status
 unzip -q "${rustfs_download_dir}/${rustfs_asset}" -d "$rustfs_download_dir"
 chmod 0755 "${rustfs_download_dir}/rustfs"

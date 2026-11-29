@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../tool/generate_offline_web.dart';
@@ -35,10 +37,8 @@ void main() {
 
       await generateOfflineWeb(build);
       final firstIndex = await File('${build.path}/index.html').readAsString();
-      expect(
-        firstIndex,
-        contains("navigator.serviceWorker.register('offline-sw.js')"),
-      );
+      expect(firstIndex, contains("'offline-sw.js?v=' + body.version"));
+      expect(firstIndex, contains("'app-version.json?t=' + Date.now()"));
       final first = await File('${build.path}/offline-sw.js').readAsString();
       for (final path in [
         '/index.html',
@@ -54,17 +54,39 @@ void main() {
         expect(first, contains('"$path"'));
       }
       expect(first, isNot(contains('main.dart.js.map')));
+      final firstVersion = await File('${build.path}/app-version.json')
+          .readAsString();
+      final version = RegExp('"version":"([0-9a-f]{64})"')
+          .firstMatch(firstVersion)!
+          .group(1)!;
+      expect(first, contains("const VERSION = '$version';"));
+      expect(first, contains("'stickit-app-$version'"));
+      expect(first, isNot(contains('"/app-version.json"')));
+      expect(first, isNot(contains('__OFFLINE_')));
+      // Each asset carries the SHA-256 the worker verifies while installing.
+      expect(
+        first,
+        contains(
+          '"/main.dart.js":'
+          '"${sha256.convert(utf8.encode('javascript build'))}"',
+        ),
+      );
 
       await put('main.dart.js', 'changed javascript build');
       await generateOfflineWeb(build);
       final secondIndex = await File('${build.path}/index.html').readAsString();
       expect(
-        'navigator.serviceWorker.register'.allMatches(secondIndex).length,
+        '<!-- generated-offline-registration -->'
+            .allMatches(secondIndex)
+            .length,
         1,
       );
       final second = await File('${build.path}/offline-sw.js').readAsString();
       expect(second, isNot(first));
       expect(second, contains('"/main.dart.js"'));
+      final secondVersion = await File('${build.path}/app-version.json')
+          .readAsString();
+      expect(secondVersion, isNot(firstVersion));
     },
   );
 }

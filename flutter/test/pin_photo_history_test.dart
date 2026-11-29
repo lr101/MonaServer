@@ -8,17 +8,17 @@ import 'package:buff_lisa/features/camera/presentation/camera.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
 import 'package:camera/camera.dart';
-// ignore: depend_on_referenced_packages
 import 'package:camera_platform_interface/camera_platform_interface.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image/image.dart' as img;
-// ignore: depend_on_referenced_packages
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/finders.dart';
 
 void main() {
   testWidgets('update opens the regular camera flow', (tester) async {
@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(Camera), findsOneWidget);
     expect(find.text('Take pin photo'), findsNothing);
-    expect(find.byTooltip('Choose from gallery'), findsOneWidget);
+    expect(findTooltip('Choose from gallery'), findsOneWidget);
   });
 
   testWidgets('returning from the regular camera keeps photo details usable', (
