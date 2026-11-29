@@ -18,7 +18,10 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.TheGermanApps.buff_lisa"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android 13 compiles against Android API 37; Flutter
+    // 3.50 still defaults to 36. This only raises the compile SDK: targetSdk
+    // and minSdk keep Flutter's defaults, so runtime behavior is unchanged.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
