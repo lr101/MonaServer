@@ -111,7 +111,12 @@ class RemoteImageSources {
       RemoteImageKind.pin => throw StateError('Pin adapter handled above'),
     };
     String? url = attempt < 2 ? registry.lookup(kind, image.id) : null;
-    url ??= attempt < 2 ? (small ? image.thumbnailUrl : image.imageUrl) : null;
+    if (url == null && attempt < 2) {
+      final supplied = small ? image.thumbnailUrl : image.imageUrl;
+      if (supplied != null && !isPresignedUrlExpired(supplied)) {
+        url = supplied;
+      }
+    }
     if (url != null && url.isNotEmpty) return _source(image, url, revision);
     return _resolveRemote(image, kind, revision);
   }
@@ -124,7 +129,7 @@ class RemoteImageSources {
     String? url;
     try {
       url = (await batch.readKey(BatchReadKey(kind, image.id))).imageUrl;
-      registry.register(kind, image.id, url, notify: false);
+      registry.register(kind, image.id, url, notify: false, renewed: true);
     } on BatchReadFailure catch (error) {
       if (error.status != 404) rethrow;
     }
@@ -192,6 +197,22 @@ final imageContentRevisionsProvider =
     NotifierProvider<ImageContentRevisions, Map<String, String>>(
       ImageContentRevisions.new,
     );
+
+/// Monotonic trigger bumped on app resume and successful sync completion so
+/// terminally failed [RemoteImage] widgets can retry once without disturbing
+/// already-loaded displays.
+class RemoteImageRetrySignal extends Notifier<int> {
+  @override
+  int build() {
+    watchSession(ref);
+    return 0;
+  }
+
+  void trigger() => state++;
+}
+
+final remoteImageRetrySignalProvider =
+    NotifierProvider<RemoteImageRetrySignal, int>(RemoteImageRetrySignal.new);
 
 String imageRevisionKey(RemoteImageKind kind, String id) => '${kind.name}:$id';
 

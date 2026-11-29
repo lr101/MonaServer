@@ -196,6 +196,9 @@ class _PinImagePreview extends ConsumerWidget {
             onTap: onTap,
             child: RemotePinImage(
               pinId: pin.pinId,
+              photoId: pin.photoId,
+              thumbnailUrl: pin.photoThumbnailUrl,
+              imageUrl: pin.photoUrl,
               blurhash: pin.imageBlurhash,
             ),
           ),

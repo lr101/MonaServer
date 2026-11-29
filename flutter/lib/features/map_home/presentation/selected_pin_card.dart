@@ -50,8 +50,12 @@ class SelectedPinCard extends ConsumerWidget {
     final pinLike = ref.watch(likeServiceProvider(pin.entryId));
     final likes = pinLike.value?.likeCount;
     final likedByUser = pinLike.value?.likedByUser ?? false;
-    final userId = ref.watch(globalDataServiceProvider).userId;
-    final areaName = ref.watch(zoomGidProvider).$2?.trim();
+    final userId = ref.watch(
+      globalDataServiceProvider.select((data) => data.userId),
+    );
+    final areaName = ref
+        .watch(zoomGidProvider.select((gid) => gid.$2))
+        ?.trim();
     final rawTitle = pin.title?.trim();
     final rawDesc = pin.description?.trim();
     final title = (rawTitle != null && rawTitle.isNotEmpty)

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
@@ -189,9 +190,53 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
     }
   }
 
+  void _invalidateAttempts({required bool preview, required bool full}) {
+    final reference = image.image;
+    for (var attempt = 0; attempt <= 3; attempt++) {
+      final isEvenAttempt = attempt.isEven;
+      if (image.policy == RemoteImagePolicy.previewThenFull) {
+        if (isEvenAttempt && !preview) continue;
+        if (!isEvenAttempt && !full) continue;
+      }
+      if (reference.kind == RemoteImageKind.pin) {
+        ref.invalidate(
+          pinImageSourceProvider((
+            pinId: reference.id,
+            photoId: reference.photoId,
+            thumbnailUrl: reference.thumbnailUrl,
+            imageUrl: reference.imageUrl,
+            attempt: attempt,
+          )),
+        );
+      }
+      ref.invalidate(
+        remoteImageSourceProvider((image: reference, attempt: attempt)),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final reference = image.image;
+    ref.listen(remoteImageRetrySignalProvider, (_, _) {
+      final retryPreview = _previewFailed && !_previewReady;
+      final retryFull =
+          image.policy == RemoteImagePolicy.previewThenFull &&
+          _fullFailed &&
+          !_fullReady;
+      if (!retryPreview && !retryFull) return;
+      _invalidateAttempts(preview: retryPreview, full: retryFull);
+      setState(() {
+        if (retryPreview) {
+          _previewGeneration++;
+          _previewFailed = false;
+        }
+        if (retryFull) {
+          _fullGeneration++;
+          _fullFailed = false;
+        }
+      });
+    });
     ref.listen(
       remoteImageMetadataProvider((
         kind: reference.kind,
@@ -238,27 +283,7 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
             image.policy == RemoteImagePolicy.thumbnail || isSmall;
         final invalidateFull =
             image.policy == RemoteImagePolicy.thumbnail || !isSmall;
-        for (var attempt = 0; attempt <= 3; attempt++) {
-          final isEvenAttempt = attempt.isEven;
-          if (image.policy == RemoteImagePolicy.previewThenFull) {
-            if (isEvenAttempt && !invalidatePreview) continue;
-            if (!isEvenAttempt && !invalidateFull) continue;
-          }
-          if (reference.kind == RemoteImageKind.pin) {
-            ref.invalidate(
-              pinImageSourceProvider((
-                pinId: reference.id,
-                photoId: reference.photoId,
-                thumbnailUrl: reference.thumbnailUrl,
-                imageUrl: reference.imageUrl,
-                attempt: attempt,
-              )),
-            );
-          }
-          ref.invalidate(
-            remoteImageSourceProvider((image: reference, attempt: attempt)),
-          );
-        }
+        _invalidateAttempts(preview: invalidatePreview, full: invalidateFull);
         setState(() {
           // Cancel a pending fallback as well as a terminal failure. Metadata
           // can arrive between an error frame and its post-frame retry.
@@ -416,6 +441,13 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   ImageProvider<Object>? _transitionBackdrop;
   String? _activeCacheKey;
   PinImageSource? _displayedSource;
+  Timer? _retryTimer;
+
+  @override
+  void dispose() {
+    _retryTimer?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant _RemoteImageStage oldWidget) {
@@ -428,6 +460,8 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
       if (signatureOnly && _reportedReady && !_reportedFailed && !_scheduled) {
         return;
       }
+      _retryTimer?.cancel();
+      _retryTimer = null;
       if (_scheduled || _reportedFailed || _attempt != widget.initialAttempt) {
         _loadGeneration++;
         _activeCacheKey = null;
@@ -445,22 +479,69 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     });
   }
 
-  Widget _failed() {
+  void _evictFailedProvider(PinImageSource? source, int? cacheWidth) {
+    if (source == null) return;
+    final provider = remoteImageProvider(source, cacheWidth: cacheWidth);
+    final cache = PaintingBinding.instance.imageCache;
+    void evictForKey(Object key) {
+      // Never evict an entry that already decoded successfully elsewhere.
+      if (cache.statusForKey(key).keepAlive) return;
+      _pinnedImageStreams.remove(key)?.release();
+      cache.evict(key);
+    }
+
+    final keyFuture = provider.obtainKey(ImageConfiguration.empty);
+    if (keyFuture is SynchronousFuture<Object>) {
+      keyFuture.then(evictForKey);
+    } else {
+      keyFuture.then(evictForKey, onError: (_, _) {});
+    }
+  }
+
+  Widget _failed({
+    PinImageSource? failedSource,
+    int? cacheWidth,
+    bool backoff = false,
+  }) {
     if (_attempt + widget.step <= 3) {
       if (!_scheduled) {
         _scheduled = true;
-        _afterFrame(
-          () => setState(() {
+        final generation = _generation;
+        final delay = backoff
+            ? Duration(milliseconds: 150 * (_attempt + 1))
+            : Duration.zero;
+        void advance() {
+          if (!mounted || generation != _generation) return;
+          _retryTimer = null;
+          _evictFailedProvider(failedSource, cacheWidth);
+          setState(() {
             _attempt += widget.step;
             _scheduled = false;
-          }),
-        );
+            // CachedNetworkImageProvider equality compares cacheKey rather than
+            // url; remount so a renewed presigned URL for the same object path
+            // actually starts a fresh download.
+            _loadGeneration++;
+            _activeCacheKey = null;
+          });
+        }
+
+        _afterFrame(() {
+          if (delay == Duration.zero) {
+            advance();
+          } else {
+            _retryTimer?.cancel();
+            _retryTimer = Timer(delay, advance);
+          }
+        });
       }
       return _retainedImage() ?? widget.placeholder;
     }
     if (!_reportedFailed) {
       _reportedFailed = true;
-      _afterFrame(() => widget.onFailed?.call());
+      _afterFrame(() {
+        _evictFailedProvider(failedSource, cacheWidth);
+        widget.onFailed?.call();
+      });
     }
     return _retainedImage() ?? widget.errorWidget;
   }
@@ -488,7 +569,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         loading: () => _displayedSource == null
             ? widget.placeholder
             : _networkImage(context, constraints, _displayedSource!),
-        error: (_, _) => _failed(),
+        error: (_, _) => _failed(backoff: true),
         data: (source) {
           if (source == null) return _failed();
           return _networkImage(context, constraints, source);
@@ -560,7 +641,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         ref
             .read(remoteImageSourcesProvider)
             .invalidate(image.image, _attempt, source.url);
-        return _failed();
+        return _failed(failedSource: source, cacheWidth: cacheWidth);
       },
     );
   }

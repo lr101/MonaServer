@@ -2,7 +2,6 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/geojson_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
-import 'package:buff_lisa/features/map_home/data/marker_window_state.dart';
 import 'package:buff_lisa/features/map_home/presentation/circle_with_indicator.dart';
 import 'package:buff_lisa/features/map_home/presentation/join_group_hint.dart';
 import 'package:buff_lisa/features/map_home/presentation/osm_copyright.dart';
@@ -59,6 +58,9 @@ class _MapHomeState extends ConsumerState<MapHome>
   _ClusterPreviewSelection? _pendingClusterPreview;
   bool _previewInvalidationScheduled = false;
   PinEntity? _selectedPin;
+  List<Marker>? _lastSourceMarkers;
+  String? _lastFilteredSelectedPinId;
+  List<Marker> _cachedClusterMarkers = const [];
 
   static const double maxMapZoom = 18;
 
@@ -117,7 +119,6 @@ class _MapHomeState extends ConsumerState<MapHome>
     final navigationClearance = hasDock ? navigationDockHeight + 8.0 : 0.0;
     final mapState = ref.watch(mapStatesProvider);
     final initialZoom = ref.read(mapZoomLevelProvider);
-    ref.watch(markerWindowStateProvider);
     final markerSignature = _markerSignature(mapState.markers);
     _closePreviewWhenMarkerDataChanges(markerSignature);
     final previewIsOpen =
@@ -127,7 +128,8 @@ class _MapHomeState extends ConsumerState<MapHome>
     final previewSize = PinClusterPreviewMarker.sizeForCount(
       _previewPins.length,
     );
-    final selectedPin = _selectedPin;
+    final selectedPin = _reconcileSelectedPin(mapState.markers);
+    final clusterMarkers = _clusterMarkersFor(mapState.markers, selectedPin);
     return Stack(
       children: [
         Positioned.fill(
@@ -227,15 +229,7 @@ class _MapHomeState extends ConsumerState<MapHome>
                   maxClusterRadius: 44,
                   zoomToBoundsOnClick: false,
                   spiderfyCluster: false,
-                  markers: selectedPin == null
-                      ? mapState.markers
-                      : mapState.markers
-                            .where(
-                              (marker) =>
-                                  marker is! CustomMarkerWidget ||
-                                  marker.pinDto.pinId != selectedPin.pinId,
-                            )
-                            .toList(),
+                  markers: clusterMarkers,
                   polygonOptions: const PolygonOptions(
                     color: Colors.transparent,
                   ),
@@ -580,6 +574,69 @@ class _MapHomeState extends ConsumerState<MapHome>
           ),
       ],
     );
+  }
+
+  PinEntity? _reconcileSelectedPin(List<Marker> markers) {
+    final current = _selectedPin;
+    if (current == null) return null;
+    for (final marker in markers) {
+      if (marker is CustomMarkerWidget &&
+          marker.pinDto.pinId == current.pinId) {
+        final live = marker.pinDto;
+        if (identical(current, live) ||
+            (current.photoId == null &&
+                current.photoUrl == null &&
+                current.photoThumbnailUrl == null)) {
+          return live;
+        }
+        return PinEntity(
+          pinId: live.pinId,
+          latitude: live.latitude,
+          longitude: live.longitude,
+          creationDate: current.creationDate,
+          title: live.title,
+          description: current.description ?? live.description,
+          imageBlurhash: current.imageBlurhash ?? live.imageBlurhash,
+          creator: current.creator.isNotEmpty ? current.creator : live.creator,
+          groupId: live.groupId,
+          isHidden: live.isHidden,
+          isGone: live.isGone,
+          lastSynced: live.lastSynced,
+          photoId: current.photoId,
+          photoUrl: current.photoUrl,
+          photoThumbnailUrl: current.photoThumbnailUrl,
+          contributorUsername:
+              current.contributorUsername ?? live.contributorUsername,
+          keepAlive: live.keepAlive,
+          hits: live.hits,
+          ttl: live.ttl,
+          onlySession: live.onlySession,
+        );
+      }
+    }
+    return current;
+  }
+
+  List<Marker> _clusterMarkersFor(
+    List<Marker> sourceMarkers,
+    PinEntity? selectedPin,
+  ) {
+    final selectedId = selectedPin?.pinId;
+    if (identical(sourceMarkers, _lastSourceMarkers) &&
+        selectedId == _lastFilteredSelectedPinId) {
+      return _cachedClusterMarkers;
+    }
+    _lastSourceMarkers = sourceMarkers;
+    _lastFilteredSelectedPinId = selectedId;
+    return _cachedClusterMarkers = selectedId == null
+        ? sourceMarkers
+        : sourceMarkers
+              .where(
+                (marker) =>
+                    marker is! CustomMarkerWidget ||
+                    marker.pinDto.pinId != selectedId,
+              )
+              .toList(growable: false);
   }
 
   void onMarkerTab(Marker marker) {

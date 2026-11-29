@@ -110,4 +110,63 @@ void main() {
       expect(detail?.cacheKey, grid?.cacheKey);
     },
   );
+
+  test(
+    'SuppliedImageUrlRegistry rejects expired presigned URLs and clamps TTL to signature expiry',
+    () {
+      var now = DateTime.utc(2026, 6, 1, 12);
+      final registry = SuppliedImageUrlRegistry(
+        clock: () => now,
+      );
+      addTearDown(registry.dispose);
+
+      const expiredSigV4 =
+          'https://s3.test/pins/1.png'
+          '?X-Amz-Date=20260601T114000Z&X-Amz-Expires=900&X-Amz-Signature=old';
+      const nearExpirySigV4 =
+          'https://s3.test/pins/1.png'
+          '?X-Amz-Date=20260601T114515Z&X-Amz-Expires=900&X-Amz-Signature=soon';
+      const validShortSigV4 =
+          'https://s3.test/pins/1.png'
+          '?X-Amz-Date=20260601T114700Z&X-Amz-Expires=900&X-Amz-Signature=short';
+
+      expect(
+        presignedUrlExpiresAt(expiredSigV4),
+        DateTime.utc(2026, 6, 1, 11, 55),
+      );
+      expect(isPresignedUrlExpired(expiredSigV4, now: now), isTrue);
+      expect(isPresignedUrlExpired(nearExpirySigV4, now: now), isTrue);
+      expect(isPresignedUrlExpired(validShortSigV4, now: now), isFalse);
+
+      registry.register(BatchReadKind.pinImage, 'p1', expiredSigV4);
+      expect(registry.lookup(BatchReadKind.pinImage, 'p1'), isNull);
+
+      registry.register(BatchReadKind.pinImage, 'p1', nearExpirySigV4);
+      expect(registry.lookup(BatchReadKind.pinImage, 'p1'), isNull);
+
+      // Valid for 2 minutes (11:47 + 15m = 12:02), minus 30s margin -> expires at 12:01:30.
+      registry.register(
+        BatchReadKind.pinImage,
+        'p1',
+        validShortSigV4,
+        renewed: true,
+      );
+      expect(
+        registry.lookup(BatchReadKind.pinImage, 'p1', renewedOnly: true),
+        validShortSigV4,
+      );
+
+      // Re-registering the same URL without renewed: true preserves renewed status.
+      registry.register(BatchReadKind.pinImage, 'p1', validShortSigV4);
+      expect(
+        registry.lookup(BatchReadKind.pinImage, 'p1', renewedOnly: true),
+        validShortSigV4,
+      );
+
+      // Once past clamped signature expiry (12:01:31), lookup returns null even
+      // though the default 5-minute TTL has not elapsed.
+      now = DateTime.utc(2026, 6, 1, 12, 1, 31);
+      expect(registry.lookup(BatchReadKind.pinImage, 'p1'), isNull);
+    },
+  );
 }
