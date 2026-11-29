@@ -2,10 +2,12 @@ import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_action_button.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/finders.dart';
 
 void main() {
   testWidgets(
@@ -46,15 +48,15 @@ void main() {
             ),
           );
           expect(
-            find.byTooltip('Edit group'),
+            findTooltip('Edit group'),
             member && userId == 'admin' ? findsOneWidget : findsNothing,
           );
           expect(
-            find.byTooltip('Report group'),
+            findTooltip('Report group'),
             member ? findsOneWidget : findsNothing,
           );
           expect(
-            find.byTooltip('Leave group'),
+            findTooltip('Leave group'),
             member ? findsOneWidget : findsNothing,
           );
           await tester.pumpWidget(const SizedBox.shrink());
@@ -115,12 +117,12 @@ void main() {
         child: MaterialApp.router(routerConfig: router),
       ),
     );
-    await tester.tap(find.byTooltip('Edit group'));
+    await tester.tap(findTooltip('Edit group'));
     await tester.pumpAndSettle();
     expect(find.text('Edit group-123'), findsOneWidget);
     router.pop();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Report group'));
+    await tester.tap(findTooltip('Report group'));
     await tester.pumpAndSettle();
     expect(find.text('Report group-123 Report Group'), findsOneWidget);
   });

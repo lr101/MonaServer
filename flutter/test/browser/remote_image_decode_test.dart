@@ -7,10 +7,10 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:material_ui/material_ui.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 import '../support/pin_image_test_cache.dart';

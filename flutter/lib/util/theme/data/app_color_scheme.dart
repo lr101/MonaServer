@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 extension AppColorScheme on ColorScheme {
   /// A readable brand accent for content drawn directly on a surface.

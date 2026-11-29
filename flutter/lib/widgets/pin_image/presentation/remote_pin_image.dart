@@ -1,6 +1,6 @@
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Pin-specific convenience adapter; all display and caching policy is shared.
 class RemotePinImage extends StatelessWidget {

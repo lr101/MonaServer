@@ -56,7 +56,9 @@ func classifySMTPError(ctx context.Context, err error) ProviderResult {
 		return ProviderResult{Outcome: ProviderUnknownDelivery, ErrorCode: "ack_timeout"}
 	}
 	var netErr net.Error
-	if errors.As(err, &netErr) && (netErr.Timeout() || netErr.Temporary()) {
+	// net.Error.Temporary is deprecated; non-timeout transient failures are
+	// matched by the message checks below.
+	if errors.As(err, &netErr) && netErr.Timeout() {
 		return ProviderResult{Outcome: ProviderTransientFailure, ErrorCode: "smtp_timeout"}
 	}
 	text := strings.ToLower(err.Error())
@@ -84,10 +86,7 @@ func (p *FirebasePushProvider) SendPush(ctx context.Context, message PushMessage
 	if strings.TrimSpace(message.Token) == "" {
 		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "invalid_token"}
 	}
-	ref, err := p.notification.client.Send(ctx, &messaging.Message{
-		Token:        message.Token,
-		Notification: &messaging.Notification{Title: message.Title, Body: message.Body},
-	})
+	ref, err := p.notification.client.Send(ctx, deviceMessage(message.Token, &messaging.Notification{Title: message.Title, Body: message.Body}))
 	if err != nil {
 		return classifyFCMError(ctx, err)
 	}

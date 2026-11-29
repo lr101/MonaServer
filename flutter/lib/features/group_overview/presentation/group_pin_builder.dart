@@ -1,6 +1,6 @@
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Combines the group's earned palette and geometric outlines.
 class GroupPinBuilder extends StatefulWidget {

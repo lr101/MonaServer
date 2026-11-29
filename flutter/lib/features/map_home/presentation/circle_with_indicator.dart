@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class CircleWithIndicator extends StatelessWidget {
   final Color color;
@@ -26,10 +26,7 @@ class CircleWithIndicator extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: const Color(0xFFD97706),
-            border: Border.all(
-              color: Colors.white,
-              width: 2.5,
-            ),
+            border: Border.all(color: Colors.white, width: 2.5),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.28),

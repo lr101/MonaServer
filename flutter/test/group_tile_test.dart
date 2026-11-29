@@ -1,9 +1,9 @@
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/group_tile.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('can render without requesting a remote thumbnail', (

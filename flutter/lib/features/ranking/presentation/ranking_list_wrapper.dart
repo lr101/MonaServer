@@ -1,7 +1,7 @@
 import 'package:buff_lisa/features/ranking/presentation/ranking_location_selector.dart';
 import 'package:buff_lisa/features/ranking/presentation/ranking_time_button.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RankingListWrapper extends StatelessWidget {
   final Widget child;
@@ -13,7 +13,6 @@ class RankingListWrapper extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.all(10.0),
       child: Card(
-
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20.0),
         ),
@@ -21,10 +20,13 @@ class RankingListWrapper extends StatelessWidget {
           padding: const EdgeInsets.all(5.0),
           child: Column(
             children: [
-             Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  RankingTimeButton(label: "${_getCurrentMonth()}\n season", index: 0),
+                  RankingTimeButton(
+                    label: "${_getCurrentMonth()}\n season",
+                    index: 0,
+                  ),
                   const RankingLocationSelector(),
                   const RankingTimeButton(label: "all-time", index: 1),
                 ],

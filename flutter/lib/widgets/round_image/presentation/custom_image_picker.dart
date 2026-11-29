@@ -2,12 +2,11 @@ import 'dart:math' as math;
 
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
-// ignore: avoid_classes_with_only_static_members
 class CustomImagePicker {
   static Future<XFile?> pick({
     required BuildContext context,
@@ -116,7 +115,7 @@ class CustomImagePicker {
                 : WebPresentStyle.dialog,
             dragMode: WebDragMode.move,
             scalable: false,
-            viewwMode: WebViewMode.mode_1,
+            viewMode: WebViewMode.mode_1,
             minContainerWidth: 100,
             minContainerHeight: usePage ? 80 : 100,
           ),

@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:buff_lisa/util/image/memory_image_provider.dart';
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 class RoundCachedImage extends StatelessWidget {

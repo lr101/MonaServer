@@ -9,10 +9,12 @@ import 'package:buff_lisa/features/progression/presentation/xp_gain_banner.dart'
 import 'package:buff_lisa/util/theme/data/material_theme.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_scaffold.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:transparent_image/transparent_image.dart';
+
+import '../../support/finders.dart';
 
 void main() {
   for (final dark in [false, true]) {
@@ -101,7 +103,7 @@ void main() {
         );
         expect(find.textContaining('200 / 350 XP'), findsNothing);
         expect(
-          find.byTooltip(
+          findTooltip(
             'Level 7, 900 total XP, 200 of 350 XP into this level, '
             '150 XP to next level',
           ),

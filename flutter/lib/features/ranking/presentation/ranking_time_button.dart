@@ -1,7 +1,7 @@
 import 'package:buff_lisa/features/ranking/data/ranking_state.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class RankingTimeButton extends ConsumerWidget {
   final String label;

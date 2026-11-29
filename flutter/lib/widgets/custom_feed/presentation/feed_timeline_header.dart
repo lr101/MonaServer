@@ -1,8 +1,8 @@
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/clickable_names/presentation/clickable_group.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class FeedTimelineHeader extends ConsumerWidget {
   const FeedTimelineHeader({

@@ -14,7 +14,6 @@ import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_laye
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/mode_selector.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/top_status_bar.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart';
@@ -22,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _ClusterPreviewSelection {
   const _ClusterPreviewSelection({
@@ -120,8 +120,7 @@ class _MapHomeState extends ConsumerState<MapHome>
           child: FlutterMap(
             mapController: _controller,
             options: MapOptions(
-              backgroundColor:
-                  Theme.of(context).brightness == Brightness.dark
+              backgroundColor: Theme.of(context).brightness == Brightness.dark
                   ? const Color(0xFF1A2029)
                   : const Color(0xFFEAECE8),
               minZoom: 2,
@@ -284,9 +283,7 @@ class _MapHomeState extends ConsumerState<MapHome>
             child: Align(
               alignment: hasDock ? Alignment.topCenter : Alignment.topLeft,
               child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: hasDock ? 560 : 360,
-                ),
+                constraints: BoxConstraints(maxWidth: hasDock ? 560 : 360),
                 child: const Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.end,

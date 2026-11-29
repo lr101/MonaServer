@@ -3,8 +3,8 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _defaultExpandedHeight = 180;
 const double _avatarDimension = 88;
@@ -102,7 +102,9 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
     final isWide = MediaQuery.sizeOf(context).width >= 840;
     final headerBg = isWide
         ? colors.surface
-        : (isLight ? colors.surfaceContainerLowest : colors.surfaceContainerLow);
+        : (isLight
+              ? colors.surfaceContainerLowest
+              : colors.surfaceContainerLow);
     final profileRowHeight = widget.profileContentHeight.clamp(
       _avatarDimension,
       double.infinity,

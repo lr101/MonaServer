@@ -6,8 +6,8 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/xp_gain_provider.dart';
 import 'package:buff_lisa/features/progression/domain/xp_gain_ledger.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _navigationBarHeight = 80;
 const double _navigationBarGap = 8;

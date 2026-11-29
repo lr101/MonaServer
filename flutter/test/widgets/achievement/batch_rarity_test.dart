@@ -1,7 +1,7 @@
 import 'package:buff_lisa/util/types/achievement.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   test('active personal badge names use one word', () {

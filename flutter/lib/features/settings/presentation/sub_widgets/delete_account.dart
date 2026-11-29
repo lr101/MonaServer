@@ -1,10 +1,10 @@
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/settings/presentation/settings_widgets.dart';
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class DeleteAccount extends ConsumerStatefulWidget {
   const DeleteAccount({super.key});

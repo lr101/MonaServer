@@ -1,13 +1,15 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class BestSeason extends StatelessWidget {
-
   final SeasonItemDto seasonItemDto;
   final double? fontSize;
 
-  const BestSeason(
-      {super.key, required this.seasonItemDto, required this.fontSize,});
+  const BestSeason({
+    super.key,
+    required this.seasonItemDto,
+    required this.fontSize,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -22,11 +24,11 @@ class BestSeason extends StatelessWidget {
       child: Text(
         "#${seasonItemDto.rank} in season ${seasonItemDto.season.seasonNumber}",
         style: TextStyle(
-            color: Theme
-                .of(context)
-                .textTheme
-                .bodyLarge!
-                .color, fontSize: fontSize, fontStyle: FontStyle.italic,),),
+          color: Theme.of(context).textTheme.bodyLarge!.color,
+          fontSize: fontSize,
+          fontStyle: FontStyle.italic,
+        ),
+      ),
     );
   }
 

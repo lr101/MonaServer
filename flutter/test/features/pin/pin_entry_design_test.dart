@@ -19,13 +19,14 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image_heade
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import '../../support/finders.dart';
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -315,10 +316,10 @@ void main() {
     }
 
     checkGaps();
-    await tester.tap(find.byTooltip('Next photo'));
+    await tester.tap(findTooltip('Next photo'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Photo 2 of 20'), findsOneWidget);
-    await tester.tap(find.byTooltip('Previous photo'));
+    await tester.tap(findTooltip('Previous photo'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Photo 1 of 20'), findsOneWidget);
     final controller = tester
@@ -394,7 +395,7 @@ void main() {
       await pumpImageLoads(tester);
       await tester.pump(const Duration(seconds: 11));
       expect(tester.takeException(), isNull);
-      expect(find.byTooltip('Photo information'), findsNothing);
+      expect(findTooltip('Photo information'), findsNothing);
       expect(find.textContaining('50.1100'), findsOneWidget);
       await pumpImageLoads(tester);
       await tester.pump(const Duration(seconds: 11));

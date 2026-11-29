@@ -9,9 +9,9 @@ import 'package:buff_lisa/features/navigation/presentation/adaptive_navigation.d
 import 'package:buff_lisa/features/navigation/presentation/navigation_pages.dart';
 import 'package:buff_lisa/features/profile/presentation/user_profile.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logger/logger.dart';
+import 'package:material_ui/material_ui.dart';
 
 class Navigation extends ConsumerStatefulWidget {
   const Navigation({super.key});

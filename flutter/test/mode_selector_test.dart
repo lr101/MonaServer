@@ -1,9 +1,11 @@
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/mode_selector.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/finders.dart';
 
 void main() {
   testWidgets('map scope shows labels and lets users change scope', (
@@ -19,9 +21,9 @@ void main() {
         ),
       ),
     );
-    expect(find.byTooltip('Groups'), findsOneWidget);
-    expect(find.byTooltip('Personal'), findsOneWidget);
-    await tester.tap(find.byTooltip('Personal'));
+    expect(findTooltip('Groups'), findsOneWidget);
+    expect(findTooltip('Personal'), findsOneWidget);
+    await tester.tap(findTooltip('Personal'));
     await tester.pumpAndSettle();
     expect(preferences.getString('viewState'), 'personal');
   });

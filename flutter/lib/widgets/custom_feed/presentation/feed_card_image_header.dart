@@ -6,9 +6,9 @@ import 'package:buff_lisa/widgets/clickable_names/presentation/clickable_user.da
 import 'package:buff_lisa/widgets/custom_feed/presentation/pop_up_menu_feed.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The compact attribution overlay shown over a pin photo.
 class FeedCardImageHeader extends ConsumerStatefulWidget {
@@ -170,11 +170,7 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
       fontSize: 12,
       height: 1.2,
       shadows: const [
-        Shadow(
-          color: Color(0x73000000),
-          blurRadius: 4,
-          offset: Offset(0, 1),
-        ),
+        Shadow(color: Color(0x73000000), blurRadius: 4, offset: Offset(0, 1)),
       ],
     );
     if (widget.distance case final distance?) {

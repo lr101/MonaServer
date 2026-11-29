@@ -10,12 +10,12 @@ import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dar
 import 'package:buff_lisa/widgets/round_image/presentation/custom_image_picker.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:mutex/mutex.dart';
 import 'package:native_exif/native_exif.dart';
 
@@ -192,9 +192,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                     child: Icon(
                       icon,
                       size: 24,
-                      color: isLight
-                          ? const Color(0xFF9A5B00)
-                          : colors.primary,
+                      color: isLight ? const Color(0xFF9A5B00) : colors.primary,
                     ),
                   ),
                   const SizedBox(height: 12),

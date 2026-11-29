@@ -1,9 +1,11 @@
 import 'package:buff_lisa/features/navigation/presentation/adaptive_navigation.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_scaffold.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../support/finders.dart';
 
 void main() {
   testWidgets(
@@ -41,14 +43,14 @@ void main() {
         findsNothing,
       );
       expect(find.text('draft'), findsOneWidget);
-      await tester.tap(find.byTooltip('Collapse navigation'));
+      await tester.tap(findTooltip('Collapse navigation'));
       await tester.pumpAndSettle();
       expect(
         tester.widget<NavigationRail>(find.byType(NavigationRail)).extended,
         isFalse,
       );
       expect(find.text('draft'), findsOneWidget);
-      await tester.tap(find.byTooltip('Expand navigation'));
+      await tester.tap(findTooltip('Expand navigation'));
       await tester.pumpAndSettle();
       expect(
         tester.widget<NavigationRail>(find.byType(NavigationRail)).extended,
@@ -138,8 +140,8 @@ void main() {
         expect(rect.right, lessThan(320));
         expect(rect.bottom, lessThan(740));
         for (final label in ['Groups', 'Camera', 'Map', 'Feed', 'Profile']) {
-          expect(find.byTooltip(label), findsOneWidget);
-          final target = tester.getSize(find.byTooltip(label));
+          expect(findTooltip(label), findsOneWidget);
+          final target = tester.getSize(findTooltip(label));
           expect(target.width, greaterThanOrEqualTo(48));
           expect(target.height, greaterThanOrEqualTo(48));
         }
@@ -171,7 +173,7 @@ void main() {
       );
       final indicator = find.byKey(const ValueKey('floating-dock-indicator'));
       final start = tester.getTopLeft(indicator).dx;
-      await tester.tap(find.byTooltip('Profile'));
+      await tester.tap(findTooltip('Profile'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       final middle = tester.getTopLeft(indicator).dx;
@@ -331,7 +333,7 @@ void main() {
     );
     final indicator = find.byKey(const ValueKey('floating-dock-indicator'));
     final start = tester.getTopLeft(indicator).dx;
-    await tester.tap(find.byTooltip('Profile'));
+    await tester.tap(findTooltip('Profile'));
     await tester.pump();
     expect(tester.getTopLeft(indicator).dx, greaterThan(start + 150));
     final end = tester.getRect(indicator);

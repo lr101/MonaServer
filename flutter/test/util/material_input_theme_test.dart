@@ -1,6 +1,6 @@
 import 'package:buff_lisa/util/theme/data/material_theme.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   for (final brightness in Brightness.values) {

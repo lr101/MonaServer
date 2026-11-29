@@ -15,12 +15,13 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image.dart'
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image_header.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import '../../support/finders.dart';
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -99,7 +100,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Photo information'), findsNothing);
+      expect(findTooltip('Photo information'), findsNothing);
       expect(find.byType(FeedCardImage), findsOneWidget);
       expect(find.text('The riverside gate'), findsOneWidget);
       final longUsername = List.filled(64, 'walker').join(' ');
@@ -111,10 +112,10 @@ void main() {
         tester.getSize(find.byType(FeedCardImageHeader)).height,
         kMinInteractiveDimension,
       );
-      expect(find.byTooltip('Pin options'), findsOneWidget);
-      expect(find.byTooltip('Post options'), findsNothing);
-      expect(find.byTooltip('Previous photo'), findsOneWidget);
-      expect(find.byTooltip('Next photo'), findsOneWidget);
+      expect(findTooltip('Pin options'), findsOneWidget);
+      expect(findTooltip('Post options'), findsNothing);
+      expect(findTooltip('Previous photo'), findsOneWidget);
+      expect(findTooltip('Next photo'), findsOneWidget);
       expect(find.text('Update'), findsNothing);
       expect(find.text('Mark as gone'), findsNothing);
       expect(find.text('Waiting for a location fix.'), findsNothing);
@@ -135,7 +136,7 @@ void main() {
       expect(find.text('Still here today'), findsNothing);
       expect(find.text(longUsername), findsNothing);
 
-      expect(find.byTooltip('Photo information'), findsNothing);
+      expect(findTooltip('Photo information'), findsNothing);
 
       expect(tester.takeException(), isNull);
     },

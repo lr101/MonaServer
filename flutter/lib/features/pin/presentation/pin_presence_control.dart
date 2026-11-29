@@ -1,7 +1,7 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
-import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 
 bool isPinWithinPresenceRange(Position? userPosition, PinEntity pin) {
   if (userPosition == null) return false;

@@ -1,8 +1,6 @@
-import 'dart:typed_data';
-
+import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/pin/platform/pin_photo_saver.dart';
@@ -10,10 +8,10 @@ import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
 import 'package:buff_lisa/widgets/clickable_names/presentation/clickable_group.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/pop_up_menu_feed.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class ViewImage extends ConsumerStatefulWidget {
@@ -185,7 +183,8 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                                   _showMessage('Coordinates copied.');
                                 },
                               ),
-                              if (groupName != null && groupName.isNotEmpty) ...[
+                              if (groupName != null &&
+                                  groupName.isNotEmpty) ...[
                                 Divider(
                                   height: 18,
                                   color: theme.colorScheme.outlineVariant
@@ -411,7 +410,11 @@ class _DetailRow extends StatelessWidget {
             color: theme.colorScheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, size: 17, color: theme.colorScheme.onSurfaceVariant),
+          child: Icon(
+            icon,
+            size: 17,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -436,10 +439,7 @@ class _DetailRow extends StatelessWidget {
             ],
           ),
         ),
-        if (trailing != null) ...[
-          const SizedBox(width: 8),
-          trailing!,
-        ],
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     );
     if (onTap == null) return row;

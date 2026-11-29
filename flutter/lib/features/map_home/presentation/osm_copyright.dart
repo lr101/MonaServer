@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class OsmCopyright extends StatelessWidget {
   const OsmCopyright({super.key});
@@ -16,10 +16,11 @@ class OsmCopyright extends StatelessWidget {
           onTap: () => _onTap(context),
           child: Container(
             decoration: BoxDecoration(
-              color: (isLight
-                      ? colors.surfaceContainerLowest
-                      : colors.surfaceContainerHigh)
-                  .withValues(alpha: 0.88),
+              color:
+                  (isLight
+                          ? colors.surfaceContainerLowest
+                          : colors.surfaceContainerHigh)
+                      .withValues(alpha: 0.88),
               borderRadius: BorderRadius.circular(10),
               boxShadow: [
                 BoxShadow(
@@ -29,10 +30,7 @@ class OsmCopyright extends StatelessWidget {
                 ),
               ],
             ),
-            padding: const EdgeInsets.symmetric(
-              horizontal: 8,
-              vertical: 4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             child: Text(
               "© OpenStreetMap",
               style: TextStyle(

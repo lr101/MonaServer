@@ -1,7 +1,7 @@
 import 'package:buff_lisa/features/progression/presentation/group_xp_card.dart';
 import 'package:buff_lisa/features/progression/presentation/user_xp_card.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 void main() {

@@ -1,9 +1,9 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class ImageGrid extends ConsumerStatefulWidget {
   const ImageGrid({
@@ -79,11 +79,8 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
           padding.right + horizontalInset,
           padding.bottom + 20,
         );
-        final contentWidth =
-            (constraints.maxWidth - gridPadding.horizontal).clamp(
-              1.0,
-              double.infinity,
-            );
+        final contentWidth = (constraints.maxWidth - gridPadding.horizontal)
+            .clamp(1.0, double.infinity);
         final tileWidth = (contentWidth - _spacing * (columns - 1)) / columns;
         final delegate = SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
@@ -120,7 +117,7 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
           return CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             primary: true,
-            cacheExtent: tileWidth * 2,
+            scrollCacheExtent: ScrollCacheExtent.pixels(tileWidth * 2),
             slivers: [
               SliverToBoxAdapter(child: widget.header),
               SliverPadding(
@@ -147,7 +144,7 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
           padding: gridPadding,
           // Keep nearby rows mounted; each tile loads and fades in its image as
           // it approaches the view. RemoteImage shares downloads and cache.
-          cacheExtent: tileWidth * 2,
+          scrollCacheExtent: ScrollCacheExtent.pixels(tileWidth * 2),
           itemCount: _images.length,
           findChildIndexCallback: (key) {
             if (key is! ValueKey<String>) return null;
