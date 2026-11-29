@@ -1045,6 +1045,74 @@ void main() {
       expect(pageFetches, 3);
     },
   );
+
+  test(
+    'hydrate keeps cached history offline without publishing stale presigned URLs',
+    () async {
+      await pins.put(pin);
+      await histories.putMultiple({
+        'pin': [photo('pin')],
+      });
+      final published = <String>[];
+      final staleNow = DateTime.now().toUtc().add(const Duration(hours: 2));
+      final owner = PhotoLibrary(
+        histories: histories,
+        pins: pins,
+        fetchPage: (_, _) async => const GalleryPhotoPage(items: []),
+        fetchHistory: (_) async => const [],
+        resolvePhotos: (_) async => const {},
+        publish: (id, _) => published.add(id),
+        clock: () => staleNow,
+      );
+      addTearDown(owner.dispose);
+
+      await owner.hydrate();
+      expect(owner.history('pin').map((p) => p.id), ['pin']);
+      expect(published, isEmpty);
+    },
+  );
+
+  test(
+    'renew publishes only freshly resolved photos through publishRenewed',
+    () async {
+      final standardPublishes = <String>[];
+      final renewedPublishes = <(String, List<String>)>[];
+      final owner = PhotoLibrary(
+        histories: histories,
+        pins: pins,
+        fetchPage: (_, _) async => const GalleryPhotoPage(items: []),
+        fetchHistory: (_) async => const [],
+        resolvePhotos: (ids) async => {
+          for (final id in ids)
+            id: PinPhotoDto(
+              id: id,
+              pinId: 'pin',
+              contributorId: 'alice',
+              contributorUsername: 'Alice',
+              observedAt: DateTime.utc(2026),
+              isOriginal: true,
+              image: 'https://images.test/$id?signature=fresh',
+              imageThumbnail: 'https://images.test/$id-thumb?signature=fresh',
+            ),
+        },
+        publish: (id, _) => standardPublishes.add(id),
+        publishRenewed: (id, photos) =>
+            renewedPublishes.add((id, photos.map((p) => p.id).toList())),
+      );
+      addTearDown(owner.dispose);
+
+      await owner.accept(pin, photo('pin'));
+      await owner.accept(pin, photo('update'));
+      standardPublishes.clear();
+
+      final renewed = await owner.renew('pin');
+      expect(renewed?.image, 'https://images.test/pin?signature=fresh');
+      expect(standardPublishes, isEmpty);
+      expect(renewedPublishes, hasLength(1));
+      expect(renewedPublishes.single.$1, 'pin');
+      expect(renewedPublishes.single.$2, ['pin']);
+    },
+  );
 }
 
 class _CountedPhoto extends PinPhotoDto {

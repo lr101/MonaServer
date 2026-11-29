@@ -1408,6 +1408,9 @@ IImageRepository groupProfileRepo(Ref ref) {
     getSuppliedImageUrl: (id) => ref
         .read(suppliedImageUrlRegistryProvider)
         .lookup(BatchReadKind.groupImage, id),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(suppliedImageUrlRegistryProvider)
+        .invalidate(BatchReadKind.groupImage, id, url),
     maxItems: 400,
     ttlDuration: const Duration(days: 7),
   );
@@ -1427,6 +1430,9 @@ IImageRepository groupProfileSmallRepo(Ref ref) {
     getSuppliedImageUrl: (id) => ref
         .read(suppliedImageUrlRegistryProvider)
         .lookup(BatchReadKind.groupImageSmall, id),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(suppliedImageUrlRegistryProvider)
+        .invalidate(BatchReadKind.groupImageSmall, id, url),
     maxItems: 400,
     ttlDuration: const Duration(days: 7),
   );
@@ -1445,6 +1451,9 @@ IImageRepository groupPinImageRepo(Ref ref) {
     getSuppliedImageUrl: (id) => ref
         .read(suppliedImageUrlRegistryProvider)
         .lookup(BatchReadKind.groupPinImage, id),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(suppliedImageUrlRegistryProvider)
+        .invalidate(BatchReadKind.groupPinImage, id, url),
     maxItems: 200,
     ttlDuration: const Duration(days: 30),
   );
@@ -1464,6 +1473,9 @@ IImageRepository userImageSmallRepo(Ref ref) {
     getSuppliedImageUrl: (id) => ref
         .read(suppliedImageUrlRegistryProvider)
         .lookup(BatchReadKind.userImageSmall, id),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(suppliedImageUrlRegistryProvider)
+        .invalidate(BatchReadKind.userImageSmall, id, url),
     maxItems: 2000,
     ttlDuration: const Duration(days: 7),
   );
@@ -1482,6 +1494,9 @@ IImageRepository userImageRepo(Ref ref) {
     getSuppliedImageUrl: (id) => ref
         .read(suppliedImageUrlRegistryProvider)
         .lookup(BatchReadKind.userImage, id),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(suppliedImageUrlRegistryProvider)
+        .invalidate(BatchReadKind.userImage, id, url),
     maxItems: 200,
     ttlDuration: const Duration(days: 7),
   );
@@ -1500,6 +1515,9 @@ IImageRepository pinImageRepository(Ref ref) {
     getSuppliedImageUrl: (id) => ref
         .read(suppliedImageUrlRegistryProvider)
         .lookup(BatchReadKind.pinImage, id),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(suppliedImageUrlRegistryProvider)
+        .invalidate(BatchReadKind.pinImage, id, url),
     maxItems: 800,
     ttlDuration: const Duration(days: 14),
   );

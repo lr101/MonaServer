@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buff_lisa/core/sync/sync_coordinator.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -47,6 +48,7 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
         if (ref.read(photoLibraryProvider.exists)) {
           _automatically(ref.read(photoLibraryProvider).refreshActive());
         }
+        ref.read(remoteImageRetrySignalProvider.notifier).trigger();
       },
     );
   }

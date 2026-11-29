@@ -53,9 +53,14 @@ class PinImageSources {
           : 'photo:${request.pinId}:${request.photoId}';
       // A neighbouring display may already have renewed this photo. Prefer
       // its shared URL to the older snapshot retained by a grid entry.
-      final url =
-          registry.lookup(kind, cacheId) ??
-          (small ? request.thumbnailUrl : request.imageUrl);
+      final supplied = small ? request.thumbnailUrl : request.imageUrl;
+      final freshSupplied =
+          supplied != null &&
+              supplied.isNotEmpty &&
+              !isPresignedUrlExpired(supplied)
+          ? supplied
+          : null;
+      final url = registry.lookup(kind, cacheId) ?? freshSupplied;
       if (url != null && url.isNotEmpty) return _source(url);
     }
     return _resolveRemote(request);
@@ -79,26 +84,69 @@ class PinImageSources {
           : BatchReadKind.pinImage;
       var shared = registry.lookup(kind, cacheId, renewedOnly: renew);
       if (shared == null) {
-        final photo = await renewPhoto!(request.photoId ?? request.pinId);
-        if (photo == null) return null;
-        for (final id in [
-          'photo:${photo.pinId}:${photo.id}',
-          if (photo.isOriginal) photo.pinId,
-        ]) {
-          registry.register(
-            BatchReadKind.pinImage,
-            id,
-            photo.image,
-            renewed: true,
-          );
-          registry.register(
-            BatchReadKind.pinImageThumbnail,
-            id,
-            photo.imageThumbnail,
-            renewed: true,
-          );
+        PinPhotoDto? photo;
+        Object? renewError;
+        StackTrace? renewStack;
+        try {
+          photo = await renewPhoto!(request.photoId ?? request.pinId);
+        } catch (error, stack) {
+          if (error is BatchReadDisposedException || request.photoId != null) {
+            rethrow;
+          }
+          renewError = error;
+          renewStack = stack;
         }
-        shared = thumbnail ? photo.imageThumbnail : photo.image;
+        if (photo != null) {
+          for (final id in [
+            'photo:${photo.pinId}:${photo.id}',
+            if (photo.isOriginal) photo.pinId,
+          ]) {
+            registry.register(
+              BatchReadKind.pinImage,
+              id,
+              photo.image,
+              notify: false,
+              renewed: true,
+            );
+            registry.register(
+              BatchReadKind.pinImageThumbnail,
+              id,
+              photo.imageThumbnail,
+              notify: false,
+              renewed: true,
+            );
+          }
+          shared = thumbnail ? photo.imageThumbnail : photo.image;
+        }
+        if ((shared == null || shared.isEmpty) && request.photoId == null) {
+          try {
+            final batchUrl =
+                (await batch.readKey(BatchReadKey(kind, request.pinId)))
+                    .imageUrl;
+            if (batchUrl != null && batchUrl.isNotEmpty) {
+              registry.register(
+                kind,
+                request.pinId,
+                batchUrl,
+                notify: false,
+                renewed: true,
+              );
+              shared = batchUrl;
+            }
+          } on BatchReadFailure catch (error) {
+            if (error.status != 404) rethrow;
+            if (renewError != null) {
+              Error.throwWithStackTrace(renewError, renewStack!);
+            }
+          } catch (_) {
+            if (renewError != null) {
+              Error.throwWithStackTrace(renewError, renewStack!);
+            }
+            rethrow;
+          }
+        } else if (renewError != null) {
+          Error.throwWithStackTrace(renewError, renewStack!);
+        }
       }
       return shared == null || shared.isEmpty ? null : _source(shared);
     }
@@ -141,20 +189,35 @@ class PinImageSources {
           url = thumbnail ? photo?.imageThumbnail : photo?.image;
         }
       } else {
-        url = thumbnail ? request.thumbnailUrl : request.imageUrl;
+        final supplied = thumbnail ? request.thumbnailUrl : request.imageUrl;
+        url = supplied != null && !isPresignedUrlExpired(supplied)
+            ? supplied
+            : null;
       }
     } else {
       final kind = thumbnail
           ? BatchReadKind.pinImageThumbnail
           : BatchReadKind.pinImage;
       url = renew ? null : registry.lookup(kind, request.pinId);
-      url ??= renew
-          ? null
-          : (thumbnail ? request.thumbnailUrl : request.imageUrl);
+      if (url == null && !renew) {
+        final supplied = thumbnail ? request.thumbnailUrl : request.imageUrl;
+        if (supplied != null && !isPresignedUrlExpired(supplied)) {
+          url = supplied;
+        }
+      }
       if (url == null || url.isEmpty) {
         try {
           url = (await batch.readKey(BatchReadKey(kind, request.pinId)))
               .imageUrl;
+          if (url != null && url.isNotEmpty) {
+            registry.register(
+              kind,
+              request.pinId,
+              url,
+              notify: false,
+              renewed: true,
+            );
+          }
         } on BatchReadFailure catch (error) {
           if (error.status != 404) rethrow;
         }

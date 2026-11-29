@@ -930,4 +930,226 @@ void main() {
       await finish(tester);
     },
   );
+
+  for (final policy in RemoteImagePolicy.values) {
+    testWidgets(
+      '$policy re-fetches when a failed presigned URL is renewed at the same object path',
+      (tester) async {
+        const expiredThumb = 'https://test/pin.thumb.jpg?X-Amz-Signature=old';
+        const renewedThumb = 'https://test/pin.thumb.jpg?X-Amz-Signature=new';
+        const expiredFull = 'https://test/pin.png?X-Amz-Signature=old';
+        const renewedFull = 'https://test/pin.png?X-Amz-Signature=new';
+        cache.statuses[expiredThumb] = 403;
+        cache.statuses[expiredFull] = 403;
+        pins = PinImageSources(
+          registry: pins.registry,
+          batch: pins.batch,
+          namespace: pins.namespace,
+          getPhotos: (_) async => const [],
+          renewPhoto: (id) async => PinPhotoDto(
+            id: id,
+            pinId: 'pin-same-path',
+            contributorUsername: 'a',
+            observedAt: DateTime(2026),
+            isOriginal: true,
+            image: renewedFull,
+            imageThumbnail: renewedThumb,
+          ),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+            child: MaterialApp(
+              home: SizedBox.square(
+                dimension: 120,
+                child: RemoteImage(
+                  image: const RemoteImageReference(
+                    kind: RemoteImageKind.pin,
+                    id: 'pin-same-path',
+                    thumbnailUrl: expiredThumb,
+                    imageUrl: expiredFull,
+                  ),
+                  policy: policy,
+                ),
+              ),
+            ),
+          ),
+        );
+        await frames(tester);
+        expect(find.byIcon(Icons.image_not_supported_outlined), findsNothing);
+        expect(find.byType(RawImage), findsWidgets);
+        expect(
+          cache.urls,
+          contains(
+            policy == RemoteImagePolicy.thumbnail ? renewedThumb : renewedFull,
+          ),
+        );
+        await finish(tester);
+      },
+    );
+  }
+
+  testWidgets(
+    'sibling map pin displays fall back from missing thumbnail to full photo without metadata reset loops',
+    (tester) async {
+      const missingThumb = 'https://test/legacy.png.thumbnail.jpg?sig=1';
+      const fullPhoto = 'https://test/legacy.png?sig=1';
+      cache.statuses[missingThumb] = 404;
+      var renewCalls = 0;
+      pins = PinImageSources(
+        registry: pins.registry,
+        batch: pins.batch,
+        namespace: pins.namespace,
+        getPhotos: (_) async => const [],
+        renewPhoto: (id) async {
+          renewCalls++;
+          final photo = PinPhotoDto(
+            id: id,
+            pinId: id,
+            contributorUsername: 'lr',
+            observedAt: DateTime(2023, 2, 12),
+            isOriginal: true,
+            image: fullPhoto,
+            imageThumbnail: missingThumb,
+          );
+          // Mirror production PhotoLibrary.publishRenewed (notify: false, renewed: true).
+          pins.registry.register(
+            BatchReadKind.pinImage,
+            id,
+            photo.image,
+            notify: false,
+            renewed: true,
+          );
+          pins.registry.register(
+            BatchReadKind.pinImageThumbnail,
+            id,
+            photo.imageThumbnail,
+            notify: false,
+            renewed: true,
+          );
+          return photo;
+        },
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+          child: const MaterialApp(
+            home: Row(
+              children: [
+                // Simulates selected pin marker on MapHome
+                SizedBox.square(
+                  dimension: 56,
+                  child: RemoteImage(
+                    image: RemoteImageReference(
+                      kind: RemoteImageKind.pin,
+                      id: 'legacy-pin',
+                    ),
+                  ),
+                ),
+                // Simulates SelectedPinCard preview
+                SizedBox.square(
+                  dimension: 74,
+                  child: RemoteImage(
+                    image: RemoteImageReference(
+                      kind: RemoteImageKind.pin,
+                      id: 'legacy-pin',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await frames(tester);
+      expect(find.byIcon(Icons.image_not_supported_outlined), findsNothing);
+      expect(find.byType(RawImage), findsNWidgets(2));
+      expect(renewCalls, 1);
+      expect(cache.urls, contains(fullPhoto));
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'retry signal revives terminally failed displays without disturbing loaded siblings',
+    (tester) async {
+      var offline = true;
+      final container = ProviderContainer(
+        overrides: [
+          pinImageSourcesProvider.overrideWithValue(
+            PinImageSources(
+              registry: pins.registry,
+              batch: BatchReadCoalescer(
+                window: Duration.zero,
+                read: (items) async {
+                  if (offline) throw StateError('offline');
+                  return [
+                    for (final item in items)
+                      BatchReadResult(
+                        kind: batchResultKind(item.kind),
+                        id: item.id,
+                        status: 200,
+                        imageUrl: 'https://test/${item.id}-recovered',
+                      ),
+                  ];
+                },
+              ),
+              namespace: pins.namespace,
+              getPhotos: (_) async => const [],
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Row(
+              children: [
+                SizedBox.square(
+                  dimension: 80,
+                  child: RemoteImage(
+                    image: RemoteImageReference(
+                      kind: RemoteImageKind.pin,
+                      id: 'loaded-pin',
+                      thumbnailUrl: 'https://test/already-loaded',
+                    ),
+                  ),
+                ),
+                SizedBox.square(
+                  dimension: 80,
+                  child: RemoteImage(
+                    image: RemoteImageReference(
+                      kind: RemoteImageKind.pin,
+                      id: 'failed-pin',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await frames(tester);
+      expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+      expect(find.byType(RawImage), findsOneWidget);
+      final loadedDownloadsBefore = cache.urls
+          .where((u) => u == 'https://test/already-loaded')
+          .length;
+
+      offline = false;
+      container.read(remoteImageRetrySignalProvider.notifier).trigger();
+      await frames(tester);
+
+      expect(find.byIcon(Icons.image_not_supported_outlined), findsNothing);
+      expect(find.byType(RawImage), findsNWidgets(2));
+      expect(
+        cache.urls.where((u) => u == 'https://test/already-loaded').length,
+        loadedDownloadsBefore,
+      );
+      expect(cache.urls, contains('https://test/failed-pin-recovered'));
+      await finish(tester);
+    },
+  );
 }
