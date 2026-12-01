@@ -128,10 +128,19 @@ pillarbox), and map-first clarity:
   outline so dark group images stay legible on dark map tiles. Dark mode
   applies a cool dark-slate raster color filter that preserves street names and
   road hierarchy. Numbered cluster badges use a centered `48 × 48` hit target.
+- **One action, one entry point:** Pin details reach the map only through
+  `Show on map` in the options menu; it closes every stacked route and selects
+  the pin on the Map tab. The map preview and its place caption are
+  informational. The signed-in user's profile only exists as the navigation
+  Profile destination: the map HUD pill, the HUD Achievements button (which
+  selects the Achievements tab) and the user's own name or member/ranking row
+  switch to it instead of pushing a second profile route.
+- **Pin appearance picker:** The main preview and every color/shape option
+  render as real map pins carrying the group's current profile picture.
 - **Wide desktop layouts (`≥ 600–820 dp`):** The expanded rail uses full-row
   rounded selection pills. Feed renders in two columns; Pin details uses a
-  two-pane split with the artwork on the left and grouped metadata + map
-  preview with embedded `Open on map` CTA on the right. Profile and Group
+  two-pane split with the artwork on the left and grouped metadata + a passive
+  map preview on the right. Profile and Group
   overview place the bio/description and stats inside a single wide horizontal
   header card (on phone, member Group overview keeps full description inside
   Group settings to avoid repeating it above the tabs). Settings, Group search,
