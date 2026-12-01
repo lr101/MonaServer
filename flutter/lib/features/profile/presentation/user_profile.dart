@@ -7,6 +7,7 @@ import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/presentation/user_achievements_tab.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
+import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
@@ -19,14 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 class UserProfile extends ConsumerStatefulWidget {
-  const UserProfile({
-    super.key,
-    this.initialTabIndex = 0,
-    this.hasBackButton = false,
-  });
-
-  final int initialTabIndex;
-  final bool hasBackButton;
+  const UserProfile({super.key});
 
   @override
   ConsumerState<UserProfile> createState() => _UserProfileState();
@@ -40,20 +34,35 @@ class _UserProfileState extends ConsumerState<UserProfile>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 2,
-      initialIndex: widget.initialTabIndex,
+      length: ProfileTab.values.length,
+      initialIndex: ref.read(profileTabProvider).index,
       vsync: this,
     );
+    _tabController.addListener(_syncSelectedTab);
+  }
+
+  void _syncSelectedTab() {
+    if (_tabController.indexIsChanging) return;
+    final tab = ProfileTab.values[_tabController.index];
+    if (ref.read(profileTabProvider) != tab) {
+      ref.read(profileTabProvider.notifier).select(tab);
+    }
   }
 
   @override
   void dispose() {
-    _tabController.dispose();
+    _tabController
+      ..removeListener(_syncSelectedTab)
+      ..dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<ProfileTab>(profileTabProvider, (_, tab) {
+      if (_tabController.index != tab.index)
+        _tabController.animateTo(tab.index);
+    });
     final userId = ref.watch(userIdProvider);
     final currentUser = ref.watch(currentUserProvider);
 
@@ -75,7 +84,6 @@ class _UserProfileState extends ConsumerState<UserProfile>
       avatarEditAction: () => context.pushNamed("profileSettings"),
       title: _buildTitle(currentUser),
       actions: _buildActions(context),
-      hasBackButton: widget.hasBackButton,
       profileQuickViewBoxes: _buildQuickStats(userId),
       wideHeaderContext: _buildWideHeaderContext(currentUser, progress),
       bottom: TabBar(
@@ -153,7 +161,8 @@ class _UserProfileState extends ConsumerState<UserProfile>
               fontSize: 10,
               colorOverride: currentUser.value!.selectedBatchColor,
             ),
-            onTap: () => _tabController.animateTo(1),
+            onTap: () =>
+                _tabController.animateTo(ProfileTab.achievements.index),
           ),
       ],
     );
@@ -215,9 +224,8 @@ class _UserProfileState extends ConsumerState<UserProfile>
         Consumer(
           builder: (context, ref, _) {
             final likeCount = ref.watch(
-              userLikeServiceProvider(
-                userId,
-              ).select((value) => value.value?.likeCount),
+              userLikeServiceProvider(userId)
+                  .select((value) => value.value?.likeCount),
             );
             return _statItem(
               likeCount == 1 ? "Like" : "Likes",

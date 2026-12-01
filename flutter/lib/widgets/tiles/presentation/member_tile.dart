@@ -5,7 +5,7 @@ import 'package:buff_lisa/features/progression/presentation/small_profile_pictur
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:buff_lisa/features/profile/presentation/open_profile.dart';
 import 'package:material_ui/material_ui.dart';
 
 class MemberTile extends ConsumerWidget {
@@ -45,12 +45,12 @@ class MemberTile extends ConsumerWidget {
     final listTile = ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       minTileHeight: 62,
-      onTap: isCurrentUser
-          ? null
-          : () => context.pushNamed(
-              "userProfile",
-              pathParameters: {"id": memberDto.userId},
-            ),
+      onTap: () => openUserProfile(
+        context,
+        ref,
+        userId: memberDto.userId,
+        isCurrentUser: isCurrentUser,
+      ),
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -152,10 +152,6 @@ class MemberTile extends ConsumerWidget {
         ),
       ),
     );
-    return Card(
-      margin: margin,
-      clipBehavior: Clip.antiAlias,
-      child: listTile,
-    );
+    return Card(margin: margin, clipBehavior: Clip.antiAlias, child: listTile);
   }
 }

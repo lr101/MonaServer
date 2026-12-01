@@ -61,20 +61,26 @@ class _ViewImageState extends ConsumerState<ViewImage> {
     final key = '${pin.pinId}:${pin.latitude}:${pin.longitude}';
     if (_placePinKey == key) return;
     _placePinKey = key;
-    _placeFuture = Future<List<Placemark>>.sync(
-      () => Geocoding().placemarkFromCoordinates(pin.latitude, pin.longitude),
-    ).then((placemarks) {
-      if (placemarks.isEmpty) return null;
-      return _formatPlacemark(placemarks.first);
-    }).catchError((_) => null);
+    _placeFuture =
+        Future<List<Placemark>>.sync(
+              () => Geocoding().placemarkFromCoordinates(
+                pin.latitude,
+                pin.longitude,
+              ),
+            )
+            .then((placemarks) {
+              if (placemarks.isEmpty) return null;
+              return _formatPlacemark(placemarks.first);
+            })
+            .catchError((_) => null);
   }
 
-  void _openOnMap(PinEntity pin) {
+  /// Closes every stacked route (pin details, profiles, groups, …) and
+  /// returns to the Map tab focused on [pin].
+  void _showOnMap(PinEntity pin) {
     ref.read(mapFocusPinProvider.notifier).focus(pin);
     ref.read(navigationStateProvider.notifier).setIndex(2);
-    if (Navigator.of(context).canPop()) {
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    }
+    context.goNamed('home');
   }
 
   void _copyCoordinates(PinEntity pin) {
@@ -131,6 +137,7 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                     isOriginal: isOriginalSelected,
                   )
                 : null,
+            onShowOnMap: () => _showOnMap(toolbarPin),
             onCopyCoordinates: () => _copyCoordinates(toolbarPin),
             isDownloadingPhoto: _isDownloadingPhoto,
             tooltip: 'Pin options',
@@ -156,9 +163,11 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                               Align(
                                 alignment: Alignment.centerLeft,
                                 child: TextButton.icon(
-                                  onPressed: () => Navigator.of(context).maybePop(),
+                                  onPressed: () =>
+                                      Navigator.of(context).maybePop(),
                                   style: TextButton.styleFrom(
-                                    foregroundColor: theme.colorScheme.onSurface,
+                                    foregroundColor:
+                                        theme.colorScheme.onSurface,
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 8,
@@ -176,7 +185,8 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                             Text(
                               'Pin details',
                               textAlign: TextAlign.center,
-                              style: theme.appBarTheme.titleTextStyle ??
+                              style:
+                                  theme.appBarTheme.titleTextStyle ??
                                   theme.textTheme.titleLarge?.copyWith(
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -229,46 +239,6 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                   ),
               ],
             ),
-      bottomNavigationBar: !isWide && toolbarPin != null
-          ? SafeArea(
-              top: false,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: isLight
-                      ? theme.colorScheme.surfaceContainerLowest
-                      : theme.colorScheme.surfaceContainer,
-                  border: Border(
-                    top: BorderSide(
-                      color: theme.colorScheme.outlineVariant.withValues(
-                        alpha: 0.55,
-                      ),
-                    ),
-                  ),
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: FilledButton.icon(
-                      onPressed: () => _openOnMap(toolbarPin),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(double.infinity, 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: const StadiumBorder(),
-                      ),
-                      icon: const Icon(Icons.map_outlined, size: 18),
-                      label: const Text(
-                        'Open on map',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            )
-          : null,
       body: pin.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => const Center(child: Text('Could not load this pin.')),
@@ -289,8 +259,7 @@ class _ViewImageState extends ConsumerState<ViewImage> {
               ? '${_formatRelativeAge(observedAt)} · $photoCount photos'
               : _formatRelativeAge(observedAt);
 
-          final activePin =
-              selectedPhoto != null && !selectedPhoto.isOriginal
+          final activePin = selectedPhoto != null && !selectedPhoto.isOriginal
               ? currentPin.withPhotoUpdate(selectedPhoto)
               : currentPin;
 
@@ -327,10 +296,8 @@ class _ViewImageState extends ConsumerState<ViewImage> {
             ),
           );
 
-          final metadataCard = FutureBuilder<String?>(
-            future: _placeFuture,
-            builder: (context, placeSnapshot) {
-              final placeLabel = placeSnapshot.data;
+          final metadataCard = Builder(
+            builder: (context) {
               final rows = <Widget>[
                 if (groupName != null && groupName.isNotEmpty)
                   _DetailRow(
@@ -349,18 +316,6 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                       'groupOverview',
                       pathParameters: {'id': currentPin.groupId},
                     ),
-                  ),
-                if (placeLabel != null && placeLabel.isNotEmpty)
-                  _DetailRow(
-                    icon: Icons.place_outlined,
-                    label: 'Place',
-                    value: placeLabel,
-                    trailing: Icon(
-                      Icons.chevron_right_rounded,
-                      size: 20,
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    onTap: () => _openOnMap(currentPin),
                   ),
                 if (currentPin.isGone)
                   _DetailRow(
@@ -457,26 +412,7 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            captionRow,
-                            const SizedBox(height: 12),
-                            FilledButton.icon(
-                              onPressed: () => _openOnMap(currentPin),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(double.infinity, 48),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                shape: const StadiumBorder(),
-                              ),
-                              icon: const Icon(Icons.map_outlined, size: 18),
-                              label: const Text(
-                                'Open on map',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+                          children: [captionRow],
                         ),
                       ),
                     ],
@@ -486,33 +422,31 @@ class _ViewImageState extends ConsumerState<ViewImage> {
               return Card(
                 margin: EdgeInsets.zero,
                 clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => _openOnMap(currentPin),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      mapPreview,
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isLight
-                              ? theme.colorScheme.surfaceContainerLowest
-                              : theme.colorScheme.surfaceContainer,
-                          border: Border(
-                            top: BorderSide(
-                              color: theme.colorScheme.outlineVariant
-                                  .withValues(alpha: 0.55),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    mapPreview,
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isLight
+                            ? theme.colorScheme.surfaceContainerLowest
+                            : theme.colorScheme.surfaceContainer,
+                        border: Border(
+                          top: BorderSide(
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.55,
                             ),
                           ),
                         ),
-                        child: captionRow,
                       ),
-                    ],
-                  ),
+                      child: captionRow,
+                    ),
+                  ],
                 ),
               );
             },
@@ -622,11 +556,11 @@ class _ViewImageState extends ConsumerState<ViewImage> {
   }
 
   String? _formatPlacemark(Placemark placemark) {
-    final parts = [
-      placemark.locality,
-      placemark.administrativeArea,
-      placemark.country,
-    ].map((part) => part?.trim()).whereType<String>().where((p) => p.isNotEmpty);
+    final parts =
+        [placemark.locality, placemark.administrativeArea, placemark.country]
+            .map((part) => part?.trim())
+            .whereType<String>()
+            .where((p) => p.isNotEmpty);
     final uniqueParts = <String>[];
     for (final part in parts) {
       if (!uniqueParts.any(
@@ -869,10 +803,7 @@ class _DetailRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[
-              const SizedBox(width: 8),
-              trailing!,
-            ],
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
           ],
         ),
       ),
