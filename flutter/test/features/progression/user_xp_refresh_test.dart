@@ -13,6 +13,7 @@ import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/group_repository.dart';
 import 'package:buff_lisa/data/repository/pending_pin_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
+import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
@@ -145,6 +146,75 @@ void main() {
         uploadStartedBeforeCacheWrite,
         isTrue,
         reason: 'cache projection must not hold up the background POST',
+      );
+    },
+  );
+
+  test(
+    'saved pin shows on the map before upload even when group refresh fails',
+    () async {
+      final fixture = await _Fixture.create(_Mutation.pin, pauseMutation: true);
+      addTearDown(fixture.dispose);
+      // The fixture server has no group pin endpoint, so every refresh fails.
+      fixture.keep(
+        fixture.container.listen(
+          pinGroupServiceProvider('group-id'),
+          (_, _) {},
+        ),
+      );
+      fixture.keep(
+        fixture.container.listen(
+          pinGroupLocalPinsProvider('group-id'),
+          (_, _) {},
+        ),
+      );
+      fixture.keep(fixture.container.listen(pendingPinIdsProvider, (_, _) {}));
+      await fixture.container.read(
+        pinGroupServiceUnfilteredProvider('group-id').future,
+      );
+
+      expect(await fixture.performAction(), isNull);
+      await fixture.mutationRequestStarted.future.timeout(
+        const Duration(seconds: 2),
+      );
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (DateTime.now().isBefore(deadline) &&
+          !fixture.container
+              .read(pinGroupLocalPinsProvider('group-id'))
+              .any((pin) => pin.pinId == 'draft-pin')) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect(
+        fixture.container.read(pinGroupServiceProvider('group-id')).hasError,
+        isTrue,
+        reason: 'group totals still report the failed refresh',
+      );
+      expect(
+        fixture.container
+            .read(pinGroupLocalPinsProvider('group-id'))
+            .map((pin) => pin.pinId),
+        contains('draft-pin'),
+        reason: 'the map shows the saved post while its upload is pending',
+      );
+      expect(
+        fixture.container.read(pendingPinIdsProvider).value,
+        contains('draft-pin'),
+      );
+      expect(
+        await fixture.container.read(
+          pendingPinImageProvider('draft-pin').future,
+        ),
+        Uint8List.fromList([1, 2, 3]),
+        reason: 'map photo previews use the saved bytes before upload',
+      );
+
+      fixture.completeMutationSuccess();
+      await fixture.waitForPinUpload();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(
+        fixture.container.read(pendingPinIdsProvider).value,
+        isNot(contains('draft-pin')),
       );
     },
   );
@@ -473,6 +543,8 @@ class _Fixture {
         pendingPinRepositoryProvider.overrideWithValue(pendingPins),
         pinRepositoryProvider.overrideWithValue(pins),
         pinApiProvider.overrideWithValue(PinsApi(client)),
+        hiddenUserServiceProvider.overrideWithValue(const []),
+        hiddenPostsServiceProvider.overrideWithValue(const []),
         groupApiProvider.overrideWithValue(GroupsApi(client)),
         memberApiProvider.overrideWithValue(MembersApi(client)),
         userApiProvider.overrideWithValue(UsersApi(client)),

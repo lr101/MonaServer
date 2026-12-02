@@ -216,7 +216,7 @@ final class PinGroupServiceUnfilteredProvider
 }
 
 String _$pinGroupServiceUnfilteredHash() =>
-    r'527e9d3539a6fe4ac0076298093466a5f039b072';
+    r'3c2d022d35cbb76fdbcca3cfa922bfedc836d0b9';
 
 final class PinGroupServiceUnfilteredFamily extends $Family
     with
@@ -421,7 +421,7 @@ final class PinGroupServiceProvider
   }
 }
 
-String _$pinGroupServiceHash() => r'acde6184a0d650393955897329c71312d2aa8d81';
+String _$pinGroupServiceHash() => r'ab4a51f63369d2cd4e5dee179988e9270c264a66';
 
 final class PinGroupServiceFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<List<PinEntity>>, String> {
@@ -439,6 +439,108 @@ final class PinGroupServiceFamily extends $Family
 
   @override
   String toString() => r'pinGroupServiceProvider';
+}
+
+/// Locally known group pins, including unsent drafts, for live displays such
+/// as the map and feed. A failed server refresh must not hide them: the
+/// refresh error stays visible through [pinGroupServiceProvider] for views
+/// that present group totals.
+
+@ProviderFor(pinGroupLocalPins)
+final pinGroupLocalPinsProvider = PinGroupLocalPinsFamily._();
+
+/// Locally known group pins, including unsent drafts, for live displays such
+/// as the map and feed. A failed server refresh must not hide them: the
+/// refresh error stays visible through [pinGroupServiceProvider] for views
+/// that present group totals.
+
+final class PinGroupLocalPinsProvider
+    extends
+        $FunctionalProvider<List<PinEntity>, List<PinEntity>, List<PinEntity>>
+    with $Provider<List<PinEntity>> {
+  /// Locally known group pins, including unsent drafts, for live displays such
+  /// as the map and feed. A failed server refresh must not hide them: the
+  /// refresh error stays visible through [pinGroupServiceProvider] for views
+  /// that present group totals.
+  PinGroupLocalPinsProvider._({
+    required PinGroupLocalPinsFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'pinGroupLocalPinsProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$pinGroupLocalPinsHash();
+
+  @override
+  String toString() {
+    return r'pinGroupLocalPinsProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $ProviderElement<List<PinEntity>> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  List<PinEntity> create(Ref ref) {
+    final argument = this.argument as String;
+    return pinGroupLocalPins(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<PinEntity> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<PinEntity>>(value),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is PinGroupLocalPinsProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$pinGroupLocalPinsHash() => r'4706c2983fb20a1b127461e5f54a4e553ae40c62';
+
+/// Locally known group pins, including unsent drafts, for live displays such
+/// as the map and feed. A failed server refresh must not hide them: the
+/// refresh error stays visible through [pinGroupServiceProvider] for views
+/// that present group totals.
+
+final class PinGroupLocalPinsFamily extends $Family
+    with $FunctionalFamilyOverride<List<PinEntity>, String> {
+  PinGroupLocalPinsFamily._()
+    : super(
+        retry: null,
+        name: r'pinGroupLocalPinsProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// Locally known group pins, including unsent drafts, for live displays such
+  /// as the map and feed. A failed server refresh must not hide them: the
+  /// refresh error stays visible through [pinGroupServiceProvider] for views
+  /// that present group totals.
+
+  PinGroupLocalPinsProvider call(String groupId) =>
+      PinGroupLocalPinsProvider._(argument: groupId, from: this);
+
+  @override
+  String toString() => r'pinGroupLocalPinsProvider';
 }
 
 @ProviderFor(pinService)
@@ -523,7 +625,7 @@ final class ActivatedPinsWithoutLoadingProvider
 }
 
 String _$activatedPinsWithoutLoadingHash() =>
-    r'6020447e25360c0eb88bfebca6404816dabdc570';
+    r'b46ad87ce8ac6de881236591b3d57c6e3760566e';
 
 @ProviderFor(sortedActivatedPins)
 final sortedActivatedPinsProvider = SortedActivatedPinsProvider._();
@@ -571,7 +673,7 @@ final class SortedActivatedPinsProvider
 }
 
 String _$sortedActivatedPinsHash() =>
-    r'e671c94c854044fa18459d6f99eec50ff18053d4';
+    r'8ece6c04f815327d617e61aa3a22279e85832ff6';
 
 @ProviderFor(sortedGroupPins)
 final sortedGroupPinsProvider = SortedGroupPinsFamily._();
