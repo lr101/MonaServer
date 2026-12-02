@@ -8,6 +8,18 @@ final pendingPinRepositoryProvider = Provider<PendingPinRepository>((ref) {
   return PendingPinRepository(ref.watch(accountDatabaseProvider));
 });
 
+/// IDs of posts saved on this device that are still waiting for upload.
+final pendingPinIdsProvider = StreamProvider<Set<String>>((ref) {
+  return ref.watch(pendingPinRepositoryProvider).watchPinIds();
+});
+
+/// The photo of a post that is still waiting for upload. The bytes of an
+/// outbox row never change, so one read keeps a stable image identity.
+final pendingPinImageProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>((ref, pinId) {
+      return ref.watch(pendingPinRepositoryProvider).image(pinId);
+    });
+
 /// One row contains both the request and its image, so a process exit cannot
 /// leave a post queued without the bytes needed to send it.
 class PendingPinRepository {
@@ -45,6 +57,16 @@ class PendingPinRepository {
   Future<PendingPinCreateDb?> get(String pinId) => (db.select(
     db.pendingPinCreates,
   )..where((row) => row.pinId.equals(pinId))).getSingleOrNull();
+
+  /// Emits the IDs of saved posts that are not uploaded yet.
+  Stream<Set<String>> watchPinIds() {
+    final pinId = db.pendingPinCreates.pinId;
+    return (db.selectOnly(db.pendingPinCreates)..addColumns([pinId]))
+        .watch()
+        .map((rows) => {for (final row in rows) row.read(pinId)!});
+  }
+
+  Future<Uint8List?> image(String pinId) async => (await get(pinId))?.image;
 
   Future<void> requestCancel(String pinId) async {
     await (db.update(db.pendingPinCreates)

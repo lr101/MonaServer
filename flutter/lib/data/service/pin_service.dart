@@ -465,16 +465,34 @@ Future<List<PinEntity>> pinGroupService(Ref ref, String groupId) async {
       rawPinsAsync.stackTrace ?? StackTrace.current,
     );
   }
-  final pins = rawPinsAsync.value ?? [];
-
-  return pins
-      .where(
-        (pin) =>
-            !hiddenUsers.contains(pin.creator) &&
-            !hiddenPosts.contains(pin.pinId),
-      )
-      .toList();
+  return _visiblePins(rawPinsAsync.value ?? [], hiddenUsers, hiddenPosts);
 }
+
+/// Locally known group pins, including unsent drafts, for live displays such
+/// as the map and feed. A failed server refresh must not hide them: the
+/// refresh error stays visible through [pinGroupServiceProvider] for views
+/// that present group totals.
+@riverpod
+List<PinEntity> pinGroupLocalPins(Ref ref, String groupId) {
+  final rawPins = ref.watch(
+    pinGroupServiceUnfilteredProvider(groupId).select((pins) => pins.value),
+  );
+  final hiddenUsers = ref.watch(hiddenUserServiceProvider);
+  final hiddenPosts = ref.watch(hiddenPostsServiceProvider);
+  return _visiblePins(rawPins ?? const [], hiddenUsers, hiddenPosts);
+}
+
+List<PinEntity> _visiblePins(
+  List<PinEntity> pins,
+  List<String> hiddenUsers,
+  List<String> hiddenPosts,
+) => pins
+    .where(
+      (pin) =>
+          !hiddenUsers.contains(pin.creator) &&
+          !hiddenPosts.contains(pin.pinId),
+    )
+    .toList();
 
 @Riverpod(keepAlive: true)
 PinService pinService(Ref ref) => PinService(ref: ref);
@@ -591,8 +609,7 @@ Set<PinEntity> activatedPinsWithoutLoading(Ref ref) {
     final groups = ref.watch(activeGroupsProvider).value ?? {};
 
     for (final group in groups) {
-      final p = ref.watch(pinGroupServiceProvider(group.groupId)).value ?? [];
-      pins.addAll(p);
+      pins.addAll(ref.watch(pinGroupLocalPinsProvider(group.groupId)));
     }
   } else {
     final userId = ref.watch(userIdProvider);
@@ -609,8 +626,7 @@ AsyncValue<List<PinEntity>> sortedActivatedPins(Ref ref) {
   final pins = <PinEntity>[];
 
   for (final group in groups) {
-    final p = ref.watch(pinGroupServiceProvider(group.groupId)).value ?? [];
-    pins.addAll(p);
+    pins.addAll(ref.watch(pinGroupLocalPinsProvider(group.groupId)));
   }
 
   // Sort the newly combined list
