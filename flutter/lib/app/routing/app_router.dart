@@ -23,7 +23,6 @@ import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/pin/presentation/view_image.dart';
 import 'package:buff_lisa/features/profile/presentation/other_user_profile.dart';
 import 'package:buff_lisa/features/profile/presentation/user_image_feed.dart';
-import 'package:buff_lisa/features/profile/presentation/user_profile.dart';
 import 'package:buff_lisa/features/settings/presentation/settings.dart';
 import 'package:buff_lisa/features/settings/presentation/sub_widgets/change_email.dart';
 import 'package:buff_lisa/features/settings/presentation/sub_widgets/change_password.dart';
@@ -423,12 +422,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
 
           // --- MISC ---
-          GoRoute(
-            path: '/achievements',
-            name: 'achievements',
-            builder: (context, state) =>
-                const UserProfile(initialTabIndex: 1, hasBackButton: true),
-          ),
           GoRoute(
             path: '/osm-copyright',
             name: 'osmCopyright',

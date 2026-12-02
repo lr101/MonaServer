@@ -86,9 +86,31 @@ class _MapHomeState extends ConsumerState<MapHome>
         ref.read(districtServiceProvider.notifier).refetch();
       },
     );
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => moveToCurrentPosition(showPermissionError: false),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // "Show on map" may have requested a pin before this page was built.
+      final pending = ref.read(mapFocusPinProvider);
+      if (pending != null) {
+        _focusPin(pending);
+      } else {
+        moveToCurrentPosition(showPermissionError: false);
+      }
+    });
+  }
+
+  /// Incremented whenever the camera target changes for a reason that must not
+  /// be overridden by a slower, earlier location request.
+  int _cameraRequest = 0;
+
+  void _focusPin(PinEntity pin) {
+    _cameraRequest++;
+    setState(() {
+      _selectedPin = pin;
+      _openClusterKey = null;
+      _pendingClusterPreview = null;
+    });
+    setLocation(LatLng(pin.latitude, pin.longitude), 16);
+    ref.read(mapFocusPinProvider.notifier).clear();
   }
 
   @override
@@ -104,14 +126,7 @@ class _MapHomeState extends ConsumerState<MapHome>
   Widget build(BuildContext context) {
     super.build(context);
     ref.listen<PinEntity?>(mapFocusPinProvider, (_, next) {
-      if (next == null) return;
-      setState(() {
-        _selectedPin = next;
-        _openClusterKey = null;
-        _pendingClusterPreview = null;
-      });
-      setLocation(LatLng(next.latitude, next.longitude), 16);
-      ref.read(mapFocusPinProvider.notifier).clear();
+      if (next != null) _focusPin(next);
     });
     final panelHeaderSize = rankingHeaderHeight(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
@@ -786,9 +801,11 @@ class _MapHomeState extends ConsumerState<MapHome>
       }
       return;
     }
+    final request = ++_cameraRequest;
     try {
       final destLocation = await Geolocator.getCurrentPosition();
-      if (!mounted) {
+      // A pin focused meanwhile (e.g. "Show on map") takes precedence.
+      if (!mounted || request != _cameraRequest) {
         return;
       }
       setLocation(LatLng(destLocation.latitude, destLocation.longitude), 15);

@@ -8,6 +8,8 @@ import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/data/service/view_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
+import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
+import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/util/theme/data/material_theme.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
@@ -81,10 +83,7 @@ void main() {
         home: MediaQuery(
           data: MediaQueryData(size: size),
           child: const Scaffold(
-            body: Padding(
-              padding: EdgeInsets.all(16),
-              child: MapTopBar(),
-            ),
+            body: Padding(padding: EdgeInsets.all(16), child: MapTopBar()),
           ),
         ),
       ),
@@ -165,11 +164,34 @@ void main() {
         find.byKey(const ValueKey('map-achievements-badge')),
         findsNothing,
       );
-      expect(
-        find.byKey(const ValueKey('map-filter-active-dot')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('map-filter-active-dot')), findsNothing);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'HUD opens the navigation Profile tab instead of a separate profile route',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(buildHarness(size: const Size(360, 800)));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(MapTopBar)),
+      );
+      container.read(navigationStateProvider.notifier).setIndex(2);
+
+      await tester.tap(find.byKey(const ValueKey('map-achievements-button')));
+      await tester.pumpAndSettle();
+      expect(container.read(navigationStateProvider), 4);
+      expect(container.read(profileTabProvider), ProfileTab.achievements);
+      expect(find.byType(MapTopBar), findsOneWidget);
+
+      container.read(navigationStateProvider.notifier).setIndex(2);
+      await tester.tap(find.byKey(const ValueKey('map-player-hud-pill')));
+      await tester.pumpAndSettle();
+      expect(container.read(navigationStateProvider), 4);
+      expect(container.read(profileTabProvider), ProfileTab.pins);
     },
   );
 }

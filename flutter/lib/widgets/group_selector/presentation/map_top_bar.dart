@@ -4,7 +4,8 @@ import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
-import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
+import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
+import 'package:buff_lisa/features/profile/presentation/open_profile.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
@@ -12,7 +13,6 @@ import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/group_filter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:openapi/api.dart';
 
 /// Split-corner game HUD overlaid at the top of the map:
@@ -30,7 +30,9 @@ class MapTopBar extends ConsumerWidget {
     final isSessionActive = ref.watch(accountSessionProvider).isActive;
     final userId = ref.watch(userIdProvider);
     final user = ref.watch(currentUserProvider).value;
-    final xpDto = isSessionActive ? ref.watch(userXpProvider(userId)).value : null;
+    final xpDto = isSessionActive
+        ? ref.watch(userXpProvider(userId)).value
+        : null;
     final xpProgress = xpDto == null ? null : XpLevelProgress.fromDto(xpDto);
     final achievements = isSessionActive
         ? ref.watch(achievementsProvider).value
@@ -49,7 +51,7 @@ class MapTopBar extends ConsumerWidget {
               userId: userId,
               username: user?.username,
               xpProgress: xpProgress,
-              onTap: () => ref.read(navigationStateProvider.notifier).setIndex(4),
+              onTap: () => openOwnProfile(context, ref),
             ),
           ),
         ),
@@ -61,7 +63,8 @@ class MapTopBar extends ConsumerWidget {
             children: [
               _AchievementsHudButton(
                 claimableCount: claimableCount,
-                onTap: () => context.pushNamed('achievements'),
+                onTap: () =>
+                    openOwnProfile(context, ref, tab: ProfileTab.achievements),
               ),
               const SizedBox(width: 8),
               const GroupFilterWidget(iconOnly: true, showScopeToggle: true),
@@ -346,7 +349,10 @@ class _HudAvatarWithXpRing extends StatelessWidget {
               bottom: -4,
               child: Container(
                 key: const ValueKey('map-hud-level-badge'),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 5,
+                  vertical: 1.5,
+                ),
                 decoration: BoxDecoration(
                   color: badgeBg,
                   borderRadius: BorderRadius.circular(99),

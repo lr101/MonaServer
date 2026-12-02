@@ -2,9 +2,11 @@ import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
+import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/features/group_overview/presentation/group_pin_builder.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
+import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
@@ -14,6 +16,9 @@ class GroupPinSettings extends ConsumerWidget {
   final GroupEntity group;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final groupImage = ref
+        .watch(groupProfilePictureSmallByIdProvider(group.groupId))
+        .value;
     return ref
         .watch(groupPinDesignCatalogProvider(group.groupId))
         .when(
@@ -42,6 +47,28 @@ class GroupPinSettings extends ConsumerWidget {
                     children: [
                       Row(
                         children: [
+                          SizedBox(
+                            width: 36,
+                            height: 42,
+                            child: PinMarkerImage(
+                              isGone: false,
+                              image: groupImage == null
+                                  ? ColoredBox(
+                                      color: colors.surfaceContainerHigh,
+                                      child: Icon(
+                                        Icons.groups_rounded,
+                                        size: 16,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                    )
+                                  : Image.memory(
+                                      groupImage,
+                                      fit: BoxFit.cover,
+                                      gaplessPlayback: true,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               'Pin appearance',
@@ -136,6 +163,7 @@ class GroupPinSettings extends ConsumerWidget {
             var revision = catalog!.revision;
             return GroupPinBuilder(
               key: ValueKey('${group.groupId}-${catalog.revision}'),
+              groupImage: groupImage,
               initial: MapPinDesign.fromDto(selected),
               unlocked: [
                 for (final d in earned) MapPinDesign.forStyle(d.style.value),

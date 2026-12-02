@@ -14,6 +14,7 @@ class PopUpMenuFeed extends ConsumerWidget {
     super.key,
     required this.pinDto,
     this.onDownloadPhoto,
+    this.onShowOnMap,
     this.onCopyCoordinates,
     this.isDownloadingPhoto = false,
     this.tooltip = 'Post options',
@@ -22,6 +23,9 @@ class PopUpMenuFeed extends ConsumerWidget {
   final PinEntity pinDto;
   final VoidCallback? onDownloadPhoto;
   final VoidCallback? onCopyCoordinates;
+
+  /// Closes the current route stack and focuses the pin on the Map tab.
+  final VoidCallback? onShowOnMap;
   final bool isDownloadingPhoto;
   final String tooltip;
 
@@ -36,6 +40,12 @@ class PopUpMenuFeed extends ConsumerWidget {
       tooltip: tooltip,
       itemBuilder: (context) {
         return [
+          if (onShowOnMap != null)
+            CustomMenuItem<int>(
+              value: 7,
+              title: 'Show on map',
+              icon: Icons.map_outlined,
+            ),
           if (onDownloadPhoto != null)
             CustomMenuItem<int>(
               value: 5,
@@ -112,6 +122,8 @@ class PopUpMenuFeed extends ConsumerWidget {
             onDownloadPhoto?.call();
           case 6:
             onCopyCoordinates?.call();
+          case 7:
+            onShowOnMap?.call();
         }
       },
     );

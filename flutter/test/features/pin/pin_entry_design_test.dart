@@ -10,6 +10,8 @@ import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
+import 'package:buff_lisa/features/map_home/presentation/selected_pin_card.dart';
+import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
 import 'package:buff_lisa/features/pin/presentation/view_image.dart';
 import 'package:buff_lisa/util/theme/data/material_theme.dart';
@@ -405,11 +407,16 @@ void main() {
     });
   }
   testWidgets(
-    'pin details hides raw coordinates, opens group on row tap, and keeps copy coordinates in menu',
+    'pin details hides raw coordinates, opens group on row tap, and keeps map actions in menu',
     (tester) async {
       String? navigatedGroupId;
       final router = GoRouter(
         routes: [
+          GoRoute(
+            path: '/home',
+            name: 'home',
+            builder: (context, state) => const Scaffold(body: Text('Home')),
+          ),
           GoRoute(
             path: '/',
             builder: (context, state) => const ViewImage(pinId: 'pin'),
@@ -419,7 +426,9 @@ void main() {
             name: 'groupOverview',
             builder: (context, state) {
               navigatedGroupId = state.pathParameters['id'];
-              return Scaffold(body: Text('Group ${state.pathParameters['id']}'));
+              return Scaffold(
+                body: Text('Group ${state.pathParameters['id']}'),
+              );
             },
           ),
         ],
@@ -480,12 +489,15 @@ void main() {
       // Raw lat/long coordinates must not be shown on the Pin details canvas.
       expect(find.textContaining('50.1100'), findsNothing);
       expect(find.textContaining('8.6800'), findsNothing);
-      expect(find.text('Open on map'), findsOneWidget);
+      // The map is reachable from exactly one place: the options menu.
+      expect(find.text('Open on map'), findsNothing);
+      expect(find.text('Show on map'), findsNothing);
 
       // Copy coordinates remains available in the overflow menu.
       await tester.tap(findTooltip('Pin options'));
       await tester.pumpAndSettle();
       expect(find.text('Copy coordinates'), findsOneWidget);
+      expect(find.text('Show on map'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
@@ -497,6 +509,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(navigatedGroupId, 'group');
       expect(find.text('Group group'), findsOneWidget);
+
+      // "Show on map" closes the whole stack and focuses the pin on the map.
+      router.go('/');
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ViewImage)),
+      );
+      container.read(navigationStateProvider.notifier).setIndex(0);
+      await tester.tap(findTooltip('Pin options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show on map'));
+      await tester.pumpAndSettle();
+      expect(find.text('Home'), findsOneWidget);
+      expect(find.byType(ViewImage), findsNothing);
+      expect(router.canPop(), isFalse);
+      expect(container.read(navigationStateProvider), 2);
+      expect(container.read(mapFocusPinProvider)?.pinId, 'pin');
     },
   );
 }
