@@ -115,7 +115,10 @@ void main() {
           'update',
           'place',
         ]);
-        expect(owner.gallery(scope).error, isNotNull);
+        // A loaded gallery is not flagged for a transient refresh failure;
+        // the UI keeps the complete grid without an error banner.
+        expect(owner.gallery(scope).error, isNull);
+        expect(container.read(provider).hasError, isFalse);
         fail = false;
         records.add(GalleryPhotoRecord(pin('place'), photo('new', 'place')));
         await owner.refreshActive();

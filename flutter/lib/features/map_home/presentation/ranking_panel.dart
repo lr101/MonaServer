@@ -6,26 +6,55 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/view_service.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
-import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/group_ranking_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/user_ranking_tile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-/// Reserve enough room for the sleek single-row header at the active text scale.
+// Header geometry: drag handle, then a leading badge beside a two-line
+// title ("Rankings" overline above the full-width region name).
+const double _headerTopPadding = 8;
+const double _handleHeight = 4;
+const double _handleGap = 8;
+const double _headerBottomPadding = 12;
+const double _headerBadgeSize = 36;
+const double _headerLineGap = 1;
+
+TextStyle? _rankingOverlineStyle(ThemeData theme) => theme.textTheme.labelSmall
+    ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.6);
+
+TextStyle? _rankingRegionStyle(ThemeData theme) =>
+    theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
+
+/// Reserve room for the two-line rankings header at the active text scale.
 double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   final theme = Theme.of(context);
-  final painter = TextPainter(
-    text: TextSpan(text: 'Rankings', style: theme.textTheme.titleSmall),
-    textDirection: Directionality.of(context),
-    textScaler: MediaQuery.textScalerOf(context),
-    maxLines: 1,
-  )..layout();
-  final lineHeight = painter.height;
-  painter.dispose();
+  double lineHeight(String text, TextStyle? style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
 
-  final required = 18 + lineHeight;
+  final textHeight =
+      lineHeight('RANKINGS', _rankingOverlineStyle(theme)) +
+      _headerLineGap +
+      lineHeight('Region', _rankingRegionStyle(theme));
+  final rowHeight = textHeight > _headerBadgeSize
+      ? textHeight
+      : _headerBadgeSize;
+  final required =
+      _headerTopPadding +
+      _handleHeight +
+      _handleGap +
+      rowHeight +
+      _headerBottomPadding;
   return required > minimum ? required : minimum;
 }
 
@@ -362,6 +391,7 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     final myRankItem = asyncRankings.value != null
         ? _getMyRanking(asyncRankings.value, view)
         : null;
+    final myRank = _myRank(myRankItem, asyncRankings.value?.length);
 
     final isLight = theme.brightness == Brightness.light;
     final accentColor = isLight
@@ -375,95 +405,94 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
         color: headerBg,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
       ),
+      padding: const EdgeInsets.fromLTRB(
+        16,
+        _headerTopPadding,
+        12,
+        _headerBottomPadding,
+      ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           // Subtle drag indicator
           Container(
-            width: 30,
-            height: 3.5,
+            width: 36,
+            height: _handleHeight,
             decoration: BoxDecoration(
               color: theme.colorScheme.outlineVariant.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          const SizedBox(height: _handleGap),
+          Expanded(
             child: Row(
               children: [
                 ExcludeSemantics(
-                  child: Icon(
-                    Icons.leaderboard_outlined,
-                    size: 18,
-                    color: accentColor,
+                  child: Container(
+                    width: _headerBadgeSize,
+                    height: _headerBadgeSize,
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(
+                        alpha: isLight ? 0.12 : 0.16,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.leaderboard_rounded,
+                      size: 20,
+                      color: accentColor,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Row(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Flexible(
-                        child: Text(
-                          'Rankings',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontSize: MediaQuery.sizeOf(context).width >= 820
-                                ? 15.5
-                                : null,
-                            fontWeight: FontWeight.w700,
-                          ),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Rankings',
+                              style: TextStyle(color: accentColor),
+                            ),
+                            if (myRank != null)
+                              TextSpan(
+                                text:
+                                    '  ·  You #${myRank.rank}'
+                                    '${myRank.total == null ? '' : ' of ${myRank.total}'}',
+                                style: TextStyle(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _rankingOverlineStyle(theme),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: Text(
-                          '·',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: MediaQuery.sizeOf(context).width >= 820
-                                ? 14
-                                : null,
-                            color: theme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: 0.72),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      Flexible(
-                        flex: 2,
+                      const SizedBox(height: _headerLineGap),
+                      Tooltip(
+                        message: title,
                         child: Text(
                           title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            fontSize: MediaQuery.sizeOf(context).width >= 820
-                                ? 13.5
-                                : null,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                          softWrap: false,
+                          style: _rankingRegionStyle(theme)
+                              ?.copyWith(color: theme.colorScheme.onSurface),
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (myRankItem != null) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    flex: 0,
-                    child: _buildMyRankBadge(
-                      context,
-                      theme,
-                      myRankItem,
-                      view,
-                      asyncRankings.value?.length,
-                    ),
-                  ),
-                ],
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Icon(
                   _expanded ? Icons.expand_more : Icons.expand_less,
-                  size: 20,
+                  size: 22,
                   color: theme.colorScheme.onSurfaceVariant,
                   semanticLabel: '',
                 ),
@@ -475,57 +504,13 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     );
   }
 
-  Widget _buildMyRankBadge(
-    BuildContext context,
-    ThemeData theme,
-    dynamic item,
-    ViewState view,
-    int? length,
-  ) {
-    int? rank;
-    int? points;
-    String? id;
-
-    if (item is GroupRankingDtoInner) {
-      rank = item.rankNr;
-      points = item.points;
-      id = item.groupInfoDto?.id;
-    } else if (item is UserRankingDtoInner) {
-      rank = item.rankNr;
-      points = item.points;
-      id = item.userInfoDto?.userId;
-    }
-    if (rank == null || points == null || id == null) return const SizedBox();
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (item is GroupRankingDtoInner)
-            SmallProfilePicture.group(groupId: id, radius: 9)
-          else
-            SmallProfilePicture.user(userId: id, radius: 9),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              "#$rank of ${length ?? 0}",
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  ({int rank, int? total})? _myRank(dynamic item, int? total) {
+    final rank = switch (item) {
+      GroupRankingDtoInner(:final rankNr) => rankNr,
+      UserRankingDtoInner(:final rankNr) => rankNr,
+      _ => null,
+    };
+    return rank == null ? null : (rank: rank, total: total);
   }
 
   Widget _buildRankingList(

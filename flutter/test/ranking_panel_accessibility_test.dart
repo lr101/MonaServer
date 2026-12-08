@@ -187,4 +187,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final scale in [1.0, 1.6]) {
+    testWidgets(
+      'long region names get a full-width line at text scale $scale',
+      (tester) async {
+        const region =
+            'Landkreis Berchtesgadener Land, Regierungsbezirk Oberbayern';
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sharedPreferencesProvider.overrideWithValue(prefs),
+              zoomGidProvider.overrideWith((ref) => (null, region)),
+            ],
+            child: MediaQuery(
+              data: MediaQueryData(
+                size: const Size(360, 740),
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: const MaterialApp(
+                home: Scaffold(
+                  body: RankingSlidingPanel(headerPixelHeight: 42),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        final title = find.text(region);
+        final label = find.text('Rankings');
+        expect(title, findsOneWidget);
+        // The region name sits on its own line below the "Rankings" label
+        // rather than sharing one cramped row with it.
+        expect(
+          tester.getTopLeft(title).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(label).dy),
+        );
+        expect(tester.getSize(title).width, greaterThan(220));
+      },
+    );
+  }
 }
