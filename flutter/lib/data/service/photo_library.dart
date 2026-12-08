@@ -63,7 +63,20 @@ class PhotoLibrary {
     this.publishRenewed,
     this.revokePinUrls,
     DateTime Function()? clock,
+    this.galleryRetryDelays = defaultGalleryRetryDelays,
   }) : _now = clock ?? DateTime.now;
+
+  /// Backoff for automatically retrying a retained gallery after a transient
+  /// failure, such as the connection not being ready yet when the app resumes.
+  /// The last delay repeats while the gallery stays on screen.
+  static const List<Duration> defaultGalleryRetryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+  final List<Duration> galleryRetryDelays;
   final IPinPhotoHistoryRepository histories;
   final IPinRepository pins;
   final Future<GalleryPhotoPage> Function(PhotoScope, String?) fetchPage;
@@ -86,6 +99,8 @@ class PhotoLibrary {
   // Keep failed scopes until a successful resume retry discovers those photos.
   final Set<PhotoScope> _failedScopes = {};
   final Map<PhotoScope, int> _galleryWatchers = {};
+  final Map<PhotoScope, Timer> _galleryRetryTimers = {};
+  final Map<PhotoScope, int> _galleryRetryAttempts = {};
   final Set<String> _activeHistories = {};
   final Map<String, int> _historyWatchers = {};
   final Map<PhotoScope, Future<void>> _galleryRequests = {};
@@ -128,6 +143,8 @@ class PhotoLibrary {
     }
     _galleryWatchers.remove(scope);
     _scopes.remove(scope);
+    _galleryRetryTimers.remove(scope)?.cancel();
+    _galleryRetryAttempts.remove(scope);
     final events = _scopeEvents.remove(scope);
     if (events != null) unawaited(events.close());
   }
@@ -303,11 +320,47 @@ class PhotoLibrary {
     return stream.stream;
   }
 
-  Future<void> refreshGallery(PhotoScope scope) =>
-      _galleryRequests[scope] ??= _refreshGallery(scope).whenComplete(() {
+  Future<void> refreshGallery(PhotoScope scope) => _startGalleryRefresh(scope);
+
+  Future<void> _startGalleryRefresh(
+    PhotoScope scope, {
+    bool clearError = true,
+  }) => _galleryRequests[scope] ??=
+      _refreshGallery(scope, clearError: clearError).whenComplete(() {
         _galleryRequests.remove(scope);
         _notify(scopes: [scope]);
       });
+
+  static bool _isTransientGalleryFailure(Object error) =>
+      error is http.ClientException ||
+      error is TimeoutException ||
+      (error is ApiException &&
+          (error.innerException != null ||
+              (error.code >= 500 && error.code <= 599)));
+
+  void _scheduleGalleryRetry(PhotoScope scope) {
+    if (_closed || !_scopes.contains(scope) || galleryRetryDelays.isEmpty) {
+      return;
+    }
+    final attempt = _galleryRetryAttempts[scope] ?? 0;
+    _galleryRetryAttempts[scope] = attempt + 1;
+    final delay =
+        galleryRetryDelays[attempt.clamp(0, galleryRetryDelays.length - 1)];
+    _galleryRetryTimers.remove(scope)?.cancel();
+    _galleryRetryTimers[scope] = Timer(delay, () {
+      _galleryRetryTimers.remove(scope);
+      if (_closed || !_scopes.contains(scope)) return;
+      // Keep any visible error until this attempt actually succeeds, so an
+      // offline gallery does not flicker on every background attempt.
+      unawaited(_startGalleryRefresh(scope, clearError: false));
+    });
+  }
+
+  void _clearGalleryRetry(PhotoScope scope) {
+    _galleryRetryTimers.remove(scope)?.cancel();
+    _galleryRetryAttempts.remove(scope);
+  }
+
   Future<GalleryPhotoPage> _fetchGalleryPage(
     PhotoScope scope,
     String? cursor,
@@ -315,22 +368,19 @@ class PhotoLibrary {
     try {
       return await fetchPage(scope, cursor);
     } catch (error) {
-      final transient =
-          error is http.ClientException ||
-          error is TimeoutException ||
-          (error is ApiException &&
-              (error.innerException != null ||
-                  (error.code >= 500 && error.code <= 599)));
-      if (!transient || _closed) rethrow;
+      if (!_isTransientGalleryFailure(error) || _closed) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (_closed) rethrow;
       return fetchPage(scope, cursor);
     }
   }
 
-  Future<void> _refreshGallery(PhotoScope scope) async {
+  Future<void> _refreshGallery(
+    PhotoScope scope, {
+    bool clearError = true,
+  }) async {
     final started = _revision;
-    if (_errors.remove(scope) != null) {
+    if (clearError && _errors.remove(scope) != null) {
       _notify(scopes: [scope]);
     }
     try {
@@ -409,6 +459,7 @@ class PhotoLibrary {
       _galleryLoadedAt[scope] = DateTime.now();
       _errors.remove(scope);
       _failedScopes.remove(scope);
+      _clearGalleryRetry(scope);
       if (removed.isNotEmpty) {
         final version = ++_revision;
         final changedScopes = _scopesMatching(removed)..add(scope);
@@ -427,9 +478,17 @@ class PhotoLibrary {
       }
     } catch (error) {
       if (_closed) return;
-      _errors[scope] = error;
+      final transient = _isTransientGalleryFailure(error);
+      // A gallery that already loaded keeps showing its last-good photos. A
+      // transient background failure (for example on app resume before the
+      // connection is ready) is retried automatically instead of being shown
+      // as a persistent error over a complete grid.
+      if (!transient || !_galleries.containsKey(scope)) {
+        _errors[scope] = error;
+      }
       final changedPins = <String>{};
       if (error is ApiException && (error.code == 403 || error.code == 404)) {
+        _clearGalleryRetry(scope);
         _failedScopes.remove(scope);
         _galleryLoadedAt.remove(scope);
         final affected = _photos.values
@@ -448,6 +507,7 @@ class PhotoLibrary {
         _galleries[scope] = {};
       } else {
         _failedScopes.add(scope);
+        if (transient) _scheduleGalleryRetry(scope);
       }
       _notify(
         pinIds: changedPins,
@@ -828,6 +888,11 @@ class PhotoLibrary {
     _galleryLoadedAt.clear();
     _scopes.clear();
     _failedScopes.clear();
+    for (final timer in _galleryRetryTimers.values) {
+      timer.cancel();
+    }
+    _galleryRetryTimers.clear();
+    _galleryRetryAttempts.clear();
     _galleryWatchers.clear();
     _activeHistories.clear();
     _historyWatchers.clear();

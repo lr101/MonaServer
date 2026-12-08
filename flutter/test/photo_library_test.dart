@@ -50,7 +50,9 @@ void main() {
     void Function(String, List<PinPhotoDto>)? publish,
     void Function(Iterable<String>)? revokePinUrls,
     IPinRepository? pinStore,
+    List<Duration> retryDelays = const [],
   }) => PhotoLibrary(
+    galleryRetryDelays: retryDelays,
     histories: histories,
     pins: pinStore ?? pins,
     fetchPage: fetch,
@@ -241,6 +243,116 @@ void main() {
     });
   }
 
+  group('background gallery refresh failures', () {
+    const scope = PhotoScope(userId: 'alice');
+    const retry = [Duration(milliseconds: 20)];
+
+    test(
+      'a loaded gallery stays clean on resume failure and recovers',
+      () async {
+        var offline = false;
+        var calls = 0;
+        var items = [photo('pin')];
+        final owner = library(
+          retryDelays: retry,
+          fetch: (_, _) async {
+            calls++;
+            if (offline) throw http.ClientException('network not ready');
+            return GalleryPhotoPage(
+              items: items.map((p) => GalleryPhotoRecord(pin, p)).toList(),
+            );
+          },
+        );
+        addTearDown(owner.dispose);
+        final snapshots = <PhotoGallerySnapshot>[];
+        final subscription = owner.watchGallery(scope).listen(snapshots.add);
+        addTearDown(subscription.cancel);
+        await owner.refreshGallery(scope);
+        expect(owner.gallery(scope).loaded, isTrue);
+
+        // App resume while the connection is still coming up.
+        offline = true;
+        final before = calls;
+        await owner.refreshActive();
+        expect(calls, greaterThan(before));
+        expect(owner.gallery(scope).error, isNull);
+        expect(owner.gallery(scope).photos.single.id, 'pin');
+
+        // The connection returns; the retained gallery retries by itself.
+        offline = false;
+        items = [photo('pin'), photo('update')];
+        await pumpUntil(() => owner.gallery(scope).photos.length == 2);
+        expect(owner.gallery(scope).error, isNull);
+        expect(snapshots.where((s) => s.error != null), isEmpty);
+      },
+    );
+
+    test('an initial transient failure is shown and then retried', () async {
+      var offline = true;
+      final owner = library(
+        retryDelays: retry,
+        fetch: (_, _) async {
+          if (offline) throw ApiException(503, 'unavailable');
+          return GalleryPhotoPage(
+            items: [GalleryPhotoRecord(pin, photo('pin'))],
+          );
+        },
+      );
+      addTearDown(owner.dispose);
+      final snapshots = <PhotoGallerySnapshot>[];
+      final subscription = owner.watchGallery(scope).listen(snapshots.add);
+      addTearDown(subscription.cancel);
+      await pumpUntil(() => owner.gallery(scope).error != null);
+      offline = false;
+      await pumpUntil(() => owner.gallery(scope).loaded);
+      expect(owner.gallery(scope).error, isNull);
+      expect(owner.gallery(scope).photos.single.id, 'pin');
+    });
+
+    test('a rejected refresh stays visible and is not retried', () async {
+      var reject = false;
+      var calls = 0;
+      final owner = library(
+        retryDelays: retry,
+        fetch: (_, _) async {
+          calls++;
+          if (reject) throw ApiException(400, 'bad request');
+          return GalleryPhotoPage(
+            items: [GalleryPhotoRecord(pin, photo('pin'))],
+          );
+        },
+      );
+      addTearDown(owner.dispose);
+      final subscription = owner.watchGallery(scope).listen((_) {});
+      addTearDown(subscription.cancel);
+      await owner.refreshGallery(scope);
+      reject = true;
+      await owner.refreshGallery(scope);
+      final after = calls;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(owner.gallery(scope).error, isA<ApiException>());
+      expect(calls, after);
+    });
+
+    test('leaving the gallery cancels pending retries', () async {
+      var calls = 0;
+      final owner = library(
+        retryDelays: retry,
+        fetch: (_, _) async {
+          calls++;
+          throw http.ClientException('offline');
+        },
+      );
+      addTearDown(owner.dispose);
+      final subscription = owner.watchGallery(scope).listen((_) {});
+      await pumpUntil(() => owner.gallery(scope).error != null);
+      await subscription.cancel();
+      final after = calls;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(calls, after);
+    });
+  });
+
   test('reading all pin histories scans the photo library only once', () async {
     const count = 200;
     final owner = library(
@@ -353,7 +465,8 @@ void main() {
     fail = true;
     await owner.refreshGallery(scope);
     expect(owner.gallery(scope).photos.length, 2);
-    expect(owner.gallery(scope).error, isNotNull);
+    // A transient failure keeps the last-good gallery without flagging it.
+    expect(owner.gallery(scope).error, isNull);
     fail = false;
     items = [photo('pin')];
     await owner.refreshGallery(scope);
@@ -1145,4 +1258,17 @@ class _UnwritablePins extends PinRepository {
   @override
   Future<void> putMultiple(Iterable<PinEntity> items) async =>
       throw StateError('cache unavailable');
+}
+
+Future<void> pumpUntil(
+  bool Function() condition, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) {
+      fail('Condition was not met within $timeout');
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
 }

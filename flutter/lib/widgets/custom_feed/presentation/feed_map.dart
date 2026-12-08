@@ -12,6 +12,10 @@ import 'package:openapi/api.dart';
 
 Widget _defaultFeedMapBuilder(PinEntity pin) => FeedMap(item: pin);
 
+/// Whether [builder] is the production map rather than a test override.
+bool isDefaultFeedMapBuilder(Widget Function(PinEntity) builder) =>
+    identical(builder, _defaultFeedMapBuilder);
+
 /// Map rendering boundary, overridable when platform tile storage is unavailable.
 final feedMapBuilderProvider = Provider<Widget Function(PinEntity)>(
   (ref) => _defaultFeedMapBuilder,
@@ -22,7 +26,7 @@ final feedMapBuilderProvider = Provider<Widget Function(PinEntity)>(
 final pinDetailMapPreviewBuilderProvider = Provider<Widget Function(PinEntity)>(
   (ref) {
     final feedBuilder = ref.watch(feedMapBuilderProvider);
-    if (!identical(feedBuilder, _defaultFeedMapBuilder)) {
+    if (!isDefaultFeedMapBuilder(feedBuilder)) {
       return feedBuilder;
     }
     return (pin) => PinDetailMapPreview(item: pin);
