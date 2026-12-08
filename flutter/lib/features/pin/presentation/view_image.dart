@@ -5,6 +5,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/map_home/presentation/selected_pin_card.dart';
+import 'package:buff_lisa/features/pin/presentation/pin_location_map.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/pin/platform/pin_photo_saver.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
@@ -359,8 +360,16 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                   : 'Pinned location';
               final mapPreview = SizedBox(
                 height: isWide ? 248 : 138,
-                child: ref.watch(pinDetailMapPreviewBuilderProvider)(
-                  currentPin,
+                child: ExpandablePinMapPreview(
+                  preview: ref.watch(pinDetailMapPreviewBuilderProvider)(
+                    currentPin,
+                  ),
+                  onExpand: () => showPinLocationMap(
+                    context,
+                    pin: currentPin,
+                    title: caption,
+                    onShowOnMap: () => _showOnMap(currentPin),
+                  ),
                 ),
               );
               final captionRow = Row(

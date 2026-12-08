@@ -8,6 +8,7 @@ import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
+import 'package:buff_lisa/features/pin/presentation/pin_location_map.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
 import 'package:buff_lisa/features/pin/presentation/view_image.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/like_service.dart';
@@ -138,9 +139,47 @@ void main() {
 
       expect(findTooltip('Photo information'), findsNothing);
 
+      // The location preview expands into a navigable full-screen map.
+      final preview = find.byType(ExpandablePinMapPreview);
+      await tester.ensureVisible(preview);
+      await tester.pumpAndSettle();
+      await tester.tap(preview);
+      await tester.pumpAndSettle();
+      expect(find.byType(PinLocationMapPage), findsOneWidget);
+      expect(findTooltip('Close map'), findsOneWidget);
+      expect(findTooltip('Zoom in'), findsOneWidget);
+      expect(findTooltip('Zoom out'), findsOneWidget);
+      expect(findTooltip('Center on pin'), findsOneWidget);
+      expect(find.text('Directions'), findsOneWidget);
+      expect(find.text('Show on map'), findsOneWidget);
+      await tester.tap(findTooltip('Zoom in'));
+      await tester.tap(findTooltip('Center on pin'));
+      await tester.pump();
+      await tester.tap(findTooltip('Close map'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PinLocationMapPage), findsNothing);
+
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('pin directions target the pin coordinates', () {
+    final uri = pinDirectionsUri(
+      PinEntity(
+        pinId: 'pin',
+        latitude: 50.5,
+        longitude: 8.25,
+        creationDate: DateTime.utc(2026),
+        creator: 'maker',
+        groupId: 'group',
+        lastSynced: DateTime.utc(2026),
+        ttl: DateTime.utc(2099),
+        onlySession: false,
+      ),
+    );
+    expect(uri.host, 'www.google.com');
+    expect(uri.queryParameters['destination'], '50.5,8.25');
+  });
 }
 
 class _PendingLikeService extends LikeService {
