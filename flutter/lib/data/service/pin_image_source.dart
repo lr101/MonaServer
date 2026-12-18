@@ -120,9 +120,9 @@ class PinImageSources {
         }
         if ((shared == null || shared.isEmpty) && request.photoId == null) {
           try {
-            final batchUrl =
-                (await batch.readKey(BatchReadKey(kind, request.pinId)))
-                    .imageUrl;
+            final batchUrl = (await batch.readKey(
+              BatchReadKey(kind, request.pinId),
+            )).imageUrl;
             if (batchUrl != null && batchUrl.isNotEmpty) {
               registry.register(
                 kind,
@@ -234,9 +234,13 @@ final imageSessionNamespaceProvider = Provider<String>((ref) {
   final session = watchSession(ref);
   // Persisted logins reuse native disk entries across restarts. A new login
   // gets a different namespace; credentials never appear in cache keys.
+  // Bump the version prefix when server-side thumbnail normalization changes
+  // so clients re-fetch regenerated thumbnails instead of serving stale bytes.
   return session.userId != null && session.refreshToken != null
       ? sha256
-            .convert(utf8.encode('${session.userId}:${session.refreshToken}'))
+            .convert(
+              utf8.encode('v2:${session.userId}:${session.refreshToken}'),
+            )
             .toString()
       : const Uuid().v4();
 });
