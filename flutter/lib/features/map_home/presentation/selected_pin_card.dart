@@ -5,10 +5,9 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/like_service.dart';
-import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class MapFocusPinNotifier extends Notifier<PinEntity?> {
@@ -25,6 +24,10 @@ final mapFocusPinProvider = NotifierProvider<MapFocusPinNotifier, PinEntity?>(
 );
 
 /// Compact map-side preview card shown when a pin marker is selected.
+///
+/// The pin's artwork photo is displayed on the selected map marker itself so
+/// this card stays uncluttered and uses the full width for title, description,
+/// presence status, location/author metadata, and actions.
 class SelectedPinCard extends ConsumerWidget {
   const SelectedPinCard({
     super.key,
@@ -53,9 +56,7 @@ class SelectedPinCard extends ConsumerWidget {
     final userId = ref.watch(
       globalDataServiceProvider.select((data) => data.userId),
     );
-    final areaName = ref
-        .watch(zoomGidProvider.select((gid) => gid.$2))
-        ?.trim();
+    final areaName = ref.watch(zoomGidProvider.select((gid) => gid.$2))?.trim();
     final rawTitle = pin.title?.trim();
     final rawDesc = pin.description?.trim();
     final title = (rawTitle != null && rawTitle.isNotEmpty)
@@ -65,8 +66,17 @@ class SelectedPinCard extends ConsumerWidget {
         : (groupName != null && groupName.isNotEmpty)
         ? groupName
         : 'Sticker pin';
+    final descriptionPreview =
+        (rawTitle != null &&
+            rawTitle.isNotEmpty &&
+            rawDesc != null &&
+            rawDesc.isNotEmpty &&
+            rawDesc != rawTitle)
+        ? rawDesc
+        : null;
     final showGroupSubtitle =
         groupName != null && groupName.isNotEmpty && groupName != title;
+    final trimmedAuthor = authorName?.trim();
     final age = _formatRelativeAge(pin.creationDate);
 
     return Material(
@@ -90,181 +100,163 @@ class SelectedPinCard extends ConsumerWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                GestureDetector(
-                  onTap: onOpenDetails,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: SizedBox.square(
-                      dimension: 74,
-                      child: RemotePinImage(
-                        pinId: pin.pinId,
-                        photoId: pin.photoId,
-                        thumbnailUrl: pin.photoThumbnailUrl,
-                        imageUrl: pin.photoUrl,
-                        blurhash: pin.imageBlurhash,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                                height: 1.2,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          SizedBox.square(
-                            dimension: 28,
-                            child: IconButton(
-                              tooltip: 'Close preview',
-                              onPressed: onClose,
-                              padding: EdgeInsets.zero,
-                              visualDensity: VisualDensity.compact,
-                              style: IconButton.styleFrom(
-                                backgroundColor: colors.surfaceContainerHigh,
-                                foregroundColor: colors.onSurfaceVariant,
-                              ),
-                              icon: const Icon(Icons.close_rounded, size: 16),
-                            ),
-                          ),
-                        ],
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          height: 1.2,
+                        ),
                       ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          if (showGroupSubtitle) ...[
-                            Flexible(
-                              child: Text(
-                                groupName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colors.primaryOnSurface,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Text(
-                              ' · ',
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                          Text(
-                            age,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
+                      if (descriptionPreview != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          descriptionPreview,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            height: 1.3,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (authorName != null &&
-                              authorName.trim().isNotEmpty) ...[
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 13,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                authorName.trim(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (areaName != null && areaName.isNotEmpty) ...[
-                            if (authorName != null &&
-                                authorName.trim().isNotEmpty)
-                              Text(
-                                ' · ',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            Icon(
-                              Icons.place_outlined,
-                              size: 13,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 2),
-                            Flexible(
-                              child: Text(
-                                areaName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
+                SizedBox.square(
+                  dimension: 28,
+                  child: IconButton(
+                    tooltip: 'Close preview',
+                    onPressed: onClose,
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.surfaceContainerHigh,
+                      foregroundColor: colors.onSurfaceVariant,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 16),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (pin.isGone)
+                  Container(
+                    key: const ValueKey('selected-pin-gone-badge'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 13,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Marked gone',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (showGroupSubtitle)
+                  _MetaChip(
+                    icon: Icons.groups_outlined,
+                    label: groupName,
+                    color: colors.primaryOnSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                if (trimmedAuthor != null && trimmedAuthor.isNotEmpty)
+                  _MetaChip(
+                    icon: Icons.person_outline_rounded,
+                    label: trimmedAuthor,
+                    color: colors.onSurfaceVariant,
+                  ),
+                _MetaChip(
+                  icon: Icons.schedule_rounded,
+                  label: age,
+                  color: colors.onSurfaceVariant,
+                ),
+                if (areaName != null && areaName.isNotEmpty)
+                  _MetaChip(
+                    icon: Icons.place_outlined,
+                    label: areaName,
+                    color: colors.onSurfaceVariant,
+                  ),
               ],
             ),
             const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
+                  flex: 3,
                   child: FilledButton.icon(
                     onPressed: onOpenDetails,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 42),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: const StadiumBorder(),
-                    ),
-                    icon: const Icon(Icons.photo_outlined, size: 18),
-                    label: const Text('View details'),
-                  ),
-                ),
-                if (pin.groupId.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => context.pushNamed(
-                      'groupOverview',
-                      pathParameters: {'id': pin.groupId},
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 42),
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       shape: const StadiumBorder(),
-                      foregroundColor: colors.onSurface,
                     ),
-                    icon: const Icon(Icons.groups_outlined, size: 17),
+                    icon: const Icon(Icons.photo_outlined, size: 17),
                     label: const Text(
-                      'Open group',
+                      'View details',
                       maxLines: 1,
+                      softWrap: false,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                ),
+                if (pin.groupId.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    flex: 2,
+                    child: OutlinedButton.icon(
+                      onPressed: () => context.pushNamed(
+                        'groupOverview',
+                        pathParameters: {'id': pin.groupId},
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 42),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: const StadiumBorder(),
+                        foregroundColor: colors.onSurface,
+                      ),
+                      icon: const Icon(Icons.groups_outlined, size: 16),
+                      label: const Text(
+                        'Open group',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 ],
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Tooltip(
                   message: likedByUser ? 'Unlike' : 'Like',
                   child: OutlinedButton.icon(
@@ -283,7 +275,7 @@ class SelectedPinCard extends ConsumerWidget {
                           },
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 42),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       shape: const StadiumBorder(),
                       foregroundColor: likedByUser
                           ? const Color(0xFFE53935)
@@ -293,7 +285,7 @@ class SelectedPinCard extends ConsumerWidget {
                       likedByUser
                           ? Icons.favorite_rounded
                           : Icons.favorite_border_rounded,
-                      size: 17,
+                      size: 16,
                     ),
                     label: Text('${likes ?? 0}'),
                   ),
@@ -313,5 +305,40 @@ class SelectedPinCard extends ConsumerWidget {
     if (difference.inDays < 1) return '${difference.inHours}h ago';
     if (difference.inDays < 7) return '${difference.inDays}d ago';
     return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+}
+
+class _MetaChip extends StatelessWidget {
+  const _MetaChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    this.fontWeight,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final FontWeight? fontWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelMedium
+        ?.copyWith(color: color, fontWeight: fontWeight);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
+      ],
+    );
   }
 }

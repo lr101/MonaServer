@@ -269,100 +269,110 @@ class _MapHomeState extends ConsumerState<MapHome>
                         selectedPin.latitude,
                         selectedPin.longitude,
                       ),
-                      width: 68,
-                      height: 78,
+                      width: 76,
+                      height: 86,
                       alignment: Alignment.topCenter,
-                      child: IgnorePointer(
-                        child: Builder(
-                          builder: (context) {
-                            final theme = Theme.of(context);
-                            final colors = theme.colorScheme;
-                            final isLight =
-                                theme.brightness == Brightness.light;
-                            final accent = colors.primaryContainer;
-                            return SizedBox(
-                              width: 68,
-                              height: 78,
-                              child: Stack(
-                                alignment: Alignment.topCenter,
-                                clipBehavior: Clip.none,
-                                children: [
-                                  Positioned(
-                                    bottom: 0,
-                                    child: Container(
-                                      width: 14,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(
-                                          alpha: isLight ? 0.28 : 0.55,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    bottom: 3,
-                                    child: CustomPaint(
-                                      size: const Size(20, 14),
-                                      painter: _SelectedPinTipPainter(
-                                        fillColor: accent,
-                                      ),
-                                    ),
-                                  ),
-                                  Positioned(
-                                    top: 4,
-                                    child: Container(
-                                      width: 60,
-                                      height: 60,
-                                      padding: const EdgeInsets.all(3),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: accent,
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: accent.withValues(
-                                              alpha: isLight ? 0.42 : 0.50,
-                                            ),
-                                            blurRadius: 14,
-                                            spreadRadius: 2,
-                                          ),
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: isLight ? 0.22 : 0.48,
-                                            ),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 3),
-                                          ),
-                                        ],
-                                      ),
+                      child: Semantics(
+                        button: true,
+                        label: 'View details',
+                        child: GestureDetector(
+                          onTap: () => context.pushNamed(
+                            'viewImage',
+                            pathParameters: {'id': selectedPin.pinId},
+                          ),
+                          child: Builder(
+                            builder: (context) {
+                              final theme = Theme.of(context);
+                              final colors = theme.colorScheme;
+                              final isLight =
+                                  theme.brightness == Brightness.light;
+                              final accent = colors.primaryContainer;
+                              return SizedBox(
+                                width: 76,
+                                height: 86,
+                                child: Stack(
+                                  alignment: Alignment.topCenter,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    Positioned(
+                                      bottom: 0,
                                       child: Container(
-                                        padding: const EdgeInsets.all(2),
+                                        width: 14,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: Colors.black.withValues(
+                                            alpha: isLight ? 0.28 : 0.55,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      bottom: 3,
+                                      child: CustomPaint(
+                                        size: const Size(20, 14),
+                                        painter: _SelectedPinTipPainter(
+                                          fillColor: accent,
+                                        ),
+                                      ),
+                                    ),
+                                    Positioned(
+                                      top: 4,
+                                      child: Container(
+                                        width: 68,
+                                        height: 68,
+                                        padding: const EdgeInsets.all(3),
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: isLight
-                                              ? Colors.white
-                                              : colors.surfaceContainerLowest,
+                                          color: accent,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: accent.withValues(
+                                                alpha: isLight ? 0.42 : 0.50,
+                                              ),
+                                              blurRadius: 14,
+                                              spreadRadius: 2,
+                                            ),
+                                            BoxShadow(
+                                              color: Colors.black.withValues(
+                                                alpha: isLight ? 0.22 : 0.48,
+                                              ),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 3),
+                                            ),
+                                          ],
                                         ),
-                                        child: ClipOval(
-                                          child: RemotePinImage(
-                                            pinId: selectedPin.pinId,
-                                            photoId: selectedPin.photoId,
-                                            thumbnailUrl:
-                                                selectedPin.photoThumbnailUrl,
-                                            imageUrl: selectedPin.photoUrl,
-                                            blurhash: selectedPin.imageBlurhash,
-                                            fit: BoxFit.cover,
+                                        child: Container(
+                                          padding: const EdgeInsets.all(2),
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: isLight
+                                                ? Colors.white
+                                                : colors.surfaceContainerLowest,
+                                          ),
+                                          child: ClipOval(
+                                            child: RemotePinImage(
+                                              pinId: selectedPin.pinId,
+                                              photoId: selectedPin.photoId,
+                                              thumbnailUrl:
+                                                  selectedPin.photoThumbnailUrl,
+                                              imageUrl: selectedPin.photoUrl,
+                                              blurhash:
+                                                  selectedPin.imageBlurhash,
+                                              fit: BoxFit.cover,
+                                              alignment: Alignment.center,
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ),
