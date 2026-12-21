@@ -16,4 +16,13 @@ void main() {
     expect(html, contains('background-color: #000000;'));
     expect(manifest, contains('"theme_color": "#000000"'));
   });
+
+  test('web shell captures browser install prompt events early', () {
+    final html = File('web/index.html').readAsStringSync();
+
+    expect(html, contains('apple-mobile-web-app-capable'));
+    expect(html, contains('beforeinstallprompt'));
+    expect(html, contains('appinstalled'));
+    expect(html, contains('window.__stickItPwaInstall'));
+  });
 }
