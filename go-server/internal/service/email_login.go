@@ -165,8 +165,10 @@ type LoginLinkDeliveryEnqueuer interface {
 // campaign request binds issuance to an active campaign revision and a stable
 // send ID, while the single-user path keeps the standard email content.
 type LoginLinkIssueRequest struct {
-	AccountID        uuid.UUID
-	ActorID          *uuid.UUID
+	AccountID uuid.UUID
+	// ByAdmin marks an operator request. It is audited, and a single-user
+	// request may target the account's current unverified address.
+	ByAdmin          bool
 	Template         *LoginLinkEmailTemplate
 	CampaignID       uuid.UUID
 	CampaignRevision int64
@@ -760,7 +762,7 @@ func (s *EmailLogin) IssueLoginLink(ctx context.Context, request LoginLinkIssueR
 		if state == nil {
 			return ErrInvalidEmailLink
 		}
-		if state.Email == nil || (!state.EmailConfirmed && (hasCampaignContext || request.ActorID == nil)) {
+		if state.Email == nil || (!state.EmailConfirmed && (hasCampaignContext || !request.ByAdmin)) {
 			return ErrInvalidEmailLink
 		}
 		canonical := db.CanonicalEmail(*state.Email)
@@ -770,7 +772,7 @@ func (s *EmailLogin) IssueLoginLink(ctx context.Context, request LoginLinkIssueR
 		}
 		user, err := tx.GetUserByID(ctx, request.AccountID)
 		validEmail := ownedEmailMatches(state, claim, canonical, request.AccountID)
-		allowUnverified := !state.EmailConfirmed && !hasCampaignContext && request.ActorID != nil
+		allowUnverified := !state.EmailConfirmed && !hasCampaignContext && request.ByAdmin
 		if allowUnverified {
 			validEmail = adminLoginEmailMatches(state, claim, canonical, request.AccountID)
 		}
@@ -778,7 +780,7 @@ func (s *EmailLogin) IssueLoginLink(ctx context.Context, request LoginLinkIssueR
 			return ErrInvalidEmailLink
 		}
 		result, err = s.issueLoginLinkLocked(ctx, tx, state, user, claim, canonical, adminLoginLinkTokenTTL, adminLoginPayloadTTL, emailTemplate, actionTokenID, allowUnverified)
-		if err != nil || result == nil || request.ActorID == nil {
+		if err != nil || result == nil || !request.ByAdmin {
 			return err
 		}
 		var metadata []byte
@@ -793,7 +795,7 @@ func (s *EmailLogin) IssueLoginLink(ctx context.Context, request LoginLinkIssueR
 			}
 		}
 		return tx.CreateAuditEvent(ctx, db.AuditEventParams{
-			ID: uuid.New(), ActorID: request.ActorID, TargetAccountID: &request.AccountID,
+			ID: uuid.New(), TargetAccountID: &request.AccountID,
 			Action: "admin_login_link_queued", Metadata: metadata,
 		})
 	})

@@ -186,7 +186,7 @@ source ../.env.test
 set +a
 # Required for report quotas. Keep a stable local value in .env.test if this
 # API is restarted during the same test session.
-export ADMIN_SESSION_HMAC_KEY="${ADMIN_SESSION_HMAC_KEY:-$(openssl rand -hex 32)}"
+export REPORT_HMAC_KEY="${REPORT_HMAC_KEY:-$(openssl rand -hex 32)}"
 DATABASE_URL="postgres://${TEST_DB_USER}:${TEST_DB_PASSWORD}@127.0.0.1:5432/${TEST_DB_NAME}?sslmode=disable" \
 RUSTFS_ENDPOINT='127.0.0.1:9100' \
 RUSTFS_EXTERNAL_ENDPOINT='127.0.0.1:9100' \

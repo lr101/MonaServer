@@ -116,8 +116,8 @@ func NewCampaignService(store CampaignStore) *CampaignService {
 	return &CampaignService{store: store, now: time.Now}
 }
 
-func (s *CampaignService) List(ctx context.Context, actor AdminActor, request CampaignListRequest) (*CampaignPage, error) {
-	if err := s.require(actor, "campaigns.read"); err != nil {
+func (s *CampaignService) List(ctx context.Context, request CampaignListRequest) (*CampaignPage, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	if request.Limit == 0 {
@@ -153,8 +153,8 @@ func (s *CampaignService) List(ctx context.Context, actor AdminActor, request Ca
 	return page, nil
 }
 
-func (s *CampaignService) Get(ctx context.Context, actor AdminActor, id uuid.UUID) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.read"); err != nil {
+func (s *CampaignService) Get(ctx context.Context, id uuid.UUID) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	if id == uuid.Nil {
@@ -170,8 +170,8 @@ func (s *CampaignService) Get(ctx context.Context, actor AdminActor, id uuid.UUI
 	return cloneCampaign(*campaign), nil
 }
 
-func (s *CampaignService) Create(ctx context.Context, actor AdminActor, input CampaignCreateInput) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Create(ctx context.Context, input CampaignCreateInput) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	name, body := strings.TrimSpace(input.Name), strings.TrimSpace(input.Body)
@@ -182,12 +182,12 @@ func (s *CampaignService) Create(ctx context.Context, actor AdminActor, input Ca
 	now := s.now().UTC()
 	return s.store.CreateCampaign(ctx, Campaign{
 		ID: uuid.New(), Name: name, Channel: input.Channel, Subject: subject, Title: title,
-		Body: body, Status: input.Status, Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedByUserID: uuidPointer(actor.ID),
+		Body: body, Status: input.Status, Revision: 1, CreatedAt: now, UpdatedAt: now,
 	})
 }
 
-func (s *CampaignService) Update(ctx context.Context, actor AdminActor, input CampaignUpdateInput) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Update(ctx context.Context, input CampaignUpdateInput) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	name, body := strings.TrimSpace(input.Name), strings.TrimSpace(input.Body)
@@ -218,8 +218,8 @@ func (s *CampaignService) Update(ctx context.Context, actor AdminActor, input Ca
 	return updated, nil
 }
 
-func (s *CampaignService) Archive(ctx context.Context, actor AdminActor, input CampaignRevisionInput) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Archive(ctx context.Context, input CampaignRevisionInput) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	if input.CampaignID == uuid.Nil || input.ExpectedRevision < 1 {
@@ -247,8 +247,8 @@ func (s *CampaignService) Archive(ctx context.Context, actor AdminActor, input C
 	return result, nil
 }
 
-func (s *CampaignService) Delete(ctx context.Context, actor AdminActor, input CampaignRevisionInput) error {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Delete(ctx context.Context, input CampaignRevisionInput) error {
+	if err := s.available(); err != nil {
 		return err
 	}
 	if input.CampaignID == uuid.Nil || input.ExpectedRevision < 1 {
@@ -274,15 +274,9 @@ func (s *CampaignService) Delete(ctx context.Context, actor AdminActor, input Ca
 	return nil
 }
 
-func (s *CampaignService) require(actor AdminActor, capability string) error {
+func (s *CampaignService) available() error {
 	if s == nil || s.store == nil {
 		return ErrAdminRepositoryAbsent
-	}
-	if !actor.Valid() {
-		return ErrAudienceUnauthorized
-	}
-	if !actor.Can(capability) {
-		return ErrAudienceForbidden
 	}
 	return nil
 }

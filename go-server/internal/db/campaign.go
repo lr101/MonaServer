@@ -35,7 +35,7 @@ type CampaignParams struct {
 	Title           *string
 	Body            string
 	Status          string
-	CreatedByUserID uuid.UUID
+	CreatedByUserID *uuid.UUID
 }
 
 type CampaignUpdate struct {
@@ -61,12 +61,12 @@ func campaignFromRow(row dbgen.Campaign) Campaign {
 }
 
 func (q *Queries) CreateCampaign(ctx context.Context, params CampaignParams) (*Campaign, error) {
-	if params.ID == uuid.Nil || params.CreatedByUserID == uuid.Nil {
+	if params.ID == uuid.Nil {
 		return nil, ErrInvalidJob
 	}
 	row, err := q.g.CreateCampaign(ctx, dbgen.CreateCampaignParams{
 		ID: pgUUID(params.ID), Name: params.Name, Channel: params.Channel, Subject: pgText(params.Subject), Title: pgText(params.Title),
-		Body: params.Body, Status: params.Status, CreatedByUserID: pgUUID(params.CreatedByUserID),
+		Body: params.Body, Status: params.Status, CreatedByUserID: pgUUIDPtr(params.CreatedByUserID),
 	})
 	if err != nil {
 		return nil, err

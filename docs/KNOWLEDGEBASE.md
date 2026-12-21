@@ -12,7 +12,7 @@ wire contracts, runtime configuration, and detailed procedures.
 | OpenAPI contract and generated API workflow | [`api/openapi.yaml`](../api/openapi.yaml), [`api/AGENTS.md`](../api/AGENTS.md) |
 | Go configuration and API runtime | [`go-server/README.md`](../go-server/README.md) |
 | Flutter structure and lifecycle | [`flutter/ARCHITECTURE.md`](../flutter/ARCHITECTURE.md) |
-| Admin web scope and first-admin setup | [`admin-web/README.md`](../admin-web/README.md) |
+| Admin web scope and email sending | [`admin-web/README.md`](../admin-web/README.md) |
 | Local API, database, object-store, and browser stack | [`AGENT_LOCAL_STACK.md`](AGENT_LOCAL_STACK.md) |
 | Compose deployment and upgrades | [`DEPLOYMENT.md`](DEPLOYMENT.md) |
 | Build and CI cache behavior | [`BUILD_SPEED.md`](BUILD_SPEED.md) |
@@ -74,10 +74,8 @@ count, but cross-origin requests can still require browser preflights.
 
 ### Admin boundary
 
-`admin-web/` is a static sibling app with its own admin session. It uses the
-opaque admin cookie and in-memory CSRF value; it does not use consumer JWTs.
-Authorization is enforced by the Go server, so UI capability checks are only
-for presentation. Email and Push campaign records save content; the Login
-action sends one-time login links. General campaign delivery and the admin bulk
-job worker are not part of the current admin-web scope. See the
+`admin-web/` is a React app without a login. The Go server exposes the admin API
+on a separate listener that is not reachable through the public web listener, so
+the VPN is the access boundary. Emails carry one-time login links that are valid
+for 24 hours. See the
 [admin guide](../admin-web/README.md) and [server configuration](../go-server/README.md).

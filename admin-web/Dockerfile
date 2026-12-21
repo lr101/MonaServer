@@ -1,8 +1,13 @@
-FROM nginx:alpine
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . ./
+RUN npm run build
 
+FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY index.html /usr/share/nginx/html/index.html
-COPY src /usr/share/nginx/html/src
+COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80
 

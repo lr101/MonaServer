@@ -2,39 +2,35 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-func TestProductionAdminUserUpdateChangesEmailAndSecurityState(t *testing.T) {
+func TestAdminUserUpdateChangesEmailAndSecurityState(t *testing.T) {
 	q, auth, _, _, _, _, _, _, _ := setupServices(t)
 	ctx := context.Background()
 	pair, err := auth.Signup(ctx, "admin_edit_target", "password123", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	actorID := createTestUser(t, auth, "admin_edit_actor")
-	store := NewProductionAdminStore(q, serviceTestEmail(t))
-	users := NewAdminUserService(store)
-	users.SetRecentMFATTL(5 * time.Minute)
-	actor := AdminActor{
-		ID: actorID, Capabilities: []string{"users.write"},
-		RecentMFAAt: timePtrForAdminUserTest(time.Now().UTC()), RecentMFAAction: "users.write",
-	}
+	users := NewAdminUserService(NewProductionAdminStore(q, serviceTestEmail(t)))
 	initial, err := q.GetAdminRuntimeAccount(ctx, pair.UserID)
 	if err != nil || initial == nil {
 		t.Fatalf("load initial target: %#v, err=%v", initial, err)
 	}
-	expectedAuthGeneration := initial.AuthGeneration
+	staleGeneration := initial.AuthGeneration
 
 	newEmail := "admin-edit-target@example.com"
 	newUsername := "admin_edit_target_renamed"
 	optOut := true
-	updated, err := users.Update(ctx, actor, pair.UserID, AdminUserUpdate{
-		ExpectedAuthGeneration: &expectedAuthGeneration,
+	updated, err := users.Update(ctx, pair.UserID, AdminUserUpdate{
+		ExpectedAuthGeneration: &staleGeneration,
 		Username:               &newUsername, Email: &newEmail, CommunicationOptOut: &optOut,
 	})
 	if err != nil {
@@ -43,14 +39,17 @@ func TestProductionAdminUserUpdateChangesEmailAndSecurityState(t *testing.T) {
 	if updated.Username != newUsername || updated.Email == nil || *updated.Email != newEmail || updated.EmailVerified || !updated.CommunicationOptOut {
 		t.Fatalf("updated profile = %#v", updated)
 	}
-	expectedAuthGeneration = updated.AuthGeneration
+	generation := updated.AuthGeneration
 	stored, err := q.GetUserByID(ctx, pair.UserID)
 	if err != nil || stored == nil || stored.EmailConfirmationUrl == nil || stored.AuthGeneration < 1 {
 		t.Fatalf("stored email confirmation/generation = %#v, err=%v", stored, err)
 	}
+	if _, err := users.Update(ctx, pair.UserID, AdminUserUpdate{ExpectedAuthGeneration: &staleGeneration, PushOptedOut: &optOut}); !errors.Is(err, apperrors.ErrConflict) {
+		t.Fatalf("stale update error = %v, want conflict", err)
+	}
 
 	compromised := "compromised"
-	updated, err = users.Update(ctx, actor, pair.UserID, AdminUserUpdate{ExpectedAuthGeneration: &expectedAuthGeneration, SecurityState: &compromised})
+	updated, err = users.Update(ctx, pair.UserID, AdminUserUpdate{ExpectedAuthGeneration: &generation, SecurityState: &compromised})
 	if err != nil {
 		t.Fatalf("update security state: %v", err)
 	}
@@ -67,7 +66,7 @@ func TestProductionAdminUserUpdateChangesEmailAndSecurityState(t *testing.T) {
 	}
 	updatedEvents := 0
 	for _, event := range audit {
-		if event.Action == "admin_user_updated" && event.TargetAccountID != nil && *event.TargetAccountID == pair.UserID {
+		if event.Action == "admin_user_updated" && event.TargetAccountID != nil && *event.TargetAccountID == pair.UserID && event.ActorID == nil {
 			updatedEvents++
 		}
 	}
@@ -76,10 +75,37 @@ func TestProductionAdminUserUpdateChangesEmailAndSecurityState(t *testing.T) {
 	}
 }
 
-func TestProductionAdminUserPermissionUpdatePersistsAndRevokesSessions(t *testing.T) {
+func TestAdminUserModeratorToggleCreatesAndRevokesMembership(t *testing.T) {
 	q, auth, _, _, _, _, _, _, _ := setupServices(t)
 	ctx := context.Background()
-	pair, err := auth.Signup(ctx, "admin_permission_target", "password123", nil)
+	pair, err := auth.Signup(ctx, "admin_moderator_target", "password123", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	users := NewAdminUserService(NewProductionAdminStore(q))
+	set := func(enabled bool) *AdminUser {
+		t.Helper()
+		current, err := users.Get(ctx, pair.UserID)
+		if err != nil {
+			t.Fatalf("get user: %v", err)
+		}
+		updated, err := users.Update(ctx, pair.UserID, AdminUserUpdate{ExpectedAuthGeneration: &current.AuthGeneration, IsAdmin: &enabled})
+		if err != nil {
+			t.Fatalf("set moderator %t: %v", enabled, err)
+		}
+		return updated
+	}
+	for _, enabled := range []bool{true, false, true} {
+		if updated := set(enabled); updated.IsAdmin != enabled {
+			t.Fatalf("moderator = %t, want %t", updated.IsAdmin, enabled)
+		}
+	}
+}
+
+func TestAdminUserModeratorTogglePreservesExistingMembershipData(t *testing.T) {
+	q, auth, _, _, _, _, _, _, _ := setupServices(t)
+	ctx := context.Background()
+	pair, err := auth.Signup(ctx, "admin_existing_moderator", "password123", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,69 +117,14 @@ func TestProductionAdminUserPermissionUpdatePersistsAndRevokesSessions(t *testin
 	}); err != nil {
 		t.Fatalf("seed admin membership: %v", err)
 	}
-	membershipBefore, err := q.GetAdminMembership(ctx, pair.UserID)
-	if err != nil || membershipBefore == nil {
-		t.Fatalf("load seeded membership: %#v, err=%v", membershipBefore, err)
-	}
-	sessionHash := []byte("admin-permission-session-hash")
-	now := time.Now().UTC()
-	if err := q.CreateAdminSession(ctx, db.AdminSessionParams{
-		ID: uuid.New(), SessionHash: sessionHash, UserID: pair.UserID, CSRFHash: []byte("csrf-hash"),
-		State: "authenticated", AuthGeneration: 0, IdleExpiresAt: now.Add(time.Minute), AbsoluteExpiresAt: now.Add(time.Hour),
-	}); err != nil {
-		t.Fatalf("seed admin session: %v", err)
-	}
-	actorID := createTestUser(t, auth, "admin_permission_actor")
 	users := NewAdminUserService(NewProductionAdminStore(q))
-	users.SetRecentMFATTL(5 * time.Minute)
-	actor := AdminActor{
-		ID: actorID, Capabilities: []string{"superadmin"}, RecentMFAAt: timePtrForAdminUserTest(now), RecentMFAAction: "users.write",
-	}
-	expectedAuthGeneration := int64(0)
-	permissions := []string{"superadmin"}
-	updated, err := users.Update(ctx, actor, pair.UserID, AdminUserUpdate{
-		ExpectedAuthGeneration: &expectedAuthGeneration, AdminPermissions: &permissions,
-	})
-	if err != nil {
-		t.Fatalf("update admin permissions: %v", err)
-	}
-	if !updated.IsAdmin || len(updated.AdminPermissions) != 1 || updated.AdminPermissions[0] != "superadmin" {
-		t.Fatalf("updated membership projection = %#v", updated)
-	}
-	optOut := true
-	updated, err = users.Update(ctx, actor, pair.UserID, AdminUserUpdate{
-		ExpectedAuthGeneration: &expectedAuthGeneration, PushOptedOut: &optOut,
-	})
-	if err != nil || len(updated.AdminPermissions) != 1 || updated.AdminPermissions[0] != "superadmin" {
-		t.Fatalf("ordinary user edit lost permission projection: %#v, err=%v", updated, err)
-	}
-	regularActor := actor
-	regularActor.Capabilities = []string{"users.write"}
-	updated, err = users.Update(ctx, regularActor, pair.UserID, AdminUserUpdate{
-		ExpectedAuthGeneration: &expectedAuthGeneration, CommunicationOptOut: adminUserBoolPtr(true),
-	})
-	if err != nil || updated.AdminPermissions != nil {
-		t.Fatalf("regular admin update response exposed permissions: %#v, err=%v", updated, err)
+	generation := int64(0)
+	enabled := true
+	if _, err := users.Update(ctx, pair.UserID, AdminUserUpdate{ExpectedAuthGeneration: &generation, IsAdmin: &enabled}); err != nil {
+		t.Fatalf("enable moderator: %v", err)
 	}
 	membership, err := q.GetAdminMembership(ctx, pair.UserID)
-	if err != nil || membership == nil || len(membership.Permissions) != 1 || membership.Permissions[0] != "superadmin" {
-		t.Fatalf("stored membership = %#v, err=%v", membership, err)
-	}
-	if string(membership.TotpSecretCiphertext) != string(membershipBefore.TotpSecretCiphertext) || membership.TotpKeyID == nil || *membership.TotpKeyID != keyID {
-		t.Fatalf("permission update changed MFA enrollment: before=%#v after=%#v", membershipBefore, membership)
-	}
-	session, err := q.GetAdminSessionByHash(ctx, sessionHash)
-	if err != nil || session == nil || session.RevokedAt == nil {
-		t.Fatalf("permission-edited session = %#v, err=%v; want revoked", session, err)
-	}
-	adminPermissionsVisible, err := users.Get(ctx, actor, pair.UserID)
-	if err != nil || adminPermissionsVisible == nil || len(adminPermissionsVisible.AdminPermissions) != 1 {
-		t.Fatalf("superadmin read-back = %#v, err=%v", adminPermissionsVisible, err)
-	}
-	permissionsHidden, err := users.Get(ctx, AdminActor{ID: actorID, Capabilities: []string{"users.read"}}, pair.UserID)
-	if err != nil || permissionsHidden == nil || permissionsHidden.AdminPermissions != nil {
-		t.Fatalf("ordinary admin read-back = %#v, err=%v; permissions should be redacted", permissionsHidden, err)
+	if err != nil || membership == nil || len(membership.Permissions) != 1 || membership.TotpKeyID == nil || string(membership.TotpSecretCiphertext) != "encrypted-totp" {
+		t.Fatalf("membership = %#v, err=%v; want existing data preserved", membership, err)
 	}
 }
-
-func timePtrForAdminUserTest(value time.Time) *time.Time { return &value }

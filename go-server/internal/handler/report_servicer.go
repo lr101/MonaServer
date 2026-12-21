@@ -14,7 +14,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
-	"github.com/lrprojects/monaserver/internal/middleware"
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
@@ -200,8 +199,6 @@ func validLegacyReportFields(report, message string) bool {
 }
 
 // AdminReportsServicer implements the v3 report inbox and review workflow.
-// The middleware normally supplies the capability-checked admin principal;
-// the explicit checks here keep direct servicer use fail-closed as well.
 type AdminReportsServicer struct {
 	q       *db.Queries
 	reports *service.ReportService
@@ -225,11 +222,8 @@ func NewAdminReportServicer(q *db.Queries, reports ...*service.ReportService) *A
 }
 
 func (s *AdminReportsServicer) ListAdminReports(ctx context.Context, cursor string, limit int32, status genserver.AdminReportStatus, search string) (genserver.ImplResponse, error) {
-	if _, err := requireReportAdmin(ctx, "reports.read"); err != nil {
-		return reportErrorResponse(ctx, err), nil
-	}
 	if s == nil || s.reports == nil {
-		return reportErrorResponse(ctx, service.ErrAdminUnavailable), nil
+		return reportErrorResponse(ctx, service.ErrAdminRepositoryAbsent), nil
 	}
 	if limit <= 0 {
 		limit = 25
@@ -246,11 +240,8 @@ func (s *AdminReportsServicer) ListAdminReports(ctx context.Context, cursor stri
 }
 
 func (s *AdminReportsServicer) GetAdminReport(ctx context.Context, reportID string, _ int64) (genserver.ImplResponse, error) {
-	if _, err := requireReportAdmin(ctx, "reports.read"); err != nil {
-		return reportErrorResponse(ctx, err), nil
-	}
 	if s == nil || s.reports == nil {
-		return reportErrorResponse(ctx, service.ErrAdminUnavailable), nil
+		return reportErrorResponse(ctx, service.ErrAdminRepositoryAbsent), nil
 	}
 	id, err := uuid.Parse(strings.TrimSpace(reportID))
 	if err != nil {
@@ -264,11 +255,8 @@ func (s *AdminReportsServicer) GetAdminReport(ctx context.Context, reportID stri
 }
 
 func (s *AdminReportsServicer) ListAdminReportNotes(ctx context.Context, reportID, cursor string, limit int32) (genserver.ImplResponse, error) {
-	if _, err := requireReportAdmin(ctx, "reports.read"); err != nil {
-		return reportErrorResponse(ctx, err), nil
-	}
 	if s == nil || s.reports == nil {
-		return reportErrorResponse(ctx, service.ErrAdminUnavailable), nil
+		return reportErrorResponse(ctx, service.ErrAdminRepositoryAbsent), nil
 	}
 	id, err := uuid.Parse(strings.TrimSpace(reportID))
 	if err != nil {
@@ -285,18 +273,9 @@ func (s *AdminReportsServicer) ListAdminReportNotes(ctx context.Context, reportI
 	return genserver.Response(http.StatusOK, genserver.AdminReportNotePageDto{Items: items, NextCursor: page.NextCursor}), nil
 }
 
-func (s *AdminReportsServicer) UpdateAdminReport(ctx context.Context, reportID, csrf string, request genserver.AdminReportUpdateRequestDto) (genserver.ImplResponse, error) {
-	actor, err := requireReportAdmin(ctx, "reports.review")
-	if err != nil {
-		return reportErrorResponse(ctx, err), nil
-	}
+func (s *AdminReportsServicer) UpdateAdminReport(ctx context.Context, reportID string, request genserver.AdminReportUpdateRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.reports == nil {
-		return reportErrorResponse(ctx, service.ErrAdminUnavailable), nil
-	}
-	if csrf != "" {
-		if principal, ok := middleware.AdminPrincipalFromContext(ctx); !ok || !middleware.CSRFMatches(principal.CSRFHash, csrf) {
-			return reportErrorResponse(ctx, service.ErrAdminInvalidCSRF), nil
-		}
+		return reportErrorResponse(ctx, service.ErrAdminRepositoryAbsent), nil
 	}
 	id, err := uuid.Parse(strings.TrimSpace(reportID))
 	if err != nil {
@@ -312,7 +291,7 @@ func (s *AdminReportsServicer) UpdateAdminReport(ctx context.Context, reportID, 
 		assignee = &value
 	}
 	updated, err := s.reports.Review(ctx, service.ReportReviewInput{
-		ReportID: id, ActorID: actor, ExpectedRevision: request.ExpectedRevision,
+		ReportID: id, ExpectedRevision: request.ExpectedRevision,
 		Status: string(request.Status), AssigneeUserID: assignee, AssigneeSet: assigneeSet, Note: request.Note,
 	})
 	if err != nil {
@@ -325,24 +304,15 @@ func (s *AdminReportsServicer) UpdateAdminReport(ctx context.Context, reportID, 
 	return genserver.Response(http.StatusOK, s.reportDTO(ctx, detail.Report, detail.Notes)), nil
 }
 
-func (s *AdminReportsServicer) AddAdminReportNote(ctx context.Context, reportID, csrf string, request genserver.AdminReportNoteRequestDto) (genserver.ImplResponse, error) {
-	actor, err := requireReportAdmin(ctx, "reports.review")
-	if err != nil {
-		return reportErrorResponse(ctx, err), nil
-	}
+func (s *AdminReportsServicer) AddAdminReportNote(ctx context.Context, reportID string, request genserver.AdminReportNoteRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.reports == nil {
-		return reportErrorResponse(ctx, service.ErrAdminUnavailable), nil
-	}
-	if csrf != "" {
-		if principal, ok := middleware.AdminPrincipalFromContext(ctx); !ok || !middleware.CSRFMatches(principal.CSRFHash, csrf) {
-			return reportErrorResponse(ctx, service.ErrAdminInvalidCSRF), nil
-		}
+		return reportErrorResponse(ctx, service.ErrAdminRepositoryAbsent), nil
 	}
 	id, err := uuid.Parse(strings.TrimSpace(reportID))
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
-	note, err := s.reports.AddNote(ctx, service.ReportNoteInput{ReportID: id, ActorID: actor, Body: request.Text})
+	note, err := s.reports.AddNote(ctx, service.ReportNoteInput{ReportID: id, Body: request.Text})
 	if err != nil {
 		return reportErrorResponse(ctx, err), nil
 	}
@@ -393,24 +363,6 @@ func (s *AdminReportsServicer) noteDTO(note *db.ReportNote) genserver.AdminRepor
 		actor = note.AuthorUserID.String()
 	}
 	return genserver.AdminReportNoteDto{Id: note.ID.String(), ActorUserId: actor, CreatedAt: note.CreatedAt, Text: note.Body}
-}
-
-func requireReportAdmin(ctx context.Context, capability string) (uuid.UUID, error) {
-	principal, ok := middleware.AdminPrincipalFromContext(ctx)
-	if !ok || strings.TrimSpace(principal.UserID) == "" || (principal.State != "" && principal.State != "authenticated") {
-		return uuid.Nil, service.ErrAdminUnauthorized
-	}
-	actor, err := uuid.Parse(principal.UserID)
-	if err != nil || actor == uuid.Nil {
-		return uuid.Nil, service.ErrAdminUnauthorized
-	}
-	if current, present := ctxUserID(ctx); present && current != actor {
-		return uuid.Nil, service.ErrAdminForbidden
-	}
-	if (service.AdminActor{ID: actor, Capabilities: principal.Capabilities}).Can(capability) {
-		return actor, nil
-	}
-	return uuid.Nil, service.ErrAdminForbidden
 }
 
 func reportErrorResponse(ctx context.Context, err error) genserver.ImplResponse {

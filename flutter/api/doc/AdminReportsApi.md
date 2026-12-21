@@ -17,25 +17,20 @@ Method | HTTP request | Description
 
 
 # **addAdminReportNote**
-> AdminReportNoteDto addAdminReportNote(reportId, xCSRFToken, adminReportNoteRequestDto)
+> AdminReportNoteDto addAdminReportNote(reportId, adminReportNoteRequestDto)
 
 Add an administrative report note
 
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminReportsApi();
 final reportId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Report identifier.
-final xCSRFToken = xCSRFToken_example; // String | Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
 final adminReportNoteRequestDto = AdminReportNoteRequestDto(); // AdminReportNoteRequestDto |
 
 try {
-    final result = api_instance.addAdminReportNote(reportId, xCSRFToken, adminReportNoteRequestDto);
+    final result = api_instance.addAdminReportNote(reportId, adminReportNoteRequestDto);
     print(result);
 } catch (e) {
     print('Exception when calling AdminReportsApi->addAdminReportNote: $e\n');
@@ -47,7 +42,6 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **reportId** | **String**| Report identifier. |
- **xCSRFToken** | **String**| Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication. |
  **adminReportNoteRequestDto** | [**AdminReportNoteRequestDto**](AdminReportNoteRequestDto.md)|  |
 
 ### Return type
@@ -56,7 +50,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -73,10 +67,6 @@ Read one report and its notes
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminReportsApi();
 final reportId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Report identifier.
@@ -103,7 +93,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -120,10 +110,6 @@ List all administrative report notes
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminReportsApi();
 final reportId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Report identifier.
@@ -152,7 +138,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -169,10 +155,6 @@ List reports for administrative review
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminReportsApi();
 final cursor = cursor_example; // String | Opaque cursor returned by the preceding page.
@@ -203,7 +185,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -213,25 +195,20 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **updateAdminReport**
-> AdminReportDto updateAdminReport(reportId, xCSRFToken, adminReportUpdateRequestDto)
+> AdminReportDto updateAdminReport(reportId, adminReportUpdateRequestDto)
 
 Apply a revision-checked report transition
 
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminReportsApi();
 final reportId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Report identifier.
-final xCSRFToken = xCSRFToken_example; // String | Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
 final adminReportUpdateRequestDto = AdminReportUpdateRequestDto(); // AdminReportUpdateRequestDto |
 
 try {
-    final result = api_instance.updateAdminReport(reportId, xCSRFToken, adminReportUpdateRequestDto);
+    final result = api_instance.updateAdminReport(reportId, adminReportUpdateRequestDto);
     print(result);
 } catch (e) {
     print('Exception when calling AdminReportsApi->updateAdminReport: $e\n');
@@ -243,7 +220,6 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **reportId** | **String**| Report identifier. |
- **xCSRFToken** | **String**| Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication. |
  **adminReportUpdateRequestDto** | [**AdminReportUpdateRequestDto**](AdminReportUpdateRequestDto.md)|  |
 
 ### Return type
@@ -252,7 +228,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 

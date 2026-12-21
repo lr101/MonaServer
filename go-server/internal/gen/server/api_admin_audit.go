@@ -108,9 +108,9 @@ func (c *AdminAuditAPIController) ListAdminAudit(w http.ResponseWriter, r *http.
 		targetUserIdParam = param
 	} else {
 	}
-	var actionParam AdminActionKind
+	var actionParam string
 	if query.Has("action") {
-		param := AdminActionKind(query.Get("action"))
+		param := query.Get("action")
 
 		actionParam = param
 	} else {

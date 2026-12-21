@@ -220,7 +220,6 @@ func (c *AdminReportsAPIController) UpdateAdminReport(w http.ResponseWriter, r *
 		c.errorHandler(w, r, &RequiredError{"reportId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminReportUpdateRequestDtoParam AdminReportUpdateRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -236,7 +235,7 @@ func (c *AdminReportsAPIController) UpdateAdminReport(w http.ResponseWriter, r *
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.UpdateAdminReport(r.Context(), reportIdParam, xCSRFTokenParam, adminReportUpdateRequestDtoParam)
+	result, err := c.service.UpdateAdminReport(r.Context(), reportIdParam, adminReportUpdateRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -300,7 +299,6 @@ func (c *AdminReportsAPIController) AddAdminReportNote(w http.ResponseWriter, r 
 		c.errorHandler(w, r, &RequiredError{"reportId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminReportNoteRequestDtoParam AdminReportNoteRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -316,7 +314,7 @@ func (c *AdminReportsAPIController) AddAdminReportNote(w http.ResponseWriter, r 
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.AddAdminReportNote(r.Context(), reportIdParam, xCSRFTokenParam, adminReportNoteRequestDtoParam)
+	result, err := c.service.AddAdminReportNote(r.Context(), reportIdParam, adminReportNoteRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

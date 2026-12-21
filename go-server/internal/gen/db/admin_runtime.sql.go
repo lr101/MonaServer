@@ -310,10 +310,14 @@ func (q *Queries) ListAdminRuntimeAccounts(ctx context.Context, arg ListAdminRun
 const listAdminRuntimeAuditEvents = `-- name: ListAdminRuntimeAuditEvents :many
 SELECT id, actor_id, target_account_id, action, reason, outcome, metadata, created_at
 FROM audit_events
-WHERE ($1::uuid IS NULL OR id > $1::uuid)
+WHERE ($1::uuid IS NULL OR (created_at, id) < (
+      SELECT cursor_event.created_at, cursor_event.id
+      FROM audit_events cursor_event
+      WHERE cursor_event.id = $1::uuid
+  ))
   AND ($2::uuid IS NULL OR target_account_id = $2::uuid)
   AND ($3::text = '' OR action = $3::text)
-ORDER BY id ASC
+ORDER BY created_at DESC, id DESC
 LIMIT $4::integer
 `
 

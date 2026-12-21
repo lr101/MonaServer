@@ -28,23 +28,15 @@ type Config struct {
 	EmailLoginCallbackURL string        `mapstructure:"EMAIL_LOGIN_CALLBACK_URL"`
 	WebAdminAPI           bool          `mapstructure:"WEB_ADMIN_API"`
 
-	// Browser-admin authentication. Keys are supplied as hex, base64, or raw
-	// bytes by deployment configuration and are never generated at startup.
-	AdminTOTPEncryptionKey   string        `mapstructure:"ADMIN_TOTP_ENCRYPTION_KEY"`
-	AdminTOTPEncryptionKeyID string        `mapstructure:"ADMIN_TOTP_ENCRYPTION_KEY_ID"`
-	AdminSessionHMACKey      string        `mapstructure:"ADMIN_SESSION_HMAC_KEY"`
-	AdminSessionHMACKeyID    string        `mapstructure:"ADMIN_SESSION_HMAC_KEY_ID"`
-	AdminBootstrapUsername   string        `mapstructure:"ADMIN_BOOTSTRAP_USERNAME"`
-	AdminBootstrapPassword   string        `mapstructure:"ADMIN_BOOTSTRAP_PASSWORD"`
-	AdminBootstrapTOTPSecret string        `mapstructure:"ADMIN_BOOTSTRAP_TOTP_SECRET"`
-	TrustedProxyCIDRs        string        `mapstructure:"TRUSTED_PROXY_CIDRS"`
-	AdminSessionIdleTTL      time.Duration `mapstructure:"ADMIN_SESSION_IDLE_TTL"`
-	AdminSessionAbsoluteTTL  time.Duration `mapstructure:"ADMIN_SESSION_ABSOLUTE_TTL"`
-	AdminChallengeTTL        time.Duration `mapstructure:"ADMIN_CHALLENGE_TTL"`
-	AdminPreAuthTTL          time.Duration `mapstructure:"ADMIN_PREAUTH_TTL"`
-	AdminLoginFailureLimit   int64         `mapstructure:"ADMIN_LOGIN_FAILURE_LIMIT"`
-	AdminLoginIPLimit        int64         `mapstructure:"ADMIN_LOGIN_IP_LIMIT"`
-	AdminLoginGlobalLimit    int64         `mapstructure:"ADMIN_LOGIN_GLOBAL_LIMIT"`
+	// AdminListenAddr is the private admin listener. It has no login, so it
+	// must only be reachable from the VPN.
+	AdminListenAddr string `mapstructure:"ADMIN_LISTEN_ADDR"`
+
+	// ReportHMACKey keys the report submission quotas.
+	ReportHMACKey   string `mapstructure:"REPORT_HMAC_KEY"`
+	ReportHMACKeyID string `mapstructure:"REPORT_HMAC_KEY_ID"`
+
+	TrustedProxyCIDRs string `mapstructure:"TRUSTED_PROXY_CIDRS"`
 
 	// RustFS / object storage
 	RustfsEndpoint         string        `mapstructure:"RUSTFS_ENDPOINT"`
@@ -79,13 +71,7 @@ func Load() (*Config, error) {
 		"APP_MAX_LOGIN_ATTEMPTS",
 		"PUBLIC_EMAIL_LOGIN", "EMAIL_LOGIN_TOKEN_TTL", "EMAIL_LOGIN_HMAC_KEY", "EMAIL_LOGIN_HMAC_KEY_ID",
 		"EMAIL_DELIVERY_KEY", "EMAIL_DELIVERY_KEY_ID", "EMAIL_LOGIN_CALLBACK_URL", "WEB_ADMIN_API",
-		"ADMIN_TOTP_ENCRYPTION_KEY", "ADMIN_TOTP_ENCRYPTION_KEY_ID",
-		"ADMIN_SESSION_HMAC_KEY", "ADMIN_SESSION_HMAC_KEY_ID",
-		"ADMIN_BOOTSTRAP_USERNAME", "ADMIN_BOOTSTRAP_PASSWORD", "ADMIN_BOOTSTRAP_TOTP_SECRET",
-		"TRUSTED_PROXY_CIDRS",
-		"ADMIN_SESSION_IDLE_TTL", "ADMIN_SESSION_ABSOLUTE_TTL", "ADMIN_CHALLENGE_TTL",
-		"ADMIN_PREAUTH_TTL", "ADMIN_LOGIN_FAILURE_LIMIT",
-		"ADMIN_LOGIN_IP_LIMIT", "ADMIN_LOGIN_GLOBAL_LIMIT",
+		"ADMIN_LISTEN_ADDR", "TRUSTED_PROXY_CIDRS",
 		"RUSTFS_ENDPOINT", "RUSTFS_EXTERNAL_ENDPOINT",
 		"RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY",
 		"RUSTFS_BUCKET", "RUSTFS_USE_SSL", "RUSTFS_EXTERNAL_USE_SSL", "RUSTFS_URL_EXPIRY",
@@ -94,6 +80,10 @@ func Load() (*Config, error) {
 	} {
 		_ = v.BindEnv(k)
 	}
+	// Deployments created before the admin login was removed supply the report
+	// key under its old name.
+	_ = v.BindEnv("REPORT_HMAC_KEY", "REPORT_HMAC_KEY", "ADMIN_SESSION_HMAC_KEY")
+	_ = v.BindEnv("REPORT_HMAC_KEY_ID", "REPORT_HMAC_KEY_ID", "ADMIN_SESSION_HMAC_KEY_ID")
 
 	v.SetDefault("PORT", "8080")
 	v.SetDefault("TOKEN_ACCESS_EXPIRY", 15*time.Minute)
@@ -101,18 +91,8 @@ func Load() (*Config, error) {
 	v.SetDefault("APP_MAX_LOGIN_ATTEMPTS", 10)
 	v.SetDefault("PUBLIC_EMAIL_LOGIN", false)
 	v.SetDefault("EMAIL_LOGIN_TOKEN_TTL", 15*time.Minute)
-	// Browser sessions are the authentication boundary for the v2 admin
-	// routes as well as v3. Keep the session bootstrap/login endpoints
-	// available after an upgrade unless an operator explicitly disables the
-	// feature; missing key material still fails closed as unavailable.
 	v.SetDefault("WEB_ADMIN_API", true)
-	v.SetDefault("ADMIN_SESSION_IDLE_TTL", 30*time.Minute)
-	v.SetDefault("ADMIN_SESSION_ABSOLUTE_TTL", 8*time.Hour)
-	v.SetDefault("ADMIN_CHALLENGE_TTL", 5*time.Minute)
-	v.SetDefault("ADMIN_PREAUTH_TTL", 10*time.Minute)
-	v.SetDefault("ADMIN_LOGIN_FAILURE_LIMIT", int64(5))
-	v.SetDefault("ADMIN_LOGIN_IP_LIMIT", int64(100))
-	v.SetDefault("ADMIN_LOGIN_GLOBAL_LIMIT", int64(1000))
+	v.SetDefault("ADMIN_LISTEN_ADDR", "127.0.0.1:8090")
 	v.SetDefault("RUSTFS_BUCKET", "monaserver")
 	v.SetDefault("RUSTFS_USE_SSL", false)
 	v.SetDefault("RUSTFS_URL_EXPIRY", 60*time.Minute)

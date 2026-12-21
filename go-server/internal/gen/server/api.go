@@ -267,12 +267,6 @@ type UsersAPIServicer interface {
 // controllers in this package depend on these contracts until their servicers
 // are implemented and registered behind the corresponding feature flags.
 
-// AdminAudiencesAPIRouter defines the HTTP binding for admin audience operations.
-type AdminAudiencesAPIRouter interface {
-	PreviewAdminAudience(http.ResponseWriter, *http.Request)
-	GetAdminAudience(http.ResponseWriter, *http.Request)
-}
-
 // AdminAuditAPIRouter defines the HTTP binding for admin audit operations.
 type AdminAuditAPIRouter interface {
 	ListAdminAudit(http.ResponseWriter, *http.Request)
@@ -288,19 +282,9 @@ type AdminCampaignsAPIRouter interface {
 	DeleteAdminCampaign(http.ResponseWriter, *http.Request)
 }
 
-// AdminJobsAPIRouter defines the HTTP binding for admin job operations.
-type AdminJobsAPIRouter interface {
-	ListAdminJobs(http.ResponseWriter, *http.Request)
-	CreateAdminJob(http.ResponseWriter, *http.Request)
-	GetAdminJob(http.ResponseWriter, *http.Request)
-	ListAdminJobRecipients(http.ResponseWriter, *http.Request)
-	RetryAdminJob(http.ResponseWriter, *http.Request)
-	CancelAdminJob(http.ResponseWriter, *http.Request)
-}
-
-// AdminMessagesAPIRouter defines the HTTP binding for admin test messages.
-type AdminMessagesAPIRouter interface {
-	SendAdminTestMessage(http.ResponseWriter, *http.Request)
+// AdminMetricsAPIRouter defines the HTTP binding for dashboard metrics.
+type AdminMetricsAPIRouter interface {
+	GetAdminMetrics(http.ResponseWriter, *http.Request)
 }
 
 // AdminReportsAPIRouter defines the HTTP binding for admin report operations.
@@ -310,16 +294,6 @@ type AdminReportsAPIRouter interface {
 	UpdateAdminReport(http.ResponseWriter, *http.Request)
 	ListAdminReportNotes(http.ResponseWriter, *http.Request)
 	AddAdminReportNote(http.ResponseWriter, *http.Request)
-}
-
-// AdminSessionAPIRouter defines the HTTP binding for admin session operations.
-type AdminSessionAPIRouter interface {
-	BootstrapAdminSession(http.ResponseWriter, *http.Request)
-	AdminSessionLogin(http.ResponseWriter, *http.Request)
-	CompleteAdminSessionMfa(http.ResponseWriter, *http.Request)
-	ReauthenticateAdminSession(http.ResponseWriter, *http.Request)
-	LogoutAdminSession(http.ResponseWriter, *http.Request)
-	GetAdminSession(http.ResponseWriter, *http.Request)
 }
 
 // AdminUsersAPIRouter defines the HTTP binding for admin user operations.
@@ -340,25 +314,19 @@ type SessionAuthAPIRouter interface {
 	RevokeOwnSession(http.ResponseWriter, *http.Request)
 }
 
-// AdminAudiencesAPIServicer defines the v3 admin audience service contract.
-type AdminAudiencesAPIServicer interface {
-	PreviewAdminAudience(context.Context, string, AdminAudiencePreviewRequestDto) (ImplResponse, error)
-	GetAdminAudience(context.Context, string, string, int32) (ImplResponse, error)
-}
-
 // AdminAuditAPIServicer defines the v3 admin audit service contract.
 type AdminAuditAPIServicer interface {
-	ListAdminAudit(context.Context, string, int32, string, AdminActionKind) (ImplResponse, error)
+	ListAdminAudit(context.Context, string, int32, string, string) (ImplResponse, error)
 }
 
 // AdminCampaignsAPIServicer defines the v3 admin campaign service contract.
 type AdminCampaignsAPIServicer interface {
 	ListAdminCampaigns(context.Context, string, int32) (ImplResponse, error)
-	CreateAdminCampaign(context.Context, string, AdminCampaignCreateRequestDto) (ImplResponse, error)
+	CreateAdminCampaign(context.Context, AdminCampaignCreateRequestDto) (ImplResponse, error)
 	GetAdminCampaign(context.Context, string) (ImplResponse, error)
-	UpdateAdminCampaign(context.Context, string, string, AdminCampaignUpdateRequestDto) (ImplResponse, error)
-	ArchiveAdminCampaign(context.Context, string, string, AdminCampaignRevisionRequestDto) (ImplResponse, error)
-	DeleteAdminCampaign(context.Context, string, string, AdminCampaignRevisionRequestDto) (ImplResponse, error)
+	UpdateAdminCampaign(context.Context, string, AdminCampaignUpdateRequestDto) (ImplResponse, error)
+	ArchiveAdminCampaign(context.Context, string, AdminCampaignRevisionRequestDto) (ImplResponse, error)
+	DeleteAdminCampaign(context.Context, string, AdminCampaignRevisionRequestDto) (ImplResponse, error)
 }
 
 // GroupPinDesignsAPIServicer defines the group-scoped pin design contract.
@@ -367,48 +335,28 @@ type GroupPinDesignsAPIServicer interface {
 	UpdateGroupPinDesignCatalog(context.Context, string, UpdateGroupPinDesignCatalogDto) (ImplResponse, error)
 }
 
-// AdminJobsAPIServicer defines the v3 admin job service contract.
-type AdminJobsAPIServicer interface {
-	ListAdminJobs(context.Context, string, int32, AdminJobStatus, AdminActionKind) (ImplResponse, error)
-	CreateAdminJob(context.Context, string, string, AdminJobCreateRequestDto) (ImplResponse, error)
-	GetAdminJob(context.Context, string) (ImplResponse, error)
-	ListAdminJobRecipients(context.Context, string, string, int32) (ImplResponse, error)
-	RetryAdminJob(context.Context, string, string, string, AdminJobCommandRequestDto) (ImplResponse, error)
-	CancelAdminJob(context.Context, string, string, string, AdminJobCommandRequestDto) (ImplResponse, error)
-}
-
-// AdminMessagesAPIServicer defines the v3 admin test-message service contract.
-type AdminMessagesAPIServicer interface {
-	SendAdminTestMessage(context.Context, string, AdminTestMessageRequestDto) (ImplResponse, error)
+// AdminMetricsAPIServicer defines the v3 dashboard metrics service contract.
+type AdminMetricsAPIServicer interface {
+	GetAdminMetrics(context.Context) (ImplResponse, error)
 }
 
 // AdminReportsAPIServicer defines the v3 admin report service contract.
 type AdminReportsAPIServicer interface {
 	ListAdminReports(context.Context, string, int32, AdminReportStatus, string) (ImplResponse, error)
 	GetAdminReport(context.Context, string, int64) (ImplResponse, error)
-	UpdateAdminReport(context.Context, string, string, AdminReportUpdateRequestDto) (ImplResponse, error)
+	UpdateAdminReport(context.Context, string, AdminReportUpdateRequestDto) (ImplResponse, error)
 	ListAdminReportNotes(context.Context, string, string, int32) (ImplResponse, error)
-	AddAdminReportNote(context.Context, string, string, AdminReportNoteRequestDto) (ImplResponse, error)
-}
-
-// AdminSessionAPIServicer defines the v3 admin session service contract.
-type AdminSessionAPIServicer interface {
-	BootstrapAdminSession(context.Context) (ImplResponse, error)
-	AdminSessionLogin(context.Context, string, AdminSessionLoginRequestDto) (ImplResponse, error)
-	CompleteAdminSessionMfa(context.Context, string, AdminMfaRequestDto) (ImplResponse, error)
-	ReauthenticateAdminSession(context.Context, string, AdminReauthenticateRequestDto) (ImplResponse, error)
-	LogoutAdminSession(context.Context, string) (ImplResponse, error)
-	GetAdminSession(context.Context) (ImplResponse, error)
+	AddAdminReportNote(context.Context, string, AdminReportNoteRequestDto) (ImplResponse, error)
 }
 
 // AdminUsersAPIServicer defines the v3 admin user service contract.
 type AdminUsersAPIServicer interface {
 	ListAdminUsers(context.Context, string, int32, string, AdminSecurityState, bool, time.Time, time.Time) (ImplResponse, error)
 	GetAdminUser(context.Context, string) (ImplResponse, error)
-	UpdateAdminUser(context.Context, string, string, AdminUserUpdateDto) (ImplResponse, error)
-	VerifyAdminUserEmail(context.Context, string, string) (ImplResponse, error)
-	SendAdminUserLoginLink(context.Context, string, string, AdminLoginLinkCampaignRequestDto) (ImplResponse, error)
-	SendAdminUserPasswordResetLink(context.Context, string, string) (ImplResponse, error)
+	UpdateAdminUser(context.Context, string, AdminUserUpdateDto) (ImplResponse, error)
+	VerifyAdminUserEmail(context.Context, string) (ImplResponse, error)
+	SendAdminUserLoginLink(context.Context, string, AdminLoginLinkCampaignRequestDto) (ImplResponse, error)
+	SendAdminUserPasswordResetLink(context.Context, string) (ImplResponse, error)
 }
 
 // PublicAuthAPIServicer defines the v3 public email authentication contract.

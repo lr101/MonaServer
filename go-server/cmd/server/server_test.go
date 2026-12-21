@@ -71,7 +71,7 @@ func TestNewReportServiceConfigRequiresHMACSecret(t *testing.T) {
 		t.Fatal("report config accepted an empty HMAC secret")
 	}
 
-	reportConfig, err := newReportServiceConfig(&config.Config{AdminSessionHMACKey: "report-secret"})
+	reportConfig, err := newReportServiceConfig(&config.Config{ReportHMACKey: "report-secret"})
 	if err != nil {
 		t.Fatalf("valid report config: %v", err)
 	}
@@ -209,7 +209,6 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 	memberSvc := service.NewMember(q, nil, groupSvc)
 	likeSvc := service.NewLike(q)
 	rankSvc := service.NewRanking(q)
-	notifSvc := service.NewNotification(context.Background(), "")
 
 	authServicer := handler.NewAuthServicer(authSvc, q, mailSvc)
 	groupsServicer := handler.NewGroupsServicer(groupSvc, guardSvc)
@@ -217,11 +216,6 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 	membersServicer := handler.NewMembersServicer(memberSvc, guardSvc)
 	likesServicer := handler.NewLikesServicer(likeSvc, guardSvc)
 	rankingServicer := handler.NewRankingServicer(rankSvc)
-	adminServicer := handler.NewAdminServicer(q, mailSvc, notifSvc)
-	adminAuth := service.NewAdminAuth(q, service.AdminAuthConfig{
-		EncryptionKey: []byte("0123456789abcdef0123456789abcdef"),
-		HMACKey:       []byte("server-test-admin-quota-key"),
-	})
 	reportServicer := handler.NewReportServicer(mailSvc, q, service.ReportServiceConfig{
 		HMACKey:   []byte("server-test-report-quota-key"),
 		HMACKeyID: "server-test-report-v1",
@@ -237,7 +231,6 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 	membersCtrl := genserver.NewMembersAPIController(membersServicer)
 	likesCtrl := genserver.NewLikesAPIController(likesServicer)
 	rankingCtrl := genserver.NewRankingAPIController(rankingServicer)
-	adminCtrl := genserver.NewAdminAPIController(adminServicer)
 	reportCtrl := genserver.NewReportAPIController(reportServicer)
 	publicCtrl := genserver.NewPublicAPIController(publicServicer)
 	usersCtrl := genserver.NewUsersAPIController(usersServicer)
@@ -272,8 +265,7 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 		registerRoutes(r, usersCtrl, alwaysTrue)
 		registerRoutes(r, batchCtrl, alwaysTrue)
 	})
-	registerAdminV2Routes(r, adminCtrl, adminAuth, cfg.WebAdminAPI)
-	registerV3Routes(r, cfg, tok, authSvc, adminAuth, q)
+	registerV3Routes(r, cfg, tok, authSvc, nil, authSvc.Security())
 
 	server := httptest.NewServer(r)
 	testQueriesByServer.Store(server.URL, q)

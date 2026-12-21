@@ -45,7 +45,6 @@ type AdminAuditPage struct {
 
 type AdminAuditStore interface {
 	ListAudit(context.Context, AdminAuditQuery) (AdminAuditPage, error)
-	AppendAudit(context.Context, AdminAuditEvent) error
 }
 
 type AdminAuditService struct {
@@ -54,10 +53,6 @@ type AdminAuditService struct {
 
 func NewAdminAuditService(store AdminAuditStore) *AdminAuditService {
 	return &AdminAuditService{store: store}
-}
-
-func NewAdminAuditLogService(store AdminAuditStore) *AdminAuditService {
-	return NewAdminAuditService(store)
 }
 
 func normalizeAuditQuery(query AdminAuditQuery) (AdminAuditQuery, error) {
@@ -80,15 +75,9 @@ func utf8OrEmpty(value string) bool {
 	return value == "" || validUTF8(value)
 }
 
-func (s *AdminAuditService) List(ctx context.Context, actor AdminActor, cursor string, limit int, targetID, action string) (*AdminAuditPage, error) {
+func (s *AdminAuditService) List(ctx context.Context, cursor string, limit int, targetID, action string) (*AdminAuditPage, error) {
 	if s == nil || s.store == nil {
 		return nil, ErrAdminRepositoryAbsent
-	}
-	if !actor.Valid() {
-		return nil, ErrAudienceUnauthorized
-	}
-	if !actor.Can("audit.read") {
-		return nil, ErrAudienceForbidden
 	}
 	var target *uuid.UUID
 	if strings.TrimSpace(targetID) != "" {
@@ -110,36 +99,6 @@ func (s *AdminAuditService) List(ctx context.Context, actor AdminActor, cursor s
 		page.Items[i] = redactAuditEvent(page.Items[i])
 	}
 	return &page, nil
-}
-
-// Append records an internal administrative operation with the supplied
-// actor bound by the service. Callers cannot forge a different actor by
-// placing one in the event value, and all metadata is redacted before it
-// reaches the persistence boundary.
-func (s *AdminAuditService) Append(ctx context.Context, actor AdminActor, event AdminAuditEvent) error {
-	if s == nil || s.store == nil {
-		return ErrAdminRepositoryAbsent
-	}
-	if !actor.Valid() {
-		return ErrAudienceUnauthorized
-	}
-	if event.ID == uuid.Nil {
-		event.ID = uuid.New()
-	}
-	event.ActorID = &actor.ID
-	if event.OccurredAt.IsZero() {
-		event.OccurredAt = time.Now().UTC()
-	}
-	if event.Action == "" || len([]byte(event.Action)) > 64 || !validUTF8(event.Action) || strings.ContainsAny(event.Action, "\r\n\x00") || len([]byte(event.Outcome)) > 64 || !validUTF8(event.Outcome) || strings.ContainsAny(event.Outcome, "\r\n\x00") {
-		return ErrInvalidAuditQuery
-	}
-	return s.store.AppendAudit(ctx, redactAuditEvent(event))
-}
-
-// Record is a descriptive alias used by operation services that call the
-// append-only audit boundary.
-func (s *AdminAuditService) Record(ctx context.Context, actor AdminActor, event AdminAuditEvent) error {
-	return s.Append(ctx, actor, event)
 }
 
 func redactAuditEvent(event AdminAuditEvent) AdminAuditEvent {
@@ -252,114 +211,4 @@ func decodeAuditCursor(cursor string) (uuid.UUID, error) {
 		return uuid.Nil, ErrInvalidAuditQuery
 	}
 	return id, nil
-}
-
-func (m *MemoryAdminStore) AppendAudit(_ context.Context, event AdminAuditEvent) error {
-	if m == nil || event.ID == uuid.Nil || event.Action == "" || event.OccurredAt.IsZero() {
-		return ErrInvalidAuditQuery
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	event = redactAuditEvent(event)
-	m.Audit = append(m.Audit, event)
-	return nil
-}
-
-func validateJobItemAudit(item AdminJobItemAudit) error {
-	if item.JobID == uuid.Nil || item.ItemID == uuid.Nil || item.ActorID == uuid.Nil || item.TargetID == uuid.Nil || !validOutcome(item.Outcome) || item.Action == "" || len([]byte(item.Action)) > 64 || !validUTF8(item.Action) || strings.ContainsAny(item.Action, "\r\n\x00") {
-		return ErrInvalidAuditQuery
-	}
-	return nil
-}
-
-// recordJobItemAuditLocked appends the redacted item event while the store
-// mutex is held. It is shared by the standalone cancellation path and the
-// atomic item finish path.
-func (m *MemoryAdminStore) recordJobItemAuditLocked(item AdminJobItemAudit) error {
-	if err := validateJobItemAudit(item); err != nil {
-		return err
-	}
-	if m.jobAuditKeys == nil {
-		m.jobAuditKeys = make(map[string]struct{})
-	}
-	key := item.JobID.String() + ":" + item.ItemID.String() + ":" + item.Outcome
-	if _, exists := m.jobAuditKeys[key]; exists {
-		return nil
-	}
-	m.jobAuditKeys[key] = struct{}{}
-	actorID, targetID := item.ActorID, item.TargetID
-	var reason *string
-	if cleaned := safeOptionalReason(item.Reason); cleaned != "" {
-		reason = &cleaned
-	}
-	details := map[string]string{"job_id": item.JobID.String(), "item_id": item.ItemID.String()}
-	if item.OperationID != uuid.Nil {
-		details["operation_id"] = item.OperationID.String()
-	}
-	if item.ErrorCode != "" {
-		details["error_code"] = safeErrorCode(item.ErrorCode)
-	}
-	m.Audit = append(m.Audit, redactAuditEvent(AdminAuditEvent{ID: uuid.New(), ActorID: &actorID, TargetID: &targetID, Action: item.Action, Outcome: item.Outcome, Reason: reason, Details: details, OccurredAt: time.Now().UTC()}))
-	return nil
-}
-
-// RecordJobItemAudit is the in-memory equivalent of the durable outbox append.
-// The composite key makes retries and outbox replays idempotent.
-func (m *MemoryAdminStore) RecordJobItemAudit(_ context.Context, item AdminJobItemAudit) error {
-	if m == nil {
-		return ErrAdminRepositoryAbsent
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.recordJobItemAuditLocked(item)
-}
-
-func (m *MemoryAdminStore) ListAudit(_ context.Context, query AdminAuditQuery) (AdminAuditPage, error) {
-	if m == nil {
-		return AdminAuditPage{}, ErrAdminRepositoryAbsent
-	}
-	query, err := normalizeAuditQuery(query)
-	if err != nil {
-		return AdminAuditPage{}, err
-	}
-	var after uuid.UUID
-	if query.Cursor != "" {
-		after, err = decodeAuditCursor(query.Cursor)
-		if err != nil {
-			return AdminAuditPage{}, err
-		}
-	}
-	m.mu.RLock()
-	events := append([]AdminAuditEvent(nil), m.Audit...)
-	m.mu.RUnlock()
-	sort.Slice(events, func(i, j int) bool {
-		if events[i].OccurredAt.Equal(events[j].OccurredAt) {
-			return events[i].ID.String() > events[j].ID.String()
-		}
-		return events[i].OccurredAt.After(events[j].OccurredAt)
-	})
-	filtered := make([]AdminAuditEvent, 0, len(events))
-	seenCursor := after == uuid.Nil
-	for _, event := range events {
-		if !seenCursor {
-			if event.ID == after {
-				seenCursor = true
-			}
-			continue
-		}
-		if query.TargetID != nil && (event.TargetID == nil || *event.TargetID != *query.TargetID) {
-			continue
-		}
-		if query.Action != "" && event.Action != query.Action {
-			continue
-		}
-		filtered = append(filtered, event)
-	}
-	page := AdminAuditPage{Items: append([]AdminAuditEvent(nil), filtered...)}
-	if len(page.Items) > query.Limit {
-		page.Items = page.Items[:query.Limit]
-		cursor := encodeAuditCursor(page.Items[len(page.Items)-1].ID)
-		page.Next = &cursor
-	}
-	return page, nil
 }
