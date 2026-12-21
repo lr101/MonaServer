@@ -1,7 +1,7 @@
 [tools]
-go = "1.27.4"
-flutter = "3.50.2"
-node = "26.14.0"
+go = "1.27.5"
+flutter = "3.50.3"
+node = "26.15.1"
 oapi-codegen = "2.9.0"
 sqlc = "1.31.1"
 

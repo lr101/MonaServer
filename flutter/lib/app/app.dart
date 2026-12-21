@@ -3,6 +3,7 @@ import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
 import 'package:buff_lisa/app/play_store_update_guard.dart';
 import 'package:buff_lisa/app/routing/app_router.dart';
 import 'package:buff_lisa/features/progression/presentation/xp_gain_banner.dart';
+import 'package:buff_lisa/features/web_install/presentation/web_install_prompt_host.dart';
 import 'package:buff_lisa/util/theme/data/material_theme.dart';
 import 'package:buff_lisa/util/theme/service/theme_state.dart';
 import 'package:flutter/services.dart';
@@ -29,7 +30,10 @@ class MyApp extends ConsumerWidget {
           theme: theme.light(),
           routerConfig: router,
           builder: (context, child) {
-            final content = XpGainBannerHost(child: child!);
+            final content = WebInstallPromptHost(
+              router: router,
+              child: XpGainBannerHost(child: child!),
+            );
             // Most dependencies (flutter_map, flutter_login, select_dialog,
             // webview_flutter, ...) still build on the framework's Material
             // library. The bridge maps this app's material_ui theme and

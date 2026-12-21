@@ -380,6 +380,66 @@ func (s *Pin) BackfillThumbnail(ctx context.Context, pinID uuid.UUID, imageKey s
 	return created, available, nil
 }
 
+// RegenerateThumbnail rebuilds the thumbnail for an existing pin image from its
+// stored original even when a thumbnail object already exists, returning the
+// refreshed thumbnail bytes alongside (created, regenerated, available).
+func (s *Pin) RegenerateThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string) (thumbnail []byte, created, regenerated, available bool, err error) {
+	if s.obj == nil {
+		return nil, false, false, false, nil
+	}
+	thumbnailKey := PinThumbnailKey(imageKey)
+	_, existedBefore, err := s.obj.GetIfExists(ctx, thumbnailKey)
+	if err != nil {
+		return nil, false, false, false, err
+	}
+	if !existedBefore {
+		thumbnail, available, created, err = s.ensurePinThumbnail(ctx, pinID, imageKey, true)
+		if err != nil {
+			return nil, false, false, false, err
+		}
+		if available && imageKey == PinKey(pinID) {
+			s.ensureImageBlurhash(ctx, pinID, thumbnail)
+		}
+		return thumbnail, created, false, available, nil
+	}
+	err = s.q.InTx(ctx, func(q *db.Queries) error {
+		locked, err := q.LockPinForDelete(ctx, pinID)
+		if err != nil {
+			return err
+		}
+		if !locked {
+			return apperrors.ErrNotFound
+		}
+		original, exists, err := s.obj.GetIfExists(ctx, imageKey)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			return nil
+		}
+		thumbnail, err = image.CompressPinThumbnailJPEG(original)
+		if err != nil {
+			return err
+		}
+		if err := s.obj.Put(ctx, thumbnailKey, thumbnail, "image/jpeg"); err != nil {
+			return err
+		}
+		available = true
+		regenerated = true
+		return nil
+	})
+	if err != nil {
+		if errors.Is(err, apperrors.ErrNotFound) {
+			return nil, false, false, false, nil
+		}
+		return nil, false, false, false, err
+	}
+	if available && imageKey == PinKey(pinID) {
+		s.ensureImageBlurhash(ctx, pinID, thumbnail)
+	}
+	return thumbnail, false, regenerated, available, nil
+}
+
 func (s *Pin) ensurePinThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string, ignoreMissingPin bool) ([]byte, bool, bool, error) {
 	thumbnailKey := PinThumbnailKey(imageKey)
 	existingThumbnail, exists, err := s.obj.GetIfExists(ctx, thumbnailKey)

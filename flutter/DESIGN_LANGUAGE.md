@@ -118,12 +118,14 @@ pillarbox), and map-first clarity:
   overlay (bottom sheet on phone; anchored popover beneath the top-right trigger
   on wide desktop).
 - **Selected pin & rankings:** Selecting a pin highlights its marker with an
-  elevated amber teardrop halo and opens a floating preview card (`428 px` max
-  width on wide desktop, up to 2 title lines) with artwork thumbnail, group,
-  age, author, and one dominant `View details` action beside secondary `Open
-  group` and like controls. Rankings sits in a floating bottom-left card on
-  wide desktop and a dock-aligned tray on phone, sized to its content when
-  empty with a forced-refresh retry control.
+  elevated, tappable amber teardrop halo showing the artwork thumbnail once on
+  the map and opens a floating preview card (`428 px` max width on wide desktop,
+  up to 2 title lines) that uses the full card width for description preview,
+  gone status when marked gone, group, age, author, area, and one dominant
+  `View details` action beside secondary `Open group` and like controls.
+  Rankings sits in a floating bottom-left card on wide desktop and a
+  dock-aligned tray on phone, sized to its content when empty with a
+  forced-refresh retry control.
 - **Map contrast:** Unselected markers always paint at least a `2 px` contrast
   outline so dark group images stay legible on dark map tiles. Dark mode
   applies a cool dark-slate raster color filter that preserves street names and

@@ -363,7 +363,7 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
           opacity: _fullReady ? 1 : 0,
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
-              : const Duration(milliseconds: 320),
+              : const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           onEnd: () {
             if (!_fullReady || _previewReleased) return;
@@ -380,9 +380,9 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
             image: image,
             initialAttempt: 1,
             step: 2,
-            fadeInDuration: _fullReady
-                ? const Duration(milliseconds: 320)
-                : Duration.zero,
+            // Outer AnimatedOpacity already owns the cross-fade; disable the
+            // inner fade to avoid nesting two Opacity saveLayer FBOs.
+            fadeInDuration: Duration.zero,
             placeholder: const SizedBox.expand(),
             errorWidget: const SizedBox.expand(),
             onReady: (objectPath) {

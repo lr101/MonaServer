@@ -85,119 +85,150 @@ class _DesktopNavigationRailState extends State<_DesktopNavigationRail> {
         ? colors.primary.withValues(alpha: 0.28)
         : const Color(0xFF3E2B14);
 
-    return ColoredBox(
-      color: colors.surfaceContainerLowest,
-      child: SafeArea(
-        child: NavigationRail(
-          selectedIndex: widget.selectedIndex,
-          onDestinationSelected: widget.onDestinationSelected,
-          extended: expandedRail,
-          minWidth: expandedRail ? 216 : 72,
-          minExtendedWidth: 216,
-          useIndicator: !expandedRail,
-          indicatorColor: expandedRail ? null : activePillBg,
-          indicatorShape: const StadiumBorder(),
-          selectedIconTheme: IconThemeData(color: activeColor, size: 22),
-          unselectedIconTheme: IconThemeData(
-            color: colors.onSurfaceVariant,
-            size: 22,
-          ),
-          selectedLabelTextStyle: TextStyle(
-            fontFamily: 'Signika',
-            fontSize: expandedRail ? 15 : 12,
-            fontWeight: FontWeight.w700,
-            color: activeColor,
-          ),
-          unselectedLabelTextStyle: TextStyle(
-            fontFamily: 'Signika',
-            fontSize: expandedRail ? 15 : 12,
-            fontWeight: FontWeight.w500,
-            color: colors.onSurfaceVariant,
-          ),
-          labelType: expandedRail
-              ? NavigationRailLabelType.none
-              : NavigationRailLabelType.all,
-          backgroundColor: colors.surfaceContainerLowest,
-          leading: canExpand
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),
-                  child: SizedBox(
-                    width: expandedRail ? 192 : null,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (expandedRail) ...[
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              shape: BoxShape.circle,
-                              border: isLight
-                                  ? Border.all(
-                                      color: colors.outlineVariant.withValues(
-                                        alpha: 0.6,
-                                      ),
-                                    )
-                                  : null,
-                            ),
-                            padding: const EdgeInsets.all(2),
-                            child: ClipOval(
-                              child: Image.asset(
-                                'assets/icon/logo-rounded-corners.png',
-                                width: 26,
-                                height: 26,
-                                errorBuilder: (_, _, _) =>
-                                    const SizedBox.shrink(),
+    return RepaintBoundary(
+      child: ColoredBox(
+        color: colors.surfaceContainerLowest,
+        child: SafeArea(
+          child: NavigationRail(
+            selectedIndex: widget.selectedIndex,
+            onDestinationSelected: widget.onDestinationSelected,
+            extended: expandedRail,
+            minWidth: expandedRail ? 216 : 72,
+            minExtendedWidth: 216,
+            useIndicator: !expandedRail,
+            indicatorColor: expandedRail ? null : activePillBg,
+            indicatorShape: const StadiumBorder(),
+            selectedIconTheme: IconThemeData(color: activeColor, size: 22),
+            unselectedIconTheme: IconThemeData(
+              color: colors.onSurfaceVariant,
+              size: 22,
+            ),
+            selectedLabelTextStyle: TextStyle(
+              fontFamily: 'Signika',
+              fontSize: expandedRail ? 15 : 12,
+              fontWeight: FontWeight.w700,
+              color: activeColor,
+            ),
+            unselectedLabelTextStyle: TextStyle(
+              fontFamily: 'Signika',
+              fontSize: expandedRail ? 15 : 12,
+              fontWeight: FontWeight.w500,
+              color: colors.onSurfaceVariant,
+            ),
+            labelType: expandedRail
+                ? NavigationRailLabelType.none
+                : NavigationRailLabelType.all,
+            backgroundColor: colors.surfaceContainerLowest,
+            leading: canExpand
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 10, 14),
+                    child: SizedBox(
+                      width: expandedRail ? 192 : null,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (expandedRail) ...[
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                border: isLight
+                                    ? Border.all(
+                                        color: colors.outlineVariant.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              padding: const EdgeInsets.all(2),
+                              child: ClipOval(
+                                child: Image.asset(
+                                  'assets/icon/logo-rounded-corners.png',
+                                  width: 26,
+                                  height: 26,
+                                  errorBuilder: (_, _, _) =>
+                                      const SizedBox.shrink(),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: Text(
-                              'Stick-It',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 20,
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Stick-It',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 20,
+                                ),
                               ),
+                            ),
+                          ],
+                          IconButton(
+                            tooltip: expandedRail
+                                ? 'Collapse navigation'
+                                : 'Expand navigation',
+                            icon: Icon(
+                              expandedRail ? Icons.menu_open : Icons.menu,
+                            ),
+                            onPressed: () => setState(
+                              () => _railCollapsed = !_railCollapsed,
                             ),
                           ),
                         ],
-                        IconButton(
-                          tooltip: expandedRail
-                              ? 'Collapse navigation'
-                              : 'Expand navigation',
-                          icon: Icon(
-                            expandedRail ? Icons.menu_open : Icons.menu,
-                          ),
-                          onPressed: () =>
-                              setState(() => _railCollapsed = !_railCollapsed),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                )
-              : null,
-          scrollable: true,
-          destinations: [
-            for (final destination in navigationDestinations)
-              if (expandedRail)
-                NavigationRailDestination(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  icon: SizedBox(
-                    width: 192,
-                    height: 44,
-                    child: Padding(
+                  )
+                : null,
+            scrollable: true,
+            destinations: [
+              for (final destination in navigationDestinations)
+                if (expandedRail)
+                  NavigationRailDestination(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    icon: SizedBox(
+                      width: 192,
+                      height: 44,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: Row(
+                          children: [
+                            Icon(
+                              destination.$1,
+                              size: 22,
+                              color: colors.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                destination.$3,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'Signika',
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    selectedIcon: Container(
+                      width: 192,
+                      height: 44,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(
+                        color: activePillBg,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
                       child: Row(
                         children: [
-                          Icon(
-                            destination.$1,
-                            size: 22,
-                            color: colors.onSurfaceVariant,
-                          ),
+                          Icon(destination.$2, size: 22, color: activeColor),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
@@ -207,53 +238,25 @@ class _DesktopNavigationRailState extends State<_DesktopNavigationRail> {
                               style: TextStyle(
                                 fontFamily: 'Signika',
                                 fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                                color: activeColor,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
+                    label: const SizedBox.shrink(),
+                  )
+                else
+                  NavigationRailDestination(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    icon: Icon(destination.$1),
+                    selectedIcon: Icon(destination.$2),
+                    label: Text(destination.$3),
                   ),
-                  selectedIcon: Container(
-                    width: 192,
-                    height: 44,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    decoration: BoxDecoration(
-                      color: activePillBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(destination.$2, size: 22, color: activeColor),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            destination.$3,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontFamily: 'Signika',
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: activeColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  label: const SizedBox.shrink(),
-                )
-              else
-                NavigationRailDestination(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  icon: Icon(destination.$1),
-                  selectedIcon: Icon(destination.$2),
-                  label: Text(destination.$3),
-                ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -306,9 +309,8 @@ class _AdaptiveNavigationState extends State<AdaptiveNavigation> {
                 VerticalDivider(
                   width: 1,
                   thickness: 1,
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withValues(alpha: 0.7),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withValues(alpha: 0.7),
                 ),
               ],
               Expanded(

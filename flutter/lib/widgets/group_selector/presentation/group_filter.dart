@@ -17,6 +17,16 @@ List<String> reorderGroupIds(
   return newOrder;
 }
 
+final Animatable<double> _popoverFadeTween = Tween<double>(
+  begin: 0.0,
+  end: 1.0,
+).chain(CurveTween(curve: Curves.easeOutCubic));
+
+final Animatable<double> _popoverScaleTween = Tween<double>(
+  begin: 0.96,
+  end: 1.0,
+).chain(CurveTween(curve: Curves.easeOutCubic));
+
 class GroupFilterWidget extends ConsumerWidget {
   const GroupFilterWidget({
     super.key,
@@ -131,8 +141,12 @@ class GroupFilterWidget extends ConsumerWidget {
     }
 
     final avatarBg = showLabel
-        ? (isLight ? colors.surfaceContainerLowest : colors.surfaceContainerHigh)
-        : (isLight ? colors.surfaceContainerLowest : colors.surfaceContainerHigh);
+        ? (isLight
+              ? colors.surfaceContainerLowest
+              : colors.surfaceContainerHigh)
+        : (isLight
+              ? colors.surfaceContainerLowest
+              : colors.surfaceContainerHigh);
 
     final content = (compact || showLabel)
         ? Row(
@@ -300,9 +314,7 @@ class GroupFilterWidget extends ConsumerWidget {
   double _calculateWidth(int count, {bool compact = false}) {
     if (count == 0) return 0;
     final maxAvatars = compact ? 2 : 3;
-    final int visibleCount = count > maxAvatars
-        ? (compact ? 3 : 4)
-        : count;
+    final int visibleCount = count > maxAvatars ? (compact ? 3 : 4) : count;
     return 14 + visibleCount * 11.5;
   }
 
@@ -314,8 +326,9 @@ class GroupFilterWidget extends ConsumerWidget {
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        builder: (context) =>
-            _FilterSheetContent(showScopeToggle: showScopeToggle),
+        builder: (context) => RepaintBoundary(
+          child: _FilterSheetContent(showScopeToggle: showScopeToggle),
+        ),
       );
       return;
     }
@@ -353,12 +366,15 @@ class GroupFilterWidget extends ConsumerWidget {
           )
         : 76.0;
 
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: Colors.black.withValues(alpha: 0.14),
-      transitionDuration: const Duration(milliseconds: 170),
+      transitionDuration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 150),
       pageBuilder: (dialogContext, _, _) {
         return Stack(
           children: [
@@ -366,11 +382,13 @@ class GroupFilterWidget extends ConsumerWidget {
               left: defaultLeft,
               top: topOffset,
               width: popoverWidth,
-              child: Material(
-                color: Colors.transparent,
-                child: _FilterSheetContent(
-                  showScopeToggle: showScopeToggle,
-                  isPopover: true,
+              child: RepaintBoundary(
+                child: Material(
+                  color: Colors.transparent,
+                  child: _FilterSheetContent(
+                    showScopeToggle: showScopeToggle,
+                    isPopover: true,
+                  ),
                 ),
               ),
             ),
@@ -378,14 +396,11 @@ class GroupFilterWidget extends ConsumerWidget {
         );
       },
       transitionBuilder: (context, animation, _, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-        );
+        if (reduceMotion) return child;
         return FadeTransition(
-          opacity: curved,
+          opacity: animation.drive(_popoverFadeTween),
           child: ScaleTransition(
-            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            scale: animation.drive(_popoverScaleTween),
             alignment: alignRight ? Alignment.topRight : Alignment.topLeft,
             child: child,
           ),
@@ -420,7 +435,8 @@ class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
     final currentView = widget.showScopeToggle
         ? ref.watch(viewServiceProvider)
         : ViewState.group;
-    final isPersonal = widget.showScopeToggle && currentView == ViewState.personal;
+    final isPersonal =
+        widget.showScopeToggle && currentView == ViewState.personal;
     final allSelected =
         orderedIds.isNotEmpty &&
         orderedIds.every((id) => activeIds.contains(id));
@@ -431,7 +447,8 @@ class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxHeight:
-              MediaQuery.sizeOf(context).height * (widget.isPopover ? 0.66 : 0.72),
+              MediaQuery.sizeOf(context).height *
+              (widget.isPopover ? 0.66 : 0.72),
         ),
         child: Container(
           decoration: BoxDecoration(
@@ -494,7 +511,9 @@ class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          widget.showScopeToggle ? "Map filter" : "Filter groups",
+                          widget.showScopeToggle
+                              ? "Map filter"
+                              : "Filter groups",
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                             fontSize: 18,
@@ -645,134 +664,134 @@ class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
               else
                 Flexible(
                   child: ReorderableListView.builder(
-                  key: const ValueKey('group_filter_reorder_list'),
-                  shrinkWrap: true,
-                  buildDefaultDragHandles: false,
-                  itemCount: orderedIds.length,
-                  proxyDecorator: (child, index, animation) {
-                    return Material(
-                      elevation: 6,
-                      color: Colors.transparent,
-                      shadowColor: Colors.black26,
-                      borderRadius: BorderRadius.circular(16),
-                      child: child,
-                    );
-                  },
-                  onReorderItem: (oldIndex, newIndex) {
-                    final newOrder = reorderGroupIds(
-                      orderedIds,
-                      oldIndex,
-                      newIndex,
-                    );
-                    ref
-                        .read(groupOrderServiceProvider.notifier)
-                        .setList(newOrder);
-                  },
-                  itemBuilder: (context, index) {
-                    final groupId = orderedIds[index];
-                    final groupData = ref
-                        .watch(groupMetadataProvider(groupId))
-                        .value;
-
-                    if (groupData == null) {
-                      return SizedBox.shrink(key: ValueKey('empty_$groupId'));
-                    }
-
-                    final bool isActive = groupData.isActivated;
-
-                    return Container(
-                      key: ValueKey("${groupId}_group_filter_reorder_list"),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      decoration: BoxDecoration(
-                        color: isLight
-                            ? colors.surfaceContainerLow
-                            : colors.surfaceContainerHigh.withValues(
-                                alpha: isActive ? 0.9 : 0.45,
-                              ),
+                    key: const ValueKey('group_filter_reorder_list'),
+                    shrinkWrap: true,
+                    buildDefaultDragHandles: false,
+                    itemCount: orderedIds.length,
+                    proxyDecorator: (child, index, animation) {
+                      return Material(
+                        elevation: 6,
+                        color: Colors.transparent,
+                        shadowColor: Colors.black26,
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: colors.outlineVariant.withValues(
-                            alpha: isActive ? 0.85 : 0.55,
+                        child: child,
+                      );
+                    },
+                    onReorderItem: (oldIndex, newIndex) {
+                      final newOrder = reorderGroupIds(
+                        orderedIds,
+                        oldIndex,
+                        newIndex,
+                      );
+                      ref
+                          .read(groupOrderServiceProvider.notifier)
+                          .setList(newOrder);
+                    },
+                    itemBuilder: (context, index) {
+                      final groupId = orderedIds[index];
+                      final groupData = ref
+                          .watch(groupMetadataProvider(groupId))
+                          .value;
+
+                      if (groupData == null) {
+                        return SizedBox.shrink(key: ValueKey('empty_$groupId'));
+                      }
+
+                      final bool isActive = groupData.isActivated;
+
+                      return Container(
+                        key: ValueKey("${groupId}_group_filter_reorder_list"),
+                        margin: const EdgeInsets.only(bottom: 8),
+                        decoration: BoxDecoration(
+                          color: isLight
+                              ? colors.surfaceContainerLow
+                              : colors.surfaceContainerHigh.withValues(
+                                  alpha: isActive ? 0.9 : 0.45,
+                                ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: colors.outlineVariant.withValues(
+                              alpha: isActive ? 0.85 : 0.55,
+                            ),
                           ),
                         ),
-                      ),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        leading: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 22,
-                              height: 22,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: isActive
-                                    ? colors.primaryContainer
-                                    : Colors.transparent,
-                                border: Border.all(
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          leading: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
                                   color: isActive
                                       ? colors.primaryContainer
-                                      : colors.outline,
-                                  width: 1.8,
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: isActive
+                                        ? colors.primaryContainer
+                                        : colors.outline,
+                                    width: 1.8,
+                                  ),
+                                ),
+                                child: isActive
+                                    ? Icon(
+                                        Icons.check_rounded,
+                                        size: 14,
+                                        color: colors.onPrimaryContainer,
+                                      )
+                                    : null,
+                              ),
+                              const SizedBox(width: 10),
+                              Opacity(
+                                opacity: isActive ? 1.0 : 0.55,
+                                child: SmallProfilePicture.group(
+                                  groupId: groupId,
+                                  radius: 17,
                                 ),
                               ),
-                              child: isActive
-                                  ? Icon(
-                                      Icons.check_rounded,
-                                      size: 14,
-                                      color: colors.onPrimaryContainer,
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(width: 10),
-                            Opacity(
-                              opacity: isActive ? 1.0 : 0.55,
-                              child: SmallProfilePicture.group(
-                                groupId: groupId,
-                                radius: 17,
-                              ),
-                            ),
-                          ],
-                        ),
-                        title: Text(
-                          groupData.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: isActive
-                                ? colors.onSurface
-                                : colors.onSurfaceVariant,
+                            ],
                           ),
-                        ),
-                        onTap: () => _toggleGroup(groupId, isActive),
-                        trailing: ReorderableDragStartListener(
-                          index: index,
-                          child: SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Center(
-                              child: Icon(
-                                Icons.drag_indicator_rounded,
-                                size: 22,
-                                color: colors.onSurfaceVariant.withValues(
-                                  alpha: 0.78,
+                          title: Text(
+                            groupData.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: isActive
+                                  ? colors.onSurface
+                                  : colors.onSurfaceVariant,
+                            ),
+                          ),
+                          onTap: () => _toggleGroup(groupId, isActive),
+                          trailing: ReorderableDragStartListener(
+                            index: index,
+                            child: SizedBox(
+                              width: 40,
+                              height: 40,
+                              child: Center(
+                                child: Icon(
+                                  Icons.drag_indicator_rounded,
+                                  size: 22,
+                                  color: colors.onSurfaceVariant.withValues(
+                                    alpha: 0.78,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
             ],
           ),
         ),

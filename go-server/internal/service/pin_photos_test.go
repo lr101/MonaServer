@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -673,5 +674,40 @@ func TestDeletingPinRemovesItsPhotoUpdateObjects(t *testing.T) {
 	}
 	if len(store.objects) != 0 {
 		t.Fatalf("stored objects after deleting pin = %v, want none", store.objects)
+	}
+}
+
+func TestRegenerateThumbnailRebuildsExistingThumbnail(t *testing.T) {
+	_, auth, _, _, pin, group, _, _, _ := setupServices(t)
+	ctx := context.Background()
+	store := &pinPhotoTestObjectStore{objects: make(map[string][]byte)}
+	_, _, pinID, _ := createPhotoUpdatedTestPin(t, ctx, auth, pin, group, store, "regen_thumb")
+	imageKey := PinKey(pinID)
+	thumbKey := PinThumbnailKey(imageKey)
+	stale := []byte("stale-thumbnail-bytes")
+	store.objects[thumbKey] = stale
+
+	// Default BackfillThumbnail skips existing thumbnails.
+	created, available, err := pin.BackfillThumbnail(ctx, pinID, imageKey)
+	if err != nil {
+		t.Fatalf("BackfillThumbnail: %v", err)
+	}
+	if created || !available {
+		t.Fatalf("BackfillThumbnail = (created=%v, available=%v), want (false, true)", created, available)
+	}
+	if !bytes.Equal(store.objects[thumbKey], stale) {
+		t.Fatal("BackfillThumbnail unexpectedly overwrote existing thumbnail")
+	}
+
+	// RegenerateThumbnail rebuilds the existing thumbnail from the stored original.
+	thumb, created, regenerated, available, err := pin.RegenerateThumbnail(ctx, pinID, imageKey)
+	if err != nil {
+		t.Fatalf("RegenerateThumbnail: %v", err)
+	}
+	if created || !regenerated || !available {
+		t.Fatalf("RegenerateThumbnail = (created=%v, regenerated=%v, available=%v), want (false, true, true)", created, regenerated, available)
+	}
+	if len(thumb) == 0 || bytes.Equal(store.objects[thumbKey], stale) {
+		t.Fatal("RegenerateThumbnail did not replace stale thumbnail bytes")
 	}
 }

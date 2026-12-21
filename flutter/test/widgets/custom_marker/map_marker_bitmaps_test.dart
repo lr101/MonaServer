@@ -238,4 +238,48 @@ void main() {
     );
     expect(identical(bubble(), bubble()), isTrue);
   });
+
+  for (final count in [3, 46, 1234]) {
+    testWidgets('paintBubble matches paintClusterBubble for count $count', (
+      tester,
+    ) async {
+      MapMarkerBitmaps.clear();
+      const margin = MapMarkerBitmaps.bubbleMargin;
+      const canvasSize = Size.square(clusterBubbleHitSize + margin * 2);
+      const primaryContainer = Color(0xFFE88F1D);
+      final expected = _renderPainter(canvasSize, (canvas) {
+        canvas.translate(margin, margin);
+        paintClusterBubble(
+          canvas,
+          count: count,
+          primaryContainer: primaryContainer,
+          textStyle: clusterBubbleTextStyle,
+          textScaler: TextScaler.noScaling,
+          textDirection: TextDirection.ltr,
+        );
+      });
+      final actual = _renderPainter(canvasSize, (canvas) {
+        MapMarkerBitmaps.paintBubble(
+          canvas,
+          center: Offset(
+            margin + clusterBubbleHitSize / 2,
+            margin + clusterBubbleHitSize / 2,
+          ),
+          count: count,
+          primaryContainer: primaryContainer,
+          textStyle: clusterBubbleTextStyle,
+          textScaler: TextScaler.noScaling,
+          textDirection: TextDirection.ltr,
+          devicePixelRatio: _pixelRatio,
+          bitmapPaint: Paint()..filterQuality = FilterQuality.low,
+        );
+      });
+
+      final (mean, strong) = (await tester.runAsync(
+        () => _difference(expected, actual),
+      ))!;
+      expect(mean, lessThan(1.5), reason: 'mean channel difference');
+      expect(strong, lessThan(0.01), reason: 'share of differing pixels');
+    });
+  }
 }

@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#000000">
 
   <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="Stick-It">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
@@ -85,6 +86,110 @@
   </div>
 
   <script>
+    (function () {
+      var deferredPrompt = null;
+      var installed = false;
+      var listeners = [];
+
+      function isStandaloneDisplay() {
+        var standaloneMedia = window.matchMedia && (
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: window-controls-overlay)').matches
+        );
+        return Boolean(standaloneMedia || window.navigator.standalone === true);
+      }
+
+      function notify() {
+        var snapshot = listeners.slice();
+        for (var i = 0; i < snapshot.length; i++) {
+          try {
+            snapshot[i]();
+          } catch (_) {}
+        }
+      }
+
+      installed = isStandaloneDisplay();
+
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        deferredPrompt = event;
+        installed = false;
+        notify();
+      });
+
+      window.addEventListener('appinstalled', function () {
+        deferredPrompt = null;
+        installed = true;
+        notify();
+      });
+
+      if (window.matchMedia) {
+        var mediaQuery = window.matchMedia('(display-mode: standalone)');
+        var onDisplayModeChange = function () {
+          if (isStandaloneDisplay()) {
+            deferredPrompt = null;
+            installed = true;
+          }
+          notify();
+        };
+        if (mediaQuery.addEventListener) {
+          mediaQuery.addEventListener('change', onDisplayModeChange);
+        } else if (mediaQuery.addListener) {
+          mediaQuery.addListener(onDisplayModeChange);
+        }
+      }
+
+      window.__stickItPwaInstall = {
+        isStandalone: function () {
+          return installed || isStandaloneDisplay();
+        },
+        canPrompt: function () {
+          return Boolean(deferredPrompt) && !(installed || isStandaloneDisplay());
+        },
+        prompt: function () {
+          if (!deferredPrompt) {
+            return Promise.resolve('unavailable');
+          }
+          var activePrompt = deferredPrompt;
+          deferredPrompt = null;
+          notify();
+          return Promise.resolve()
+            .then(function () {
+              return activePrompt.prompt();
+            })
+            .then(function () {
+              return activePrompt.userChoice;
+            })
+            .then(function (choice) {
+              var outcome = choice && choice.outcome === 'accepted'
+                ? 'accepted'
+                : 'dismissed';
+              if (outcome === 'accepted') {
+                installed = true;
+              }
+              notify();
+              return outcome;
+            })
+            .catch(function () {
+              notify();
+              return 'unavailable';
+            });
+        },
+        subscribe: function (callback) {
+          if (typeof callback !== 'function') {
+            return function () {};
+          }
+          listeners.push(callback);
+          return function () {
+            var index = listeners.indexOf(callback);
+            if (index !== -1) {
+              listeners.splice(index, 1);
+            }
+          };
+        }
+      };
+    })();
+
     window.addEventListener('flutter-first-frame', function () {
       var splashScreen = document.getElementById('splash-screen');
       if (splashScreen) {
