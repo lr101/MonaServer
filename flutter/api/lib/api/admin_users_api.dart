@@ -229,14 +229,10 @@ class AdminUsersApi {
   /// * [String] userId (required):
   ///   Stable account identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminLoginLinkCampaignRequestDto] adminLoginLinkCampaignRequestDto:
   ///   Optional campaign send context. Omit it to use the standard single-user sign-in message. An administrator may use that selected-user action for an unverified current email on an activated account; campaign sends still require a verified, uniquely owned email. Campaign content is loaded from the active campaign on the server.
   Future<Response> sendAdminUserLoginLinkWithHttpInfo(
-    String userId,
-    String xCSRFToken, {
+    String userId, {
     AdminLoginLinkCampaignRequestDto? adminLoginLinkCampaignRequestDto,
   }) async {
     // ignore: prefer_const_declarations
@@ -249,8 +245,6 @@ class AdminUsersApi {
     final queryParams = <QueryParam>[];
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
-
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
 
     const contentTypes = <String>['application/json'];
 
@@ -272,19 +266,14 @@ class AdminUsersApi {
   /// * [String] userId (required):
   ///   Stable account identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminLoginLinkCampaignRequestDto] adminLoginLinkCampaignRequestDto:
   ///   Optional campaign send context. Omit it to use the standard single-user sign-in message. An administrator may use that selected-user action for an unverified current email on an activated account; campaign sends still require a verified, uniquely owned email. Campaign content is loaded from the active campaign on the server.
   Future<void> sendAdminUserLoginLink(
-    String userId,
-    String xCSRFToken, {
+    String userId, {
     AdminLoginLinkCampaignRequestDto? adminLoginLinkCampaignRequestDto,
   }) async {
     final response = await sendAdminUserLoginLinkWithHttpInfo(
       userId,
-      xCSRFToken,
       adminLoginLinkCampaignRequestDto: adminLoginLinkCampaignRequestDto,
     );
     if (response.statusCode >= HttpStatus.badRequest) {
@@ -294,7 +283,7 @@ class AdminUsersApi {
 
   /// Send one user's password recovery email as an administrator
   ///
-  /// Send a password recovery email to one user's verified email. The user's current password remains active until they complete recovery. Requires recent MFA bound to security.recovery_resend.
+  /// Send a password recovery email to one user's verified email. The user's current password remains active until they complete recovery.
   ///
   /// Note: This method returns the HTTP [Response].
   ///
@@ -302,12 +291,8 @@ class AdminUsersApi {
   ///
   /// * [String] userId (required):
   ///   Stable account identifier.
-  ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
   Future<Response> sendAdminUserPasswordResetLinkWithHttpInfo(
     String userId,
-    String xCSRFToken,
   ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/users/{userId}/password-reset'
@@ -319,8 +304,6 @@ class AdminUsersApi {
     final queryParams = <QueryParam>[];
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
-
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
 
     const contentTypes = <String>[];
 
@@ -337,22 +320,17 @@ class AdminUsersApi {
 
   /// Send one user's password recovery email as an administrator
   ///
-  /// Send a password recovery email to one user's verified email. The user's current password remains active until they complete recovery. Requires recent MFA bound to security.recovery_resend.
+  /// Send a password recovery email to one user's verified email. The user's current password remains active until they complete recovery.
   ///
   /// Parameters:
   ///
   /// * [String] userId (required):
   ///   Stable account identifier.
-  ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
   Future<void> sendAdminUserPasswordResetLink(
     String userId,
-    String xCSRFToken,
   ) async {
     final response = await sendAdminUserPasswordResetLinkWithHttpInfo(
       userId,
-      xCSRFToken,
     );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
@@ -361,7 +339,7 @@ class AdminUsersApi {
 
   /// Edit one user's profile and account status
   ///
-  /// Requires the users.write capability, CSRF, and recent action-bound MFA. Email changes require normal security state with no password reset pending and remain unverified until confirmed; status and password-restriction changes revoke existing credentials and sessions. A stale auth generation returns 409.
+  /// Email changes require normal security state with no password reset pending and remain unverified until confirmed; status and password-restriction changes revoke existing credentials and sessions. A stale auth generation returns 409.
   ///
   /// Note: This method returns the HTTP [Response].
   ///
@@ -370,13 +348,9 @@ class AdminUsersApi {
   /// * [String] userId (required):
   ///   Stable account identifier. This value cannot be changed.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminUserUpdateDto] adminUserUpdateDto (required):
   Future<Response> updateAdminUserWithHttpInfo(
     String userId,
-    String xCSRFToken,
     AdminUserUpdateDto adminUserUpdateDto,
   ) async {
     // ignore: prefer_const_declarations
@@ -388,8 +362,6 @@ class AdminUsersApi {
     final queryParams = <QueryParam>[];
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
-
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
 
     const contentTypes = <String>['application/json'];
 
@@ -406,25 +378,20 @@ class AdminUsersApi {
 
   /// Edit one user's profile and account status
   ///
-  /// Requires the users.write capability, CSRF, and recent action-bound MFA. Email changes require normal security state with no password reset pending and remain unverified until confirmed; status and password-restriction changes revoke existing credentials and sessions. A stale auth generation returns 409.
+  /// Email changes require normal security state with no password reset pending and remain unverified until confirmed; status and password-restriction changes revoke existing credentials and sessions. A stale auth generation returns 409.
   ///
   /// Parameters:
   ///
   /// * [String] userId (required):
   ///   Stable account identifier. This value cannot be changed.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminUserUpdateDto] adminUserUpdateDto (required):
   Future<AdminUserDetailsDto?> updateAdminUser(
     String userId,
-    String xCSRFToken,
     AdminUserUpdateDto adminUserUpdateDto,
   ) async {
     final response = await updateAdminUserWithHttpInfo(
       userId,
-      xCSRFToken,
       adminUserUpdateDto,
     );
     if (response.statusCode >= HttpStatus.badRequest) {
@@ -451,12 +418,8 @@ class AdminUsersApi {
   ///
   /// * [String] userId (required):
   ///   Stable account identifier.
-  ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
   Future<Response> verifyAdminUserEmailWithHttpInfo(
     String userId,
-    String xCSRFToken,
   ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/users/{userId}/verify-email'
@@ -468,8 +431,6 @@ class AdminUsersApi {
     final queryParams = <QueryParam>[];
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
-
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
 
     const contentTypes = <String>[];
 
@@ -490,16 +451,11 @@ class AdminUsersApi {
   ///
   /// * [String] userId (required):
   ///   Stable account identifier.
-  ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
   Future<AdminUserDetailsDto?> verifyAdminUserEmail(
     String userId,
-    String xCSRFToken,
   ) async {
     final response = await verifyAdminUserEmailWithHttpInfo(
       userId,
-      xCSRFToken,
     );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));

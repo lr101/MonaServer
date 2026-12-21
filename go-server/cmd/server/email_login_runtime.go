@@ -27,7 +27,7 @@ func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.A
 		return nil, nil, nil
 	}
 	if q == nil || security == nil || tok == nil || mail == nil ||
-		len(decodeAdminKey(cfg.EmailLoginHMACKey)) < 32 || strings.TrimSpace(cfg.EmailLoginHMACKeyID) == "" ||
+		len(decodeKey(cfg.EmailLoginHMACKey)) < 32 || strings.TrimSpace(cfg.EmailLoginHMACKeyID) == "" ||
 		strings.TrimSpace(cfg.EmailDeliveryKeyID) == "" || strings.TrimSpace(cfg.EmailLoginCallbackURL) == "" ||
 		strings.TrimSpace(cfg.MailFrom) == "" || len(cfg.EmailLoginCallbackURL) > service.MaxEmailLoginCallbackURLBytes {
 		return nil, nil, errors.New("email login requires database, SMTP, callback URL, and explicit keys")
@@ -49,14 +49,14 @@ func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.A
 	// need the same maximum. Public login token and delivery payload lifetimes
 	// are configurable up to the same limit.
 	ring, err := service.NewDeliveryKeyRing(map[string][]byte{
-		cfg.EmailDeliveryKeyID: decodeAdminKey(cfg.EmailDeliveryKey),
+		cfg.EmailDeliveryKeyID: decodeKey(cfg.EmailDeliveryKey),
 	}, cfg.EmailDeliveryKeyID, maxEmailLoginTokenTTL)
 	if err != nil {
 		return nil, nil, err
 	}
 	login := service.NewEmailLogin(q, security, tok, service.EmailLoginConfig{
 		HMACKeyID:          cfg.EmailLoginHMACKeyID,
-		HMACKey:            decodeAdminKey(cfg.EmailLoginHMACKey),
+		HMACKey:            decodeKey(cfg.EmailLoginHMACKey),
 		LoginTokenTTL:      tokenTTL,
 		DeliveryPayloadTTL: tokenTTL,
 		CallbackURL:        cfg.EmailLoginCallbackURL,

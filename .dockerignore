@@ -6,6 +6,7 @@
 **/build
 **/bin
 **/node_modules
+admin-web/dist
 **/.pub-cache
 **/.pub
 **/coverage

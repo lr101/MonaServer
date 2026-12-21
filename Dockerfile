@@ -8,8 +8,14 @@ COPY go-server/ ./
 ARG TARGETOS
 ARG TARGETARCH
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/monaserver ./cmd/server
-RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/admin-auth ./cmd/admin-auth
 RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /out/backfill-thumbnails ./cmd/backfill-thumbnails
+
+FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS admin-build
+WORKDIR /app
+COPY admin-web/package.json admin-web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY admin-web/ ./
+RUN npm run build
 
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS web-build
 ARG FLUTTER_VERSION=3.50.1
@@ -34,11 +40,9 @@ FROM nginx:1.31-alpine
 RUN mkdir -p /tmp/nginx/client /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi && \
     chown -R nginx:nginx /tmp/nginx
 COPY --from=api-build /out/monaserver /app/monaserver
-COPY --from=api-build /out/admin-auth /app/admin-auth
 COPY --from=api-build /out/backfill-thumbnails /app/backfill-thumbnails
 COPY --from=web-build /app/build/web/ /srv/web/
-COPY admin-web/index.html /srv/admin/index.html
-COPY admin-web/src/ /srv/admin/src/
+COPY --from=admin-build /app/dist/ /srv/admin/
 COPY deploy/nginx.conf /etc/nginx/nginx.conf
 COPY deploy/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh

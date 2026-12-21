@@ -147,6 +147,9 @@ type Querier interface {
 	// by all authenticated browser sessions for the operator.
 	GetAdminMFAReplayScope(ctx context.Context, arg GetAdminMFAReplayScopeParams) (AdminMfaReplayScope, error)
 	GetAdminMembership(ctx context.Context, userID pgtype.UUID) (AdminMembership, error)
+	// Aggregate dashboard counts. Windows are relative to the supplied instant so
+	// every number in one response describes the same moment.
+	GetAdminMetrics(ctx context.Context, now pgtype.Timestamptz) (GetAdminMetricsRow, error)
 	GetAdminRuntimeAccount(ctx context.Context, userID pgtype.UUID) (GetAdminRuntimeAccountRow, error)
 	GetAdminSessionByHash(ctx context.Context, sessionHash []byte) (GetAdminSessionByHashRow, error)
 	GetAudienceSnapshot(ctx context.Context, id pgtype.UUID) (AudienceSnapshot, error)
@@ -220,6 +223,7 @@ type Querier interface {
 	ListAdminGroupIDs(ctx context.Context, adminID pgtype.UUID) ([]pgtype.UUID, error)
 	ListAdminJobItems(ctx context.Context, arg ListAdminJobItemsParams) ([]ListAdminJobItemsRow, error)
 	ListAdminJobs(ctx context.Context, arg ListAdminJobsParams) ([]AdminJob, error)
+	ListAdminMetricsDays(ctx context.Context, now pgtype.Timestamptz) ([]ListAdminMetricsDaysRow, error)
 	// Bounded production projections used by the browser-admin runtime adapter.
 	// The service layer owns authorization; these queries deliberately keep all
 	// filtering, counting, and page limits in PostgreSQL.

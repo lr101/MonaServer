@@ -20,8 +20,6 @@ type AdminUsersServicer struct {
 	passwordRecovery *service.AdminPasswordRecovery
 }
 
-type AdminUserServicer = AdminUsersServicer
-
 type adminUsersQueryKey struct{}
 
 // WithAdminUsersVerifiedEmailPresence carries the generated parser's query
@@ -51,31 +49,13 @@ func CaptureAdminUsersQuery(next http.Handler) http.Handler {
 	})
 }
 
-func NewAdminUsersServicer(users *service.AdminUserService, login ...*service.EmailLogin) *AdminUsersServicer {
-	servicer := &AdminUsersServicer{users: users}
-	if len(login) > 0 {
-		servicer.emailLogin = login[0]
-	}
-	return servicer
-}
-
-func NewAdminUsersServicerWithPasswordRecovery(users *service.AdminUserService, login *service.EmailLogin, recovery *service.AdminPasswordRecovery) *AdminUsersServicer {
-	servicer := NewAdminUsersServicer(users, login)
-	servicer.passwordRecovery = recovery
-	return servicer
-}
-
-func NewAdminUserServicer(users *service.AdminUserService) *AdminUsersServicer {
-	return NewAdminUsersServicer(users)
+func NewAdminUsersServicer(users *service.AdminUserService, login *service.EmailLogin, recovery *service.AdminPasswordRecovery) *AdminUsersServicer {
+	return &AdminUsersServicer{users: users, emailLogin: login, passwordRecovery: recovery}
 }
 
 func (s *AdminUsersServicer) ListAdminUsers(ctx context.Context, cursor string, limit int32, search string, securityState genserver.AdminSecurityState, verifiedEmail bool, createdAfter, createdBefore time.Time) (genserver.ImplResponse, error) {
 	if s == nil || s.users == nil {
 		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
-	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
 	}
 	query := service.AdminUserQuery{Cursor: cursor, Limit: int(limit), Search: search, SecurityState: string(securityState)}
 	if value, present := adminUsersVerifiedEmailPresence(ctx); present {
@@ -92,7 +72,7 @@ func (s *AdminUsersServicer) ListAdminUsers(ctx context.Context, cursor string, 
 	if !createdBefore.IsZero() {
 		query.CreatedBefore = &createdBefore
 	}
-	page, err := s.users.List(ctx, actor, query)
+	page, err := s.users.List(ctx, query)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
@@ -107,28 +87,20 @@ func (s *AdminUsersServicer) GetAdminUser(ctx context.Context, userID string) (g
 	if s == nil || s.users == nil {
 		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
 	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
 	id, err := parseAdminUUID(userID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	user, err := s.users.Get(ctx, actor, id)
+	user, err := s.users.Get(ctx, id)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusOK, toAdminUserDetails(*user)), nil
 }
 
-func (s *AdminUsersServicer) UpdateAdminUser(ctx context.Context, userID, csrf string, request genserver.AdminUserUpdateDto) (genserver.ImplResponse, error) {
+func (s *AdminUsersServicer) UpdateAdminUser(ctx context.Context, userID string, request genserver.AdminUserUpdateDto) (genserver.ImplResponse, error) {
 	if s == nil || s.users == nil {
 		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
-	}
-	actor, err := adminMutationActor(ctx, csrf)
-	if err != nil {
-		return adminResponse(ctx, err)
 	}
 	id, err := parseAdminUUID(userID)
 	if err != nil {
@@ -139,57 +111,41 @@ func (s *AdminUsersServicer) UpdateAdminUser(ctx context.Context, userID, csrf s
 		Username:               request.Username, Email: request.Email, SecurityState: request.SecurityState,
 		PasswordDisabled: request.PasswordDisabled, PasswordResetRequired: request.PasswordResetRequired,
 		CommunicationOptOut: request.CommunicationOptOut, PushOptedOut: request.PushOptedOut,
+		IsAdmin: request.IsAdmin,
 	}
-	if request.AdminPermissions != nil {
-		update.AdminPermissions = request.AdminPermissions
-	}
-	user, err := s.users.Update(ctx, actor, id, update)
+	user, err := s.users.Update(ctx, id, update)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusOK, toAdminUserDetails(*user)), nil
 }
 
-func (s *AdminUsersServicer) VerifyAdminUserEmail(ctx context.Context, userID, _ string) (genserver.ImplResponse, error) {
+func (s *AdminUsersServicer) VerifyAdminUserEmail(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	if s == nil || s.users == nil {
 		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
 	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
 	id, err := parseAdminUUID(userID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	user, err := s.users.VerifyEmail(ctx, actor, id)
+	user, err := s.users.VerifyEmail(ctx, id)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusOK, toAdminUserDetails(*user)), nil
 }
 
-func (s *AdminUsersServicer) SendAdminUserLoginLink(ctx context.Context, userID, _ string, request genserver.AdminLoginLinkCampaignRequestDto) (genserver.ImplResponse, error) {
+func (s *AdminUsersServicer) SendAdminUserLoginLink(ctx context.Context, userID string, request genserver.AdminLoginLinkCampaignRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.emailLogin == nil {
 		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
-	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
-	if !actor.Can("campaign.login_link") {
-		return adminResponse(ctx, service.ErrAudienceForbidden)
 	}
 	id, err := parseAdminUUID(userID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	issueRequest := service.LoginLinkIssueRequest{AccountID: id, ActorID: &actor.ID}
+	issueRequest := service.LoginLinkIssueRequest{AccountID: id, ByAdmin: true}
 	hasCampaignContext := request.CampaignId != "" || request.CampaignRevision != 0 || request.SendId != ""
 	if hasCampaignContext {
-		if !actor.Can("campaigns.read") || !actor.Can("users.read") {
-			return adminResponse(ctx, service.ErrAudienceForbidden)
-		}
 		if request.CampaignId == "" || request.CampaignRevision < 1 || request.SendId == "" {
 			return adminResponse(ctx, service.ErrInvalidCampaign)
 		}
@@ -218,22 +174,15 @@ func (s *AdminUsersServicer) SendAdminUserLoginLink(ctx context.Context, userID,
 	return genserver.Response(http.StatusAccepted, nil), nil
 }
 
-func (s *AdminUsersServicer) SendAdminUserPasswordResetLink(ctx context.Context, userID, _ string) (genserver.ImplResponse, error) {
+func (s *AdminUsersServicer) SendAdminUserPasswordResetLink(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	if s == nil || s.passwordRecovery == nil {
 		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
-	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
-	if !actor.Can("security.recovery_resend") {
-		return adminResponse(ctx, service.ErrAudienceForbidden)
 	}
 	id, err := parseAdminUUID(userID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	if err := s.passwordRecovery.SendPasswordResetLink(ctx, actor, id); err != nil {
+	if err := s.passwordRecovery.SendPasswordResetLink(ctx, id); err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusAccepted, nil), nil

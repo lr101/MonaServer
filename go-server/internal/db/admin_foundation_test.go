@@ -56,7 +56,7 @@ func TestCampaignFacadeUsesRevisionAndDraftDeletePredicates(t *testing.T) {
 	subject := "September"
 	created, err := q.CreateCampaign(ctx, CampaignParams{
 		ID: uuid.New(), Name: "Newsletter", Channel: "email", Subject: &subject,
-		Body: "Hello", Status: "draft", CreatedByUserID: creator,
+		Body: "Hello", Status: "draft", CreatedByUserID: &creator,
 	})
 	if err != nil {
 		t.Fatalf("create campaign: %v", err)

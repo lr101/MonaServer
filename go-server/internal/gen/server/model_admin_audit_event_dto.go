@@ -16,7 +16,7 @@ import (
 
 // AdminAuditEventDto - Append-only audit event with safe bounded metadata and no secrets.
 type AdminAuditEventDto struct {
-	Action AdminActionKind `json:"action"`
+	Action string `json:"action"`
 
 	ActorUserId *string `json:"actorUserId,omitempty"`
 

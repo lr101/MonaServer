@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"testing"
-	"time"
 )
 
 func TestLoadIgnoresLegacyMinioObjectStorageVariables(t *testing.T) {
@@ -127,7 +126,7 @@ func TestLoadDisablesWebAdminAPIFromEnvironment(t *testing.T) {
 	}
 }
 
-func TestLoadEnablesAdminSessionRoutesByDefault(t *testing.T) {
+func TestLoadEnablesPrivateAdminListenerByDefault(t *testing.T) {
 	previous, present := os.LookupEnv("WEB_ADMIN_API")
 	if err := os.Unsetenv("WEB_ADMIN_API"); err != nil {
 		t.Fatalf("unset WEB_ADMIN_API: %v", err)
@@ -145,42 +144,30 @@ func TestLoadEnablesAdminSessionRoutesByDefault(t *testing.T) {
 		t.Fatalf("load config: %v", err)
 	}
 	if !cfg.WebAdminAPI {
-		t.Fatal("WEB_ADMIN_API default disabled the browser session bootstrap")
+		t.Fatal("WEB_ADMIN_API default disabled the admin listener")
+	}
+	if cfg.AdminListenAddr != "127.0.0.1:8090" {
+		t.Fatalf("admin listener default = %q, want loopback only", cfg.AdminListenAddr)
 	}
 }
 
-func TestLoadReadsAdminAuthDurationsAndQuotaLimits(t *testing.T) {
-	t.Setenv("ADMIN_SESSION_IDLE_TTL", "11m")
-	t.Setenv("ADMIN_SESSION_ABSOLUTE_TTL", "12h")
-	t.Setenv("ADMIN_CHALLENGE_TTL", "13m")
-	t.Setenv("ADMIN_PREAUTH_TTL", "15m")
-	t.Setenv("ADMIN_LOGIN_FAILURE_LIMIT", "7")
-	t.Setenv("ADMIN_LOGIN_IP_LIMIT", "8")
-	t.Setenv("ADMIN_LOGIN_GLOBAL_LIMIT", "9")
-
+func TestLoadReadsReportHMACKeyWithLegacyFallback(t *testing.T) {
+	t.Setenv("ADMIN_SESSION_HMAC_KEY", "legacy-key")
+	t.Setenv("ADMIN_SESSION_HMAC_KEY_ID", "legacy-id")
 	cfg, err := Load()
 	if err != nil {
+		t.Fatalf("load legacy config: %v", err)
+	}
+	if cfg.ReportHMACKey != "legacy-key" || cfg.ReportHMACKeyID != "legacy-id" {
+		t.Fatalf("legacy report key was not used: key=%q id=%q", cfg.ReportHMACKey, cfg.ReportHMACKeyID)
+	}
+
+	t.Setenv("REPORT_HMAC_KEY", "report-key")
+	t.Setenv("REPORT_HMAC_KEY_ID", "report-id")
+	if cfg, err = Load(); err != nil {
 		t.Fatalf("load config: %v", err)
 	}
-	if cfg.AdminSessionIdleTTL != 11*time.Minute || cfg.AdminSessionAbsoluteTTL != 12*time.Hour ||
-		cfg.AdminChallengeTTL != 13*time.Minute || cfg.AdminPreAuthTTL != 15*time.Minute {
-		t.Fatalf("admin auth durations were not loaded: %+v", cfg)
-	}
-	if cfg.AdminLoginFailureLimit != 7 || cfg.AdminLoginIPLimit != 8 || cfg.AdminLoginGlobalLimit != 9 {
-		t.Fatalf("admin auth limits were not loaded: %+v", cfg)
-	}
-}
-
-func TestLoadReadsInitialAdminBootstrapCredentials(t *testing.T) {
-	t.Setenv("ADMIN_BOOTSTRAP_USERNAME", "env-operator")
-	t.Setenv("ADMIN_BOOTSTRAP_PASSWORD", "initial-password-123")
-	t.Setenv("ADMIN_BOOTSTRAP_TOTP_SECRET", "example-seed")
-	cfg, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.AdminBootstrapUsername != "env-operator" || cfg.AdminBootstrapPassword != "initial-password-123" ||
-		cfg.AdminBootstrapTOTPSecret != "example-seed" {
-		t.Fatal("initial admin bootstrap credentials were not loaded")
+	if cfg.ReportHMACKey != "report-key" || cfg.ReportHMACKeyID != "report-id" {
+		t.Fatalf("REPORT_HMAC_KEY did not win: key=%q id=%q", cfg.ReportHMACKey, cfg.ReportHMACKeyID)
 	}
 }

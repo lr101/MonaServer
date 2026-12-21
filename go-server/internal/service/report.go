@@ -62,7 +62,6 @@ type ReportSubmission struct {
 
 type ReportReviewInput struct {
 	ReportID         uuid.UUID
-	ActorID          uuid.UUID
 	ExpectedRevision int64
 	Status           string
 	AssigneeUserID   *uuid.UUID
@@ -74,7 +73,6 @@ type ReportReviewInput struct {
 
 type ReportNoteInput struct {
 	ReportID uuid.UUID
-	ActorID  uuid.UUID
 	Body     string
 }
 
@@ -294,7 +292,7 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 		if err := s.admitSubmissionTx(ctx, tx, insert); err != nil {
 			return err
 		}
-		return createReportAudit(ctx, tx, input.ReporterID, stored, "report_submitted")
+		return createReportAudit(ctx, tx, &input.ReporterID, stored, "report_submitted")
 	})
 	if errors.Is(err, db.ErrIdempotencyConflict) {
 		return nil, apperrors.ErrConflict
@@ -449,7 +447,7 @@ func (s *ReportService) Review(ctx context.Context, input ReportReviewInput) (*d
 	if s == nil || s.q == nil {
 		return nil, apperrors.ErrUnavailable
 	}
-	if input.ReportID == uuid.Nil || input.ActorID == uuid.Nil || input.ExpectedRevision <= 0 || !validReportStatus(input.Status) {
+	if input.ReportID == uuid.Nil || input.ExpectedRevision <= 0 || !validReportStatus(input.Status) {
 		return nil, apperrors.ErrBadRequest
 	}
 	if input.Note != nil {
@@ -494,11 +492,11 @@ func (s *ReportService) Review(ctx context.Context, input ReportReviewInput) (*d
 			return apperrors.ErrConflict
 		}
 		if input.Note != nil {
-			if _, err := tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, AuthorUserID: &input.ActorID, Body: *input.Note}); err != nil {
+			if _, err := tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, Body: *input.Note}); err != nil {
 				return err
 			}
 		}
-		return createReportReviewAudit(ctx, tx, input.ActorID, before, updated, assigneeSet, input.Note != nil)
+		return createReportReviewAudit(ctx, tx, before, updated, assigneeSet, input.Note != nil)
 	})
 	if err != nil {
 		return nil, mapReportDBError(err)
@@ -510,7 +508,7 @@ func (s *ReportService) AddNote(ctx context.Context, input ReportNoteInput) (*db
 	if s == nil || s.q == nil {
 		return nil, apperrors.ErrUnavailable
 	}
-	if input.ReportID == uuid.Nil || input.ActorID == uuid.Nil {
+	if input.ReportID == uuid.Nil {
 		return nil, apperrors.ErrBadRequest
 	}
 	input.Body = strings.TrimSpace(input.Body)
@@ -526,11 +524,11 @@ func (s *ReportService) AddNote(ctx context.Context, input ReportNoteInput) (*db
 		if report == nil {
 			return apperrors.ErrNotFound
 		}
-		note, err = tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, AuthorUserID: &input.ActorID, Body: input.Body})
+		note, err = tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, Body: input.Body})
 		if err != nil {
 			return err
 		}
-		return createReportAudit(ctx, tx, input.ActorID, report, "report_note")
+		return createReportAudit(ctx, tx, nil, report, "report_note")
 	})
 	if err != nil {
 		return nil, mapReportDBError(err)
@@ -605,8 +603,10 @@ func reportActionForTransition(previous, current string) string {
 	return "report_update"
 }
 
-func createReportAudit(ctx context.Context, q *db.Queries, actor uuid.UUID, report *db.Report, action string) error {
-	if q == nil || report == nil || actor == uuid.Nil || action == "" {
+// createReportAudit records actor when a signed-in app user caused the event;
+// admin actions pass nil.
+func createReportAudit(ctx context.Context, q *db.Queries, actor *uuid.UUID, report *db.Report, action string) error {
+	if q == nil || report == nil || action == "" {
 		return apperrors.ErrBadRequest
 	}
 	metadata, err := json.Marshal(map[string]string{
@@ -621,11 +621,11 @@ func createReportAudit(ctx context.Context, q *db.Queries, actor uuid.UUID, repo
 	if report.TargetID != nil && isReportUserTarget(report.TargetKind) {
 		target = report.TargetID
 	}
-	return q.CreateAuditEvent(ctx, db.AuditEventParams{ID: uuid.New(), ActorID: &actor, TargetAccountID: target, Action: action, Metadata: metadata})
+	return q.CreateAuditEvent(ctx, db.AuditEventParams{ID: uuid.New(), ActorID: actor, TargetAccountID: target, Action: action, Metadata: metadata})
 }
 
-func createReportReviewAudit(ctx context.Context, q *db.Queries, actor uuid.UUID, before, after *db.Report, assigneeSet, noteAdded bool) error {
-	if q == nil || before == nil || after == nil || actor == uuid.Nil {
+func createReportReviewAudit(ctx context.Context, q *db.Queries, before, after *db.Report, assigneeSet, noteAdded bool) error {
+	if q == nil || before == nil || after == nil {
 		return apperrors.ErrBadRequest
 	}
 	metadata := map[string]string{
@@ -658,7 +658,7 @@ func createReportReviewAudit(ctx context.Context, q *db.Queries, actor uuid.UUID
 		target = after.TargetID
 	}
 	return q.CreateAuditEvent(ctx, db.AuditEventParams{
-		ID: uuid.New(), ActorID: &actor, TargetAccountID: target,
+		ID: uuid.New(), TargetAccountID: target,
 		Action: reportActionForTransition(before.Status, after.Status), Metadata: encoded,
 	})
 }

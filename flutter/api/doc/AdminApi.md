@@ -21,15 +21,9 @@ Send an admin mail
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure HTTP Bearer authorization: token
-// Case 1. Use String Token
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken('YOUR_ACCESS_TOKEN');
-// Case 2. Use Function which generate token.
-// String yourTokenGeneratorFunction() { ... }
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = AdminApi();
-final adminMailDto = AdminMailDto(); // AdminMailDto | 
+final adminMailDto = AdminMailDto(); // AdminMailDto |
 
 try {
     api_instance.sendAdminMail(adminMailDto);
@@ -42,7 +36,7 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **adminMailDto** | [**AdminMailDto**](AdminMailDto.md)|  | [optional] 
+ **adminMailDto** | [**AdminMailDto**](AdminMailDto.md)|  | [optional]
 
 ### Return type
 
@@ -50,7 +44,7 @@ void (empty response body)
 
 ### Authorization
 
-[token](../README.md#token)
+No authorization required
 
 ### HTTP request headers
 
@@ -69,15 +63,9 @@ Post a notification with a given title and body to a specific topic
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure HTTP Bearer authorization: token
-// Case 1. Use String Token
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken('YOUR_ACCESS_TOKEN');
-// Case 2. Use Function which generate token.
-// String yourTokenGeneratorFunction() { ... }
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = AdminApi();
-final notificationDto = NotificationDto(); // NotificationDto | 
+final notificationDto = NotificationDto(); // NotificationDto |
 
 try {
     api_instance.sendNotification(notificationDto);
@@ -90,7 +78,7 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **notificationDto** | [**NotificationDto**](NotificationDto.md)|  | 
+ **notificationDto** | [**NotificationDto**](NotificationDto.md)|  |
 
 ### Return type
 
@@ -98,7 +86,7 @@ void (empty response body)
 
 ### Authorization
 
-[token](../README.md#token)
+No authorization required
 
 ### HTTP request headers
 
@@ -106,4 +94,3 @@ void (empty response body)
  - **Accept**: Not defined
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-

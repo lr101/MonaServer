@@ -214,8 +214,7 @@ func TestAdminIssuedLoginLinkQueuesToVerifiedEmailAndAudits(t *testing.T) {
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := pair.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ByAdmin: true})
 	if err != nil || issued == nil || !issued.Issued || len(enqueuer.requests) != 1 || enqueuer.requests[0].To != email {
 		t.Fatalf("admin link issue failed: issued=%t deliveries=%d err=%v", issued != nil && issued.Issued, len(enqueuer.requests), err)
 	}
@@ -225,7 +224,7 @@ func TestAdminIssuedLoginLinkQueuesToVerifiedEmailAndAudits(t *testing.T) {
 	}
 	found := false
 	for _, event := range events {
-		if event.Action == "admin_login_link_queued" && event.ActorID != nil && *event.ActorID == actorID {
+		if event.Action == "admin_login_link_queued" && event.ActorID == nil && event.TargetAccountID != nil && *event.TargetAccountID == pair.UserID {
 			found = true
 		}
 	}
@@ -252,8 +251,7 @@ func TestAdminIssuedLoginLinkQueuesForUnverifiedEmailAndRedeems(t *testing.T) {
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := pair.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ByAdmin: true})
 	if err != nil || issued == nil || !issued.Issued || len(enqueuer.requests) != 1 || enqueuer.requests[0].To != email {
 		t.Fatalf("admin link issue for unverified email failed: issued=%t deliveries=%d err=%v", issued != nil && issued.Issued, len(enqueuer.requests), err)
 	}
@@ -286,8 +284,7 @@ func TestAdminIssuedLoginLinkRejectsPendingSignup(t *testing.T) {
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := pair.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ByAdmin: true})
 	if !errors.Is(err, ErrInvalidEmailLink) || issued != nil || len(enqueuer.requests) != 0 {
 		t.Fatalf("pending-signup admin link issue = %#v, deliveries=%d, err=%v", issued, len(enqueuer.requests), err)
 	}
@@ -318,8 +315,7 @@ func TestAdminIssuedLoginLinkRejectsUnverifiedEmailOwnedByAnotherAccount(t *test
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := owner.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: duplicate.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: duplicate.UserID, ByAdmin: true})
 	if !errors.Is(err, ErrInvalidEmailLink) || issued != nil || len(enqueuer.requests) != 0 {
 		t.Fatalf("duplicate unverified email issue = %#v, deliveries=%d, err=%v", issued, len(enqueuer.requests), err)
 	}

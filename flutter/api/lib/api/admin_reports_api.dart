@@ -10,9 +10,9 @@
 
 part of openapi.api;
 
-
 class AdminReportsApi {
-  AdminReportsApi([ApiClient? apiClient]) : apiClient = apiClient ?? defaultApiClient;
+  AdminReportsApi([ApiClient? apiClient])
+      : apiClient = apiClient ?? defaultApiClient;
 
   final ApiClient apiClient;
 
@@ -25,14 +25,14 @@ class AdminReportsApi {
   /// * [String] reportId (required):
   ///   Report identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminReportNoteRequestDto] adminReportNoteRequestDto (required):
-  Future<Response> addAdminReportNoteWithHttpInfo(String reportId, String xCSRFToken, AdminReportNoteRequestDto adminReportNoteRequestDto,) async {
+  Future<Response> addAdminReportNoteWithHttpInfo(
+    String reportId,
+    AdminReportNoteRequestDto adminReportNoteRequestDto,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/reports/{reportId}/notes'
-      .replaceAll('{reportId}', reportId);
+        .replaceAll('{reportId}', reportId);
 
     // ignore: prefer_final_locals
     Object? postBody = adminReportNoteRequestDto;
@@ -41,10 +41,7 @@ class AdminReportsApi {
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
 
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
-
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -64,21 +61,27 @@ class AdminReportsApi {
   /// * [String] reportId (required):
   ///   Report identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminReportNoteRequestDto] adminReportNoteRequestDto (required):
-  Future<AdminReportNoteDto?> addAdminReportNote(String reportId, String xCSRFToken, AdminReportNoteRequestDto adminReportNoteRequestDto,) async {
-    final response = await addAdminReportNoteWithHttpInfo(reportId, xCSRFToken, adminReportNoteRequestDto,);
+  Future<AdminReportNoteDto?> addAdminReportNote(
+    String reportId,
+    AdminReportNoteRequestDto adminReportNoteRequestDto,
+  ) async {
+    final response = await addAdminReportNoteWithHttpInfo(
+      reportId,
+      adminReportNoteRequestDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminReportNoteDto',) as AdminReportNoteDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminReportNoteDto',
+      ) as AdminReportNoteDto;
     }
     return null;
   }
@@ -94,10 +97,13 @@ class AdminReportsApi {
   ///
   /// * [int] revision:
   ///   Optional revision requested by the client.
-  Future<Response> getAdminReportWithHttpInfo(String reportId, { int? revision, }) async {
+  Future<Response> getAdminReportWithHttpInfo(
+    String reportId, {
+    int? revision,
+  }) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v3/admin/reports/{reportId}'
-      .replaceAll('{reportId}', reportId);
+    final path =
+        r'/api/v3/admin/reports/{reportId}'.replaceAll('{reportId}', reportId);
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -111,7 +117,6 @@ class AdminReportsApi {
     }
 
     const contentTypes = <String>[];
-
 
     return apiClient.invokeAPI(
       path,
@@ -133,17 +138,26 @@ class AdminReportsApi {
   ///
   /// * [int] revision:
   ///   Optional revision requested by the client.
-  Future<AdminReportDto?> getAdminReport(String reportId, { int? revision, }) async {
-    final response = await getAdminReportWithHttpInfo(reportId,  revision: revision, );
+  Future<AdminReportDto?> getAdminReport(
+    String reportId, {
+    int? revision,
+  }) async {
+    final response = await getAdminReportWithHttpInfo(
+      reportId,
+      revision: revision,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminReportDto',) as AdminReportDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminReportDto',
+      ) as AdminReportDto;
     }
     return null;
   }
@@ -162,10 +176,14 @@ class AdminReportsApi {
   ///
   /// * [int] limit:
   ///   Maximum number of records in the page; defaults to 25 and is capped at 100.
-  Future<Response> listAdminReportNotesWithHttpInfo(String reportId, { String? cursor, int? limit, }) async {
+  Future<Response> listAdminReportNotesWithHttpInfo(
+    String reportId, {
+    String? cursor,
+    int? limit,
+  }) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/reports/{reportId}/notes'
-      .replaceAll('{reportId}', reportId);
+        .replaceAll('{reportId}', reportId);
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -183,7 +201,6 @@ class AdminReportsApi {
 
     const contentTypes = <String>[];
 
-
     return apiClient.invokeAPI(
       path,
       'GET',
@@ -207,17 +224,28 @@ class AdminReportsApi {
   ///
   /// * [int] limit:
   ///   Maximum number of records in the page; defaults to 25 and is capped at 100.
-  Future<AdminReportNotePageDto?> listAdminReportNotes(String reportId, { String? cursor, int? limit, }) async {
-    final response = await listAdminReportNotesWithHttpInfo(reportId,  cursor: cursor, limit: limit, );
+  Future<AdminReportNotePageDto?> listAdminReportNotes(
+    String reportId, {
+    String? cursor,
+    int? limit,
+  }) async {
+    final response = await listAdminReportNotesWithHttpInfo(
+      reportId,
+      cursor: cursor,
+      limit: limit,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminReportNotePageDto',) as AdminReportNotePageDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminReportNotePageDto',
+      ) as AdminReportNotePageDto;
     }
     return null;
   }
@@ -239,7 +267,12 @@ class AdminReportsApi {
   ///
   /// * [String] search:
   ///   Search bounded report text or target identity.
-  Future<Response> listAdminReportsWithHttpInfo({ String? cursor, int? limit, AdminReportStatus? status, String? search, }) async {
+  Future<Response> listAdminReportsWithHttpInfo({
+    String? cursor,
+    int? limit,
+    AdminReportStatus? status,
+    String? search,
+  }) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/reports';
 
@@ -265,7 +298,6 @@ class AdminReportsApi {
 
     const contentTypes = <String>[];
 
-
     return apiClient.invokeAPI(
       path,
       'GET',
@@ -292,17 +324,30 @@ class AdminReportsApi {
   ///
   /// * [String] search:
   ///   Search bounded report text or target identity.
-  Future<AdminReportPageDto?> listAdminReports({ String? cursor, int? limit, AdminReportStatus? status, String? search, }) async {
-    final response = await listAdminReportsWithHttpInfo( cursor: cursor, limit: limit, status: status, search: search, );
+  Future<AdminReportPageDto?> listAdminReports({
+    String? cursor,
+    int? limit,
+    AdminReportStatus? status,
+    String? search,
+  }) async {
+    final response = await listAdminReportsWithHttpInfo(
+      cursor: cursor,
+      limit: limit,
+      status: status,
+      search: search,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminReportPageDto',) as AdminReportPageDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminReportPageDto',
+      ) as AdminReportPageDto;
     }
     return null;
   }
@@ -316,14 +361,14 @@ class AdminReportsApi {
   /// * [String] reportId (required):
   ///   Report identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminReportUpdateRequestDto] adminReportUpdateRequestDto (required):
-  Future<Response> updateAdminReportWithHttpInfo(String reportId, String xCSRFToken, AdminReportUpdateRequestDto adminReportUpdateRequestDto,) async {
+  Future<Response> updateAdminReportWithHttpInfo(
+    String reportId,
+    AdminReportUpdateRequestDto adminReportUpdateRequestDto,
+  ) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v3/admin/reports/{reportId}'
-      .replaceAll('{reportId}', reportId);
+    final path =
+        r'/api/v3/admin/reports/{reportId}'.replaceAll('{reportId}', reportId);
 
     // ignore: prefer_final_locals
     Object? postBody = adminReportUpdateRequestDto;
@@ -332,10 +377,7 @@ class AdminReportsApi {
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
 
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
-
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -355,21 +397,27 @@ class AdminReportsApi {
   /// * [String] reportId (required):
   ///   Report identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminReportUpdateRequestDto] adminReportUpdateRequestDto (required):
-  Future<AdminReportDto?> updateAdminReport(String reportId, String xCSRFToken, AdminReportUpdateRequestDto adminReportUpdateRequestDto,) async {
-    final response = await updateAdminReportWithHttpInfo(reportId, xCSRFToken, adminReportUpdateRequestDto,);
+  Future<AdminReportDto?> updateAdminReport(
+    String reportId,
+    AdminReportUpdateRequestDto adminReportUpdateRequestDto,
+  ) async {
+    final response = await updateAdminReportWithHttpInfo(
+      reportId,
+      adminReportUpdateRequestDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminReportDto',) as AdminReportDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminReportDto',
+      ) as AdminReportDto;
     }
     return null;
   }

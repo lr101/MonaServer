@@ -13,7 +13,7 @@ import (
 const adminPasswordRecoveryLinkTTL = 10 * time.Minute
 
 // AdminPasswordRecovery sends a verified account address a restricted
-// recovery link after authorizing and auditing the requesting admin actor.
+// recovery link and records an audit event.
 // It does not disable the current password; the account owner changes it by
 // completing the one-use recovery flow.
 type AdminPasswordRecovery struct {
@@ -32,18 +32,12 @@ func (s *AdminPasswordRecovery) SetClock(now func() time.Time) {
 	}
 }
 
-func (s *AdminPasswordRecovery) SendPasswordResetLink(ctx context.Context, actor AdminActor, accountID uuid.UUID) error {
+func (s *AdminPasswordRecovery) SendPasswordResetLink(ctx context.Context, accountID uuid.UUID) error {
 	if s == nil || s.q == nil {
 		return ErrAdminRepositoryAbsent
 	}
 	if s.mail == nil {
 		return ErrEmailDeliveryUnavailable
-	}
-	if !actor.Valid() {
-		return ErrAudienceUnauthorized
-	}
-	if !actor.Can("security.recovery_resend") {
-		return ErrAudienceForbidden
 	}
 	if accountID == uuid.Nil {
 		return apperrors.ErrBadRequest
@@ -89,12 +83,11 @@ func (s *AdminPasswordRecovery) SendPasswordResetLink(ctx context.Context, actor
 		if err := tx.SetUserResetPasswordUrl(ctx, accountID, link, now.Add(adminPasswordRecoveryLinkTTL)); err != nil {
 			return err
 		}
-		actorID := actor.ID
 		targetID := accountID
 		reason := "admin requested password recovery"
 		outcome := "sent"
 		if err := tx.CreateAuditEvent(ctx, db.AuditEventParams{
-			ID: uuid.New(), ActorID: &actorID, TargetAccountID: &targetID,
+			ID: uuid.New(), TargetAccountID: &targetID,
 			Action: "password_reset_email_requested", Reason: &reason, Outcome: &outcome,
 		}); err != nil {
 			return err
