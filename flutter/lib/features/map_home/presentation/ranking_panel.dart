@@ -27,14 +27,41 @@ TextStyle? _rankingOverlineStyle(ThemeData theme) => theme.textTheme.labelSmall
 TextStyle? _rankingRegionStyle(ThemeData theme) =>
     theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
 
+typedef _RankingHeaderHeightKey = ({
+  TextStyle? overlineStyle,
+  TextStyle? regionStyle,
+  TextDirection textDirection,
+  TextScaler textScaler,
+  double minimum,
+});
+
+_RankingHeaderHeightKey? _lastRankingHeaderHeightKey;
+double? _lastRankingHeaderHeightValue;
+
 /// Reserve room for the two-line rankings header at the active text scale.
 double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   final theme = Theme.of(context);
+  final overlineStyle = _rankingOverlineStyle(theme);
+  final regionStyle = _rankingRegionStyle(theme);
+  final textDirection = Directionality.of(context);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final key = (
+    overlineStyle: overlineStyle,
+    regionStyle: regionStyle,
+    textDirection: textDirection,
+    textScaler: textScaler,
+    minimum: minimum,
+  );
+  if (_lastRankingHeaderHeightKey == key &&
+      _lastRankingHeaderHeightValue != null) {
+    return _lastRankingHeaderHeightValue!;
+  }
+
   double lineHeight(String text, TextStyle? style) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: textDirection,
+      textScaler: textScaler,
       maxLines: 1,
     )..layout();
     final height = painter.height;
@@ -43,9 +70,9 @@ double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   }
 
   final textHeight =
-      lineHeight('RANKINGS', _rankingOverlineStyle(theme)) +
+      lineHeight('RANKINGS', overlineStyle) +
       _headerLineGap +
-      lineHeight('Region', _rankingRegionStyle(theme));
+      lineHeight('Region', regionStyle);
   final rowHeight = textHeight > _headerBadgeSize
       ? textHeight
       : _headerBadgeSize;
@@ -55,7 +82,10 @@ double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
       _handleGap +
       rowHeight +
       _headerBottomPadding;
-  return required > minimum ? required : minimum;
+  final result = required > minimum ? required : minimum;
+  _lastRankingHeaderHeightKey = key;
+  _lastRankingHeaderHeightValue = result;
+  return result;
 }
 
 class RankingSlidingPanel extends ConsumerStatefulWidget {
@@ -220,37 +250,23 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                         : widget.navigationClearance > 0
                         ? navigationDockWidth(constraints.maxWidth)
                         : constraints.maxWidth,
-                    child: Container(
+                    child: Material(
                       key: const ValueKey('ranking-tray'),
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: traySurface,
-                        borderRadius: trayRadius,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isLight ? 0.08 : 0.34,
-                            ),
-                            blurRadius: 16,
-                            offset: const Offset(0, -3),
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isLight ? 0.04 : 0.18,
-                            ),
-                            blurRadius: 4,
-                            offset: const Offset(0, -1),
-                          ),
-                        ],
+                      color: traySurface,
+                      surfaceTintColor: Colors.transparent,
+                      elevation: isLight ? 4 : 6,
+                      shadowColor: Colors.black.withValues(
+                        alpha: isLight ? 0.16 : 0.45,
                       ),
-                      foregroundDecoration: BoxDecoration(
+                      shape: RoundedRectangleBorder(
                         borderRadius: trayRadius,
-                        border: Border.all(
+                        side: BorderSide(
                           color: theme.colorScheme.outlineVariant.withValues(
                             alpha: isLight ? 0.65 : 0.60,
                           ),
                         ),
                       ),
+                      clipBehavior: Clip.antiAlias,
                       child: Column(
                         children: [
                           Semantics(
@@ -313,26 +329,29 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                           ),
                           Expanded(
                             child: ClipRect(
-                              child: CustomScrollView(
-                                controller:
-                                    scrollController, // Linked to sheet logic
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                slivers: [
-                                  const SliverToBoxAdapter(
-                                    child: SizedBox(height: 6),
-                                  ),
-                                  _buildRankingList(
-                                    context,
-                                    theme,
-                                    asyncRankings,
-                                    view,
-                                    currentGid: currentGid,
-                                    regionName: regionName,
-                                  ),
-                                  const SliverPadding(
-                                    padding: EdgeInsets.only(bottom: 16),
-                                  ),
-                                ],
+                              child: RepaintBoundary(
+                                child: CustomScrollView(
+                                  controller:
+                                      scrollController, // Linked to sheet logic
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  slivers: [
+                                    const SliverToBoxAdapter(
+                                      child: SizedBox(height: 6),
+                                    ),
+                                    _buildRankingList(
+                                      context,
+                                      theme,
+                                      asyncRankings,
+                                      view,
+                                      currentGid: currentGid,
+                                      regionName: regionName,
+                                    ),
+                                    const SliverPadding(
+                                      padding: EdgeInsets.only(bottom: 16),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -490,11 +509,18 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(
-                  _expanded ? Icons.expand_more : Icons.expand_less,
-                  size: 22,
-                  color: theme.colorScheme.onSurfaceVariant,
-                  semanticLabel: '',
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0.0,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.expand_less,
+                    size: 22,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    semanticLabel: '',
+                  ),
                 ),
               ],
             ),

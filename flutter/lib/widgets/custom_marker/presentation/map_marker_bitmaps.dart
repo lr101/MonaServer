@@ -32,6 +32,10 @@ class MapMarkerBitmaps {
   static final _failed = Expando<bool>('map-marker-decode-failed');
   static final _pins = _Lru<_PinBitmapKey, ui.Image>(_maxEntries);
   static final _bubbles = _Lru<_BubbleBitmapKey, ui.Image>(_maxEntries);
+  static final _bubbleBackgrounds = _Lru<_BubbleBackgroundKey, ui.Image>(16);
+  static final _bubbleLabels = _Lru<_BubbleLabelKey, _CachedBubbleLabel>(
+    _maxEntries,
+  );
 
   /// Returns the pin bitmap if the group image is already decoded. Otherwise
   /// it starts decoding, calls [onReady] when done and returns null, so the
@@ -116,12 +120,96 @@ class MapMarkerBitmaps {
     );
   }
 
+  /// Paints a cluster bubble centered at [center] using one shared pre-rendered
+  /// background bitmap (circle + border + blurred shadows) and a cached
+  /// [TextPainter] for [count].
+  ///
+  /// Unlike [bubble], showing a brand-new cluster count during rapid zooming
+  /// never triggers a synchronous `Picture.toImageSync` GPU FBO allocation or
+  /// shadow blur pass.
+  static void paintBubble(
+    Canvas canvas, {
+    required Offset center,
+    required int count,
+    required Color primaryContainer,
+    required TextStyle textStyle,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+    required double devicePixelRatio,
+    required Paint bitmapPaint,
+  }) {
+    final bgKey = (
+      primaryContainer: primaryContainer,
+      devicePixelRatio: devicePixelRatio,
+    );
+    final bg = _bubbleBackgrounds[bgKey] ??= _record(
+      const Size.square(clusterBubbleHitSize),
+      bubbleMargin,
+      devicePixelRatio,
+      (c) => _paintClusterBubbleBackground(
+        c,
+        primaryContainer: primaryContainer,
+        textDirection: textDirection,
+      ),
+    );
+
+    const half = clusterBubbleHitSize / 2;
+    canvas.drawImageRect(
+      bg,
+      Rect.fromLTWH(0, 0, bg.width.toDouble(), bg.height.toDouble()),
+      Rect.fromLTWH(
+        center.dx - half - bubbleMargin,
+        center.dy - half - bubbleMargin,
+        clusterBubbleHitSize + bubbleMargin * 2,
+        clusterBubbleHitSize + bubbleMargin * 2,
+      ),
+      bitmapPaint,
+    );
+
+    final labelKey = (
+      count: count,
+      textStyle: textStyle,
+      textScaler: textScaler,
+      textDirection: textDirection,
+    );
+    var label = _bubbleLabels[labelKey];
+    if (label == null) {
+      final painter = TextPainter(
+        text: TextSpan(text: count.toString(), style: textStyle),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      const available = _clusterBubbleDiameter - 2 * 2 - 2 * 3;
+      final fit = math.min(
+        1.0,
+        math.min(available / painter.width, available / painter.height),
+      );
+      label = _CachedBubbleLabel(painter, fit);
+      final evicted = _bubbleLabels.putAndReturnEvicted(labelKey, label);
+      evicted?.painter.dispose();
+    }
+
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(label.fit)
+      ..translate(-label.painter.width / 2, -label.painter.height / 2);
+    label.painter.paint(canvas, Offset.zero);
+    canvas.restore();
+  }
+
   @visibleForTesting
   static void clear() {
     _decoded.clear();
     _decoding.clear();
     _pins.clear();
     _bubbles.clear();
+    _bubbleBackgrounds.clear();
+    for (final label in _bubbleLabels.values) {
+      label.painter.dispose();
+    }
+    _bubbleLabels.clear();
   }
 
   static Future<void> _decode(Uint8List bytes) async {
@@ -302,6 +390,25 @@ void paintMapPin(
 const double clusterBubbleHitSize = 48;
 const double _clusterBubbleDiameter = 34;
 
+void _paintClusterBubbleBackground(
+  Canvas canvas, {
+  required Color primaryContainer,
+  required TextDirection textDirection,
+}) {
+  const inset = (clusterBubbleHitSize - _clusterBubbleDiameter) / 2;
+  final decoration = clusterBubbleDecoration(primaryContainer);
+  final boxPainter = decoration.createBoxPainter();
+  boxPainter.paint(
+    canvas,
+    const Offset(inset, inset),
+    ImageConfiguration(
+      size: const Size.square(_clusterBubbleDiameter),
+      textDirection: textDirection,
+    ),
+  );
+  boxPainter.dispose();
+}
+
 /// Paints the map cluster bubble inside a [clusterBubbleHitSize] square.
 void paintClusterBubble(
   Canvas canvas, {
@@ -311,15 +418,10 @@ void paintClusterBubble(
   required TextScaler textScaler,
   required TextDirection textDirection,
 }) {
-  const inset = (clusterBubbleHitSize - _clusterBubbleDiameter) / 2;
-  final decoration = clusterBubbleDecoration(primaryContainer);
-  decoration.createBoxPainter().paint(
+  _paintClusterBubbleBackground(
     canvas,
-    const Offset(inset, inset),
-    ImageConfiguration(
-      size: const Size.square(_clusterBubbleDiameter),
-      textDirection: textDirection,
-    ),
+    primaryContainer: primaryContainer,
+    textDirection: textDirection,
   );
 
   final painter = TextPainter(
@@ -527,6 +629,25 @@ typedef _BubbleBitmapKey = ({
   double devicePixelRatio,
 });
 
+typedef _BubbleBackgroundKey = ({
+  Color primaryContainer,
+  double devicePixelRatio,
+});
+
+typedef _BubbleLabelKey = ({
+  int count,
+  TextStyle textStyle,
+  TextScaler textScaler,
+  TextDirection textDirection,
+});
+
+class _CachedBubbleLabel {
+  const _CachedBubbleLabel(this.painter, this.fit);
+
+  final TextPainter painter;
+  final double fit;
+}
+
 /// Small insertion-ordered cache. Evicted images are left to the garbage
 /// collector because a painter may still be drawing them this frame.
 class _Lru<K, V> {
@@ -535,6 +656,8 @@ class _Lru<K, V> {
   final int capacity;
   final _map = <K, V>{};
 
+  Iterable<V> get values => _map.values;
+
   V? operator [](K key) {
     final value = _map.remove(key);
     if (value != null) _map[key] = value;
@@ -542,12 +665,18 @@ class _Lru<K, V> {
   }
 
   void operator []=(K key, V value) {
+    putAndReturnEvicted(key, value);
+  }
+
+  V? putAndReturnEvicted(K key, V value) {
     _map
       ..remove(key)
       ..[key] = value;
+    V? evicted;
     while (_map.length > capacity) {
-      _map.remove(_map.keys.first);
+      evicted = _map.remove(_map.keys.first);
     }
+    return evicted;
   }
 
   void clear() => _map.clear();

@@ -1,4 +1,3 @@
-
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:logger/logger.dart';
@@ -9,7 +8,6 @@ part 'geojson_service.g.dart';
 
 @Riverpod(keepAlive: true)
 class DistrictService extends _$DistrictService {
-  
   double _lat = 0;
   double _long = 0;
   double _zoom = 0;
@@ -17,7 +15,7 @@ class DistrictService extends _$DistrictService {
   double? _longitudeNew;
   late RankingApi rankingApi;
   final Logger _logger = Logger();
-  
+
   // --- Mutex State ---
   bool _isFetching = false;
   bool _hasPendingRequest = false;
@@ -25,18 +23,19 @@ class DistrictService extends _$DistrictService {
   bool _hasPendingForce = false;
 
   @override
-  MapInfoDto? build()  {
+  MapInfoDto? build() {
     rankingApi = ref.watch(rankingApiProvider);
     return null;
   }
 
-  Future<void> updateLatLong(double latitude, double longitude, double zoom) async {
+  void updateLatLong(double latitude, double longitude, double zoom) {
     _latitudeNew = latitude;
     _longitudeNew = longitude;
     _zoom = zoom;
   }
 
-  double calculatedPrecision(double zoom) => 1.454 - (0.0908 * zoom).clamp(0.005, 2.0);
+  double calculatedPrecision(double zoom) =>
+      1.454 - (0.0908 * zoom).clamp(0.005, 2.0);
 
   Future<void> refetch({bool force = false}) async {
     if (_latitudeNew == null || _longitudeNew == null) return;
@@ -59,7 +58,7 @@ class DistrictService extends _$DistrictService {
     } finally {
       // 3. Unlock the mutex. (Using 'finally' ensures it unlocks even if the API throws an error!)
       _isFetching = false;
-      
+
       // 4. If the user moved the map WHILE we were fetching, trigger the last scheduled request.
       // Because updateLatLong updates the class variables, this will naturally use the newest coordinates.
       if (_hasPendingRequest) {

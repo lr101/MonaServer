@@ -294,21 +294,36 @@ DateTime? _parseAmzDate(String value) {
 
 /// Parses S3 SigV4 (`X-Amz-Date` + `X-Amz-Expires`) or SigV2 (`Expires`)
 /// expiration timestamps from a presigned URL, or returns null when absent.
+///
+/// Scans the raw query string directly to avoid `Uri.tryParse` +
+/// `queryParameters` map allocations when registering hundreds of synced URLs.
 DateTime? presignedUrlExpiresAt(String url) {
-  final uri = Uri.tryParse(url);
-  if (uri == null || uri.queryParameters.isEmpty) return null;
+  final queryStart = url.indexOf('?');
+  if (queryStart < 0 || queryStart + 1 >= url.length) return null;
+  final hashIndex = url.indexOf('#', queryStart + 1);
+  final queryEnd = hashIndex < 0 ? url.length : hashIndex;
+
   String? amzDate;
   String? amzExpires;
   String? epochExpires;
-  for (final entry in uri.queryParameters.entries) {
-    switch (entry.key.toLowerCase()) {
-      case 'x-amz-date':
-        amzDate = entry.value;
-      case 'x-amz-expires':
-        amzExpires = entry.value;
-      case 'expires':
-        epochExpires = entry.value;
+
+  var pos = queryStart + 1;
+  while (pos < queryEnd) {
+    var amp = url.indexOf('&', pos);
+    if (amp < 0 || amp > queryEnd) amp = queryEnd;
+    final eq = url.indexOf('=', pos);
+    if (eq > pos && eq < amp) {
+      final keyLen = eq - pos;
+      if (keyLen == 10 && _equalsIgnoreAsciiCase(url, pos, 'x-amz-date')) {
+        amzDate = _decodeQueryValue(url.substring(eq + 1, amp));
+      } else if (keyLen == 13 &&
+          _equalsIgnoreAsciiCase(url, pos, 'x-amz-expires')) {
+        amzExpires = _decodeQueryValue(url.substring(eq + 1, amp));
+      } else if (keyLen == 7 && _equalsIgnoreAsciiCase(url, pos, 'expires')) {
+        epochExpires = _decodeQueryValue(url.substring(eq + 1, amp));
+      }
     }
+    pos = amp + 1;
   }
   if (amzDate != null && amzExpires != null) {
     final signedAt = _parseAmzDate(amzDate);
@@ -327,6 +342,24 @@ DateTime? presignedUrlExpiresAt(String url) {
     }
   }
   return null;
+}
+
+bool _equalsIgnoreAsciiCase(String source, int offset, String lowerTarget) {
+  for (var i = 0; i < lowerTarget.length; i++) {
+    var c = source.codeUnitAt(offset + i);
+    if (c >= 0x41 && c <= 0x5A) c += 0x20;
+    if (c != lowerTarget.codeUnitAt(i)) return false;
+  }
+  return true;
+}
+
+String _decodeQueryValue(String raw) {
+  if (!raw.contains('%') && !raw.contains('+')) return raw;
+  try {
+    return Uri.decodeQueryComponent(raw);
+  } catch (_) {
+    return raw;
+  }
 }
 
 /// Returns true when [url] carries a presigned expiration timestamp that has
@@ -419,7 +452,17 @@ class SuppliedImageUrlRegistry {
       _urls.remove(key);
       return;
     }
+    final existing = _urls[key];
     final now = _now();
+    if (existing != null &&
+        existing.value == url &&
+        existing.expiresAt.isAfter(now)) {
+      _urls.remove(key);
+      _urls[key] = renewed && !existing.renewed
+          ? _SuppliedImageUrl(existing.value, existing.expiresAt, true)
+          : existing;
+      return;
+    }
     var expiresAt = now.add(urlTtl);
     final signedExpiresAt = presignedUrlExpiresAt(url);
     if (signedExpiresAt != null) {
@@ -434,7 +477,8 @@ class SuppliedImageUrlRegistry {
     }
     final previous = _urls.remove(key);
     final effectiveRenewed =
-        renewed || (previous != null && previous.value == url && previous.renewed);
+        renewed ||
+        (previous != null && previous.value == url && previous.renewed);
     _urls[key] = _SuppliedImageUrl(url, expiresAt, effectiveRenewed);
     while (_urls.length > maxEntries) {
       _urls.remove(_urls.keys.first);

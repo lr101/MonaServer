@@ -42,8 +42,9 @@ class _PinClusterPreviewMarkerState
     extends ConsumerState<PinClusterPreviewMarker>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  late final CurvedAnimation _scaleCurve;
+  late final CurvedAnimation _opacityCurve;
   late final Animation<double> _scale;
-  late final Animation<double> _opacity;
   bool _showPreviews = false;
 
   @override
@@ -52,24 +53,49 @@ class _PinClusterPreviewMarkerState
     _showPreviews = widget.isOpen;
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 180),
+      reverseDuration: const Duration(milliseconds: 140),
     )..addStatusListener(_handleAnimationStatus);
-    _scale = Tween<double>(
-      begin: 0.72,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
-    _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _scaleCurve = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    _opacityCurve = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOut,
+      reverseCurve: Curves.easeIn,
+    );
+    _scale = Tween<double>(begin: 0.78, end: 1).animate(_scaleCurve);
     if (widget.isOpen) _controller.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = widget.isOpen ? 1 : 0;
+    }
   }
 
   @override
   void didUpdateWidget(PinClusterPreviewMarker oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     if (widget.isOpen) {
       _showPreviews = true;
-      _controller.forward();
+      if (reduceMotion) {
+        _controller.value = 1;
+      } else {
+        _controller.forward();
+      }
     } else {
-      _controller.reverse();
+      if (reduceMotion) {
+        _controller.value = 0;
+        _handleAnimationStatus(AnimationStatus.dismissed);
+      } else {
+        _controller.reverse();
+      }
     }
   }
 
@@ -86,6 +112,8 @@ class _PinClusterPreviewMarkerState
 
   @override
   void dispose() {
+    _scaleCurve.dispose();
+    _opacityCurve.dispose();
     _controller
       ..removeStatusListener(_handleAnimationStatus)
       ..dispose();
@@ -132,10 +160,12 @@ class _PinClusterPreviewMarkerState
       child: IgnorePointer(
         ignoring: !widget.isOpen,
         child: FadeTransition(
-          opacity: _opacity,
+          opacity: _opacityCurve,
           child: ScaleTransition(
             scale: _scale,
-            child: Stack(clipBehavior: Clip.none, children: children),
+            child: RepaintBoundary(
+              child: Stack(clipBehavior: Clip.none, children: children),
+            ),
           ),
         ),
       ),
