@@ -1,4 +1,6 @@
 import "package:buff_lisa/util/theme/data/app_color_scheme.dart";
+import "package:buff_lisa/util/theme/presentation/fast_page_transitions.dart";
+import "package:flutter/foundation.dart" show kIsWeb;
 import "package:material_ui/material_ui.dart";
 
 class MaterialTheme {
@@ -99,6 +101,16 @@ class MaterialTheme {
 
       scaffoldBackgroundColor: colorScheme.surface,
       canvasColor: colorScheme.surface,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FastPageTransitionsBuilder(),
+          TargetPlatform.fuchsia: FastPageTransitionsBuilder(),
+          if (kIsWeb) TargetPlatform.iOS: FastPageTransitionsBuilder(),
+          TargetPlatform.linux: FastPageTransitionsBuilder(),
+          TargetPlatform.macOS: FastPageTransitionsBuilder(),
+          TargetPlatform.windows: FastPageTransitionsBuilder(),
+        },
+      ),
 
       // 1. App Bar: Clean, flat, no Material3 tint shifting on scroll
       appBarTheme: AppBarTheme(
@@ -125,7 +137,9 @@ class MaterialTheme {
               ? colorScheme.onPrimaryContainer
               : const Color(0xFF1F0E00),
           disabledBackgroundColor: colorScheme.surfaceContainerHighest,
-          disabledForegroundColor: colorScheme.onSurface.withValues(alpha: 0.56),
+          disabledForegroundColor: colorScheme.onSurface.withValues(
+            alpha: 0.56,
+          ),
           minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
@@ -184,15 +198,11 @@ class MaterialTheme {
         ),
         side: WidgetStateBorderSide.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return BorderSide(
-              color: primaryOnSurface.withValues(alpha: 0.45),
-            );
+            return BorderSide(color: primaryOnSurface.withValues(alpha: 0.45));
           }
           return BorderSide(color: colorScheme.outlineVariant);
         }),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
 
       tabBarTheme: TabBarThemeData(
@@ -217,9 +227,7 @@ class MaterialTheme {
         backgroundColor: colorScheme.primary,
         foregroundColor: colorScheme.onPrimary,
         elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
 
       // 4. Input Fields: Crisp fill + hairline outline + warm orange focus border
@@ -282,9 +290,7 @@ class MaterialTheme {
           vertical: 14,
         ),
       ),
-      textSelectionTheme: TextSelectionThemeData(
-        cursorColor: primaryOnSurface,
-      ),
+      textSelectionTheme: TextSelectionThemeData(cursorColor: primaryOnSurface),
 
       // 5. Cards: Crisp elevated white on cool light canvas; subtle bordered slate in dark
       cardTheme: CardThemeData(
@@ -316,9 +322,7 @@ class MaterialTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: colorScheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
 
       dividerTheme: DividerThemeData(
@@ -328,9 +332,7 @@ class MaterialTheme {
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
 
       // 6. Selectors (Switches, Radios, Sliders) use the brand accent

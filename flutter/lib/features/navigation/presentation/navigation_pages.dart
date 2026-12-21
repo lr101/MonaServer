@@ -19,11 +19,13 @@ class NavigationPages extends StatefulWidget {
 class _NavigationPagesState extends State<NavigationPages> {
   static const int _retainedPageLimit = 2;
   late final PageController _controller;
+  late final int _pinnedHomeIndex;
   final List<int> _retainedPages = [];
 
   @override
   void initState() {
     super.initState();
+    _pinnedHomeIndex = widget.selectedIndex;
     _controller = PageController(initialPage: widget.selectedIndex);
     _rememberPage(widget.selectedIndex);
   }
@@ -68,7 +70,7 @@ class _NavigationPagesState extends State<NavigationPages> {
         _controller.animateToPage(
           widget.selectedIndex,
           duration: navigationTransitionDuration,
-          curve: Curves.easeInOutCubic,
+          curve: Curves.easeOutCubic,
         ),
       );
     }
@@ -89,7 +91,7 @@ class _NavigationPagesState extends State<NavigationPages> {
         _RetainedNavigationPage(
           key: ValueKey(index),
           active: index == widget.selectedIndex,
-          retained: _retainedPages.contains(index),
+          retained: index == _pinnedHomeIndex || _retainedPages.contains(index),
           child: widget.children[index],
         ),
     ],
@@ -113,21 +115,40 @@ class _RetainedNavigationPage extends StatefulWidget {
 
 class _RetainedNavigationPageState extends State<_RetainedNavigationPage>
     with AutomaticKeepAliveClientMixin {
+  bool _hasMountedChild = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasMountedChild = widget.active;
+  }
+
   @override
   bool get wantKeepAlive => widget.retained;
 
   @override
   void didUpdateWidget(covariant _RetainedNavigationPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.active) {
+      _hasMountedChild = true;
+    }
     if (oldWidget.retained != widget.retained) updateKeepAlive();
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ExcludeSemantics(
-      excluding: !widget.active,
-      child: TickerMode(enabled: widget.active, child: widget.child),
+    if (!_hasMountedChild && !widget.active) {
+      // Avoid instantiating unvisited intermediate destinations (such as
+      // Camera or Feed) when PageView slides past them during a multi-hop
+      // tab switch.
+      return const SizedBox.shrink();
+    }
+    return RepaintBoundary(
+      child: ExcludeSemantics(
+        excluding: !widget.active,
+        child: TickerMode(enabled: widget.active, child: widget.child),
+      ),
     );
   }
 }

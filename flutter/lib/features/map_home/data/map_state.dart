@@ -1,9 +1,11 @@
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
+import 'package:buff_lisa/features/map_home/data/pin_cluster_index.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
 import 'package:flutter/animation.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -42,11 +44,15 @@ class MapLocationAnimator {
     required this.controller,
     required this.move,
     required this.onComplete,
-  });
+  }) : _curvedAnimation = CurvedAnimation(
+         parent: controller,
+         curve: Curves.easeOutCubic,
+       );
 
   final AnimationController controller;
   final void Function(LatLng center, double zoom) move;
   final void Function(LatLng center, double zoom) onComplete;
+  final CurvedAnimation _curvedAnimation;
   VoidCallback? _animationListener;
   AnimationStatusListener? _statusListener;
 
@@ -55,9 +61,20 @@ class MapLocationAnimator {
     required double currentZoom,
     required LatLng destination,
     required double destinationZoom,
+    Duration? duration,
   }) {
     controller.stop();
     _removeListeners();
+
+    if (duration == Duration.zero) {
+      move(destination, destinationZoom);
+      onComplete(destination, destinationZoom);
+      return;
+    }
+
+    if (duration != null) {
+      controller.duration = duration;
+    }
 
     final latitude = Tween<double>(
       begin: currentCenter.latitude,
@@ -68,15 +85,14 @@ class MapLocationAnimator {
       end: destination.longitude,
     );
     final zoom = Tween<double>(begin: currentZoom, end: destinationZoom);
-    final animation = CurvedAnimation(
-      parent: controller,
-      curve: Curves.fastOutSlowIn,
-    );
 
     _animationListener = () {
       move(
-        LatLng(latitude.evaluate(animation), longitude.evaluate(animation)),
-        zoom.evaluate(animation),
+        LatLng(
+          latitude.evaluate(_curvedAnimation),
+          longitude.evaluate(_curvedAnimation),
+        ),
+        zoom.evaluate(_curvedAnimation),
       );
     };
     _statusListener = (status) {
@@ -94,6 +110,7 @@ class MapLocationAnimator {
   void dispose() {
     controller.stop();
     _removeListeners();
+    _curvedAnimation.dispose();
   }
 
   void _removeListeners() {
@@ -114,6 +131,16 @@ class MapLocationAnimator {
 abstract class MapState with _$MapState {
   const factory MapState({required List<Marker> markers}) = _MapState;
 }
+
+/// Cached O(N) spatial cluster index for all currently active map pins.
+///
+/// Kept alive across tab evictions so returning to the map never re-clusters
+/// unchanged pins, and pin selection skips the selected pin in O(1) without
+/// rebuilding the index.
+final pinClusterIndexProvider = Provider<PinClusterIndex>((ref) {
+  final pins = ref.watch(activatedPinsWithoutLoadingProvider);
+  return PinClusterIndex.build(pins);
+});
 
 @Riverpod(keepAlive: true)
 class MapStates extends _$MapStates {
