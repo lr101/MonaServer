@@ -68,8 +68,10 @@ bool _allowed(String file, String target) {
         target == 'lib/app/lifecycle/app_link_lifecycle.dart' ||
         target == 'lib/app/play_store_update_guard.dart' ||
         // The app composition root installs the progression feature's global
-        // reward feedback host around every route.
-        target == 'lib/features/progression/presentation/xp_gain_banner.dart';
+        // reward feedback host and web install prompt host around every route.
+        target == 'lib/features/progression/presentation/xp_gain_banner.dart' ||
+        target ==
+            'lib/features/web_install/presentation/web_install_prompt_host.dart';
   }
   if (file.startsWith('lib/core/')) return pure || core;
   if (file.startsWith('lib/shared/')) {

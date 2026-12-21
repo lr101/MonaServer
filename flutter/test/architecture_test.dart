@@ -159,4 +159,14 @@ import 'package:buff_lisa/core/failure.dart';
       isEmpty,
     );
   });
+
+  test('app composition root may install the web install prompt host', () {
+    expect(
+      architectureViolations(
+        'lib/app/app.dart',
+        "import 'package:buff_lisa/features/web_install/presentation/web_install_prompt_host.dart';",
+      ),
+      isEmpty,
+    );
+  });
 }

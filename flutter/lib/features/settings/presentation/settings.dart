@@ -1,6 +1,7 @@
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/settings/presentation/settings_widgets.dart';
 import 'package:buff_lisa/features/settings/presentation/state/notification_state.dart';
+import 'package:buff_lisa/features/web_install/presentation/web_install_ui.dart';
 import 'package:buff_lisa/util/routing/routing.dart';
 import 'package:buff_lisa/util/theme/service/theme_state.dart';
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_dialog.dart';
@@ -55,6 +56,7 @@ class Settings extends ConsumerWidget {
               ),
             ],
           ),
+          const WebInstallSettingsSection(),
           const SizedBox(height: 16),
           SettingsSectionCard(
             title: 'Notifications',
