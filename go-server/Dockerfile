@@ -18,15 +18,12 @@ ENV CGO_ENABLED=0
 RUN --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/monaserver ./cmd/server
 RUN --mount=type=cache,target=/root/.cache/go-build \
-    GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/admin-auth ./cmd/admin-auth
-RUN --mount=type=cache,target=/root/.cache/go-build \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/backfill-thumbnails ./cmd/backfill-thumbnails
 
 # ---- runtime stage ----
 FROM gcr.io/distroless/static-debian13:nonroot
 WORKDIR /app
 COPY --from=build /out/monaserver /app/monaserver
-COPY --from=build /out/admin-auth /app/admin-auth
 COPY --from=build /out/backfill-thumbnails /app/backfill-thumbnails
 # Templates and static assets are embedded via //go:embed at build time;
 # no extra COPY is needed for them.

@@ -25,10 +25,6 @@ Get one administrative user record
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminUsersApi();
 final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Stable account identifier.
@@ -53,7 +49,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -72,10 +68,6 @@ Return bounded account records without tokens, password hashes, or other credent
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminUsersApi();
 final cursor = cursor_example; // String | Opaque cursor returned by the preceding page.
@@ -112,7 +104,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -122,25 +114,20 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **sendAdminUserLoginLink**
-> sendAdminUserLoginLink(userId, xCSRFToken, adminLoginLinkCampaignRequestDto)
+> sendAdminUserLoginLink(userId, adminLoginLinkCampaignRequestDto)
 
 Queue a one-time login link to one user's current email
 
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminUsersApi();
 final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Stable account identifier.
-final xCSRFToken = xCSRFToken_example; // String | Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
 final adminLoginLinkCampaignRequestDto = AdminLoginLinkCampaignRequestDto(); // AdminLoginLinkCampaignRequestDto | Optional campaign send context. Omit it to use the standard single-user sign-in message. An administrator may use that selected-user action for an unverified current email on an activated account; campaign sends still require a verified, uniquely owned email. Campaign content is loaded from the active campaign on the server.
 
 try {
-    api_instance.sendAdminUserLoginLink(userId, xCSRFToken, adminLoginLinkCampaignRequestDto);
+    api_instance.sendAdminUserLoginLink(userId, adminLoginLinkCampaignRequestDto);
 } catch (e) {
     print('Exception when calling AdminUsersApi->sendAdminUserLoginLink: $e\n');
 }
@@ -151,7 +138,6 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **userId** | **String**| Stable account identifier. |
- **xCSRFToken** | **String**| Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication. |
  **adminLoginLinkCampaignRequestDto** | [**AdminLoginLinkCampaignRequestDto**](AdminLoginLinkCampaignRequestDto.md)| Optional campaign send context. Omit it to use the standard single-user sign-in message. An administrator may use that selected-user action for an unverified current email on an activated account; campaign sends still require a verified, uniquely owned email. Campaign content is loaded from the active campaign on the server. | [optional]
 
 ### Return type
@@ -160,7 +146,7 @@ void (empty response body)
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -170,26 +156,21 @@ void (empty response body)
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **sendAdminUserPasswordResetLink**
-> sendAdminUserPasswordResetLink(userId, xCSRFToken)
+> sendAdminUserPasswordResetLink(userId)
 
 Send one user's password recovery email as an administrator
 
-Send a password recovery email to one user's verified email. The user's current password remains active until they complete recovery. Requires recent MFA bound to security.recovery_resend.
+Send a password recovery email to one user's verified email. The user's current password remains active until they complete recovery.
 
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminUsersApi();
 final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Stable account identifier.
-final xCSRFToken = xCSRFToken_example; // String | Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
 
 try {
-    api_instance.sendAdminUserPasswordResetLink(userId, xCSRFToken);
+    api_instance.sendAdminUserPasswordResetLink(userId);
 } catch (e) {
     print('Exception when calling AdminUsersApi->sendAdminUserPasswordResetLink: $e\n');
 }
@@ -200,7 +181,6 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **userId** | **String**| Stable account identifier. |
- **xCSRFToken** | **String**| Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication. |
 
 ### Return type
 
@@ -208,7 +188,7 @@ void (empty response body)
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -218,27 +198,22 @@ void (empty response body)
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **updateAdminUser**
-> AdminUserDetailsDto updateAdminUser(userId, xCSRFToken, adminUserUpdateDto)
+> AdminUserDetailsDto updateAdminUser(userId, adminUserUpdateDto)
 
 Edit one user's profile and account status
 
-Requires the users.write capability, CSRF, and recent action-bound MFA. Email changes require normal security state with no password reset pending and remain unverified until confirmed; status and password-restriction changes revoke existing credentials and sessions. A stale auth generation returns 409.
+Email changes require normal security state with no password reset pending and remain unverified until confirmed; status and password-restriction changes revoke existing credentials and sessions. A stale auth generation returns 409.
 
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminUsersApi();
 final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Stable account identifier. This value cannot be changed.
-final xCSRFToken = xCSRFToken_example; // String | Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
 final adminUserUpdateDto = AdminUserUpdateDto(); // AdminUserUpdateDto |
 
 try {
-    final result = api_instance.updateAdminUser(userId, xCSRFToken, adminUserUpdateDto);
+    final result = api_instance.updateAdminUser(userId, adminUserUpdateDto);
     print(result);
 } catch (e) {
     print('Exception when calling AdminUsersApi->updateAdminUser: $e\n');
@@ -250,7 +225,6 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **userId** | **String**| Stable account identifier. This value cannot be changed. |
- **xCSRFToken** | **String**| Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication. |
  **adminUserUpdateDto** | [**AdminUserUpdateDto**](AdminUserUpdateDto.md)|  |
 
 ### Return type
@@ -259,7 +233,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 
@@ -269,24 +243,19 @@ Name | Type | Description  | Notes
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
 # **verifyAdminUserEmail**
-> AdminUserDetailsDto verifyAdminUserEmail(userId, xCSRFToken)
+> AdminUserDetailsDto verifyAdminUserEmail(userId)
 
 Verify one user email as an administrator
 
 ### Example
 ```dart
 import 'package:openapi/api.dart';
-// TODO Configure API key authorization: adminSession
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKey = 'YOUR_API_KEY';
-// uncomment below to setup prefix (e.g. Bearer) for API key, if needed
-//defaultApiClient.getAuthentication<ApiKeyAuth>('adminSession').apiKeyPrefix = 'Bearer';
 
 final api_instance = AdminUsersApi();
 final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | Stable account identifier.
-final xCSRFToken = xCSRFToken_example; // String | Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
 
 try {
-    final result = api_instance.verifyAdminUserEmail(userId, xCSRFToken);
+    final result = api_instance.verifyAdminUserEmail(userId);
     print(result);
 } catch (e) {
     print('Exception when calling AdminUsersApi->verifyAdminUserEmail: $e\n');
@@ -298,7 +267,6 @@ try {
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
  **userId** | **String**| Stable account identifier. |
- **xCSRFToken** | **String**| Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication. |
 
 ### Return type
 
@@ -306,7 +274,7 @@ Name | Type | Description  | Notes
 
 ### Authorization
 
-[adminSession](../README.md#adminSession)
+No authorization required
 
 ### HTTP request headers
 

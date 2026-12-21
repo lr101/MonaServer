@@ -126,10 +126,14 @@ WHERE (COALESCE(array_length(sqlc.arg('selected_ids')::uuid[], 1), 0) = 0 OR rep
 -- name: ListAdminRuntimeAuditEvents :many
 SELECT id, actor_id, target_account_id, action, reason, outcome, metadata, created_at
 FROM audit_events
-WHERE (sqlc.narg('after_id')::uuid IS NULL OR id > sqlc.narg('after_id')::uuid)
+WHERE (sqlc.narg('after_id')::uuid IS NULL OR (created_at, id) < (
+      SELECT cursor_event.created_at, cursor_event.id
+      FROM audit_events cursor_event
+      WHERE cursor_event.id = sqlc.narg('after_id')::uuid
+  ))
   AND (sqlc.narg('target_account_id')::uuid IS NULL OR target_account_id = sqlc.narg('target_account_id')::uuid)
   AND (sqlc.arg('action_filter')::text = '' OR action = sqlc.arg('action_filter')::text)
-ORDER BY id ASC
+ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg('page_limit')::integer;
 
 -- name: ListAdminRuntimeJobs :many

@@ -72,8 +72,7 @@ jobs:
           DATABASE_URL=postgres://monaserver:$db_password@db:5432/monaserver?sslmode=disable
           RUSTFS_ACCESS_KEY=$(openssl rand -hex 16)
           RUSTFS_SECRET_KEY=$(openssl rand -hex 32)
-          ADMIN_TOTP_ENCRYPTION_KEY=$(openssl rand -hex 32)
-          ADMIN_SESSION_HMAC_KEY=$(openssl rand -hex 32)
+          REPORT_HMAC_KEY=$(openssl rand -hex 32)
           ENV
           chmod 600 .env
           cleanup() {
@@ -89,6 +88,9 @@ jobs:
           echo 'Checking loopback admin UI'
           curl --fail --silent --show-error http://127.0.0.1:8082/ \
             | grep -F 'MonaServer Admin' >/dev/null
+          echo 'Checking admin API behind the admin listener'
+          curl --fail --silent --show-error http://127.0.0.1:8082/api/v3/admin/metrics \
+            | grep -F 'totalUsers' >/dev/null
           echo 'Checking public admin API denial'
           blocked_response="$(printf 'GET /api/v3/admin/users HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' \
             | docker compose exec -T app busybox nc -w 5 127.0.0.1 8081)"

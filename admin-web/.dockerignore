@@ -1,4 +1,4 @@
-.git
-.github
-test/
-README.md
+node_modules
+dist
+test
+*.md

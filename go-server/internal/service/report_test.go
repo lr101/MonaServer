@@ -185,11 +185,7 @@ func TestReportServiceReviewRevisionAllowsOneConcurrentWriter(t *testing.T) {
 	_, q := setupPool(t)
 	ctx := context.Background()
 	reporterID := uuid.New()
-	actorA := uuid.New()
-	actorB := uuid.New()
 	insertReportTestUser(t, q, reporterID, "review-reporter")
-	insertReportTestUser(t, q, actorA, "review-a")
-	insertReportTestUser(t, q, actorB, "review-b")
 
 	reports := NewReportService(q)
 	created, err := reports.Submit(ctx, ReportSubmission{ID: uuid.New(), ReporterID: reporterID, Body: "review me"})
@@ -203,13 +199,12 @@ func TestReportServiceReviewRevisionAllowsOneConcurrentWriter(t *testing.T) {
 	}
 	results := make(chan result, 2)
 	var wg sync.WaitGroup
-	for _, actor := range []uuid.UUID{actorA, actorB} {
-		actor := actor
+	for range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			updated, err := reports.Review(ctx, ReportReviewInput{
-				ReportID: created.ID, ActorID: actor, ExpectedRevision: created.Revision, Status: db.ReportStatusResolved,
+				ReportID: created.ID, ExpectedRevision: created.Revision, Status: db.ReportStatusResolved,
 			})
 			results <- result{report: updated, err: err}
 		}()
@@ -253,10 +248,8 @@ func TestReportServiceAssigneeOmittedPreservesAndExplicitClearRemoves(t *testing
 	_, q := setupPool(t)
 	ctx := context.Background()
 	reporterID := uuid.New()
-	actorID := uuid.New()
 	assigneeID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "assignee-reporter")
-	insertReportTestUser(t, q, actorID, "assignee-actor")
 	insertReportTestUser(t, q, assigneeID, "assignee-user")
 	reports := NewReportService(q)
 	created, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: "assignment"})
@@ -264,21 +257,21 @@ func TestReportServiceAssigneeOmittedPreservesAndExplicitClearRemoves(t *testing
 		t.Fatalf("submit assignment report: %v", err)
 	}
 	assigned, err := reports.Review(ctx, ReportReviewInput{
-		ReportID: created.ID, ActorID: actorID, ExpectedRevision: created.Revision,
+		ReportID: created.ID, ExpectedRevision: created.Revision,
 		Status: db.ReportStatusOpen, AssigneeUserID: &assigneeID, AssigneeSet: true,
 	})
 	if err != nil || assigned.AssigneeUserID == nil || *assigned.AssigneeUserID != assigneeID {
 		t.Fatalf("assign report = %#v err=%v", assigned, err)
 	}
 	preserved, err := reports.Review(ctx, ReportReviewInput{
-		ReportID: created.ID, ActorID: actorID, ExpectedRevision: assigned.Revision,
+		ReportID: created.ID, ExpectedRevision: assigned.Revision,
 		Status: db.ReportStatusOpen,
 	})
 	if err != nil || preserved.AssigneeUserID == nil || *preserved.AssigneeUserID != assigneeID {
 		t.Fatalf("omitted assignee report = %#v err=%v", preserved, err)
 	}
 	cleared, err := reports.Review(ctx, ReportReviewInput{
-		ReportID: created.ID, ActorID: actorID, ExpectedRevision: preserved.Revision,
+		ReportID: created.ID, ExpectedRevision: preserved.Revision,
 		Status: db.ReportStatusOpen, AssigneeSet: true,
 	})
 	if err != nil || cleared.AssigneeUserID != nil {
@@ -290,10 +283,8 @@ func TestReportServiceReviewAuditUsesPriorStatusAndChangeMetadata(t *testing.T) 
 	_, q := setupPool(t)
 	ctx := context.Background()
 	reporterID := uuid.New()
-	actorID := uuid.New()
 	assigneeID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "audit-reporter")
-	insertReportTestUser(t, q, actorID, "audit-actor")
 	insertReportTestUser(t, q, assigneeID, "audit-assignee")
 	reports := NewReportService(q)
 	created, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: "audit transition"})
@@ -302,14 +293,14 @@ func TestReportServiceReviewAuditUsesPriorStatusAndChangeMetadata(t *testing.T) 
 	}
 	note := "handled with assignment"
 	resolved, err := reports.Review(ctx, ReportReviewInput{
-		ReportID: created.ID, ActorID: actorID, ExpectedRevision: created.Revision,
+		ReportID: created.ID, ExpectedRevision: created.Revision,
 		Status: db.ReportStatusResolved, AssigneeUserID: &assigneeID, AssigneeSet: true, Note: &note,
 	})
 	if err != nil {
 		t.Fatalf("resolve audit report: %v", err)
 	}
 	if _, err := reports.Review(ctx, ReportReviewInput{
-		ReportID: created.ID, ActorID: actorID, ExpectedRevision: resolved.Revision,
+		ReportID: created.ID, ExpectedRevision: resolved.Revision,
 		Status: db.ReportStatusOpen, AssigneeSet: true,
 	}); err != nil {
 		t.Fatalf("reopen audit report: %v", err)
@@ -694,16 +685,14 @@ func TestReportServiceNotesCursorExposesAllNotesNewestFirst(t *testing.T) {
 	_, q := setupPool(t)
 	ctx := context.Background()
 	reporterID := uuid.New()
-	actorID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "notes-reporter")
-	insertReportTestUser(t, q, actorID, "notes-actor")
 	reports := NewReportService(q)
 	created, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: "many notes"})
 	if err != nil {
 		t.Fatalf("submit notes report: %v", err)
 	}
 	for i := 0; i < 105; i++ {
-		if _, err := reports.AddNote(ctx, ReportNoteInput{ReportID: created.ID, ActorID: actorID, Body: fmt.Sprintf("note-%03d", i)}); err != nil {
+		if _, err := reports.AddNote(ctx, ReportNoteInput{ReportID: created.ID, Body: fmt.Sprintf("note-%03d", i)}); err != nil {
 			t.Fatalf("add note %d: %v", i, err)
 		}
 	}
@@ -721,7 +710,7 @@ func TestReportServiceNotesCursorExposesAllNotesNewestFirst(t *testing.T) {
 	if second.Items[0].Body != "note-004" || second.Items[4].Body != "note-000" {
 		t.Fatalf("second notes order = %q ... %q", second.Items[0].Body, second.Items[4].Body)
 	}
-	if _, err := reports.AddNote(ctx, ReportNoteInput{ReportID: created.ID, ActorID: actorID, Body: "note-105"}); err != nil {
+	if _, err := reports.AddNote(ctx, ReportNoteInput{ReportID: created.ID, Body: "note-105"}); err != nil {
 		t.Fatalf("append note: %v", err)
 	}
 	fresh, err := reports.ListNotes(ctx, ReportNoteListInput{ReportID: created.ID, Limit: 1})

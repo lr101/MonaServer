@@ -8,9 +8,7 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// AdminCampaignsServicer adapts the content-only campaign service to the
-// browser-admin contract. Authorization and CSRF middleware remain mandatory
-// at routing time; direct calls are also checked so they fail closed.
+// AdminCampaignsServicer adapts the campaign service to the admin contract.
 type AdminCampaignsServicer struct {
 	campaigns *service.CampaignService
 }
@@ -20,14 +18,7 @@ func NewAdminCampaignsServicer(campaigns *service.CampaignService) *AdminCampaig
 }
 
 func (s *AdminCampaignsServicer) ListAdminCampaigns(ctx context.Context, cursor string, limit int32) (genserver.ImplResponse, error) {
-	if s == nil || s.campaigns == nil {
-		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
-	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
-	page, err := s.campaigns.List(ctx, actor, service.CampaignListRequest{Cursor: cursor, Limit: int(limit)})
+	page, err := s.campaigns.List(ctx, service.CampaignListRequest{Cursor: cursor, Limit: int(limit)})
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
@@ -38,12 +29,8 @@ func (s *AdminCampaignsServicer) ListAdminCampaigns(ctx context.Context, cursor 
 	return genserver.Response(http.StatusOK, genserver.AdminCampaignPageDto{Items: items, NextCursor: page.NextCursor}), nil
 }
 
-func (s *AdminCampaignsServicer) CreateAdminCampaign(ctx context.Context, csrf string, request genserver.AdminCampaignCreateRequestDto) (genserver.ImplResponse, error) {
-	actor, err := s.mutationActor(ctx, csrf)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
-	campaign, err := s.campaigns.Create(ctx, actor, service.CampaignCreateInput{
+func (s *AdminCampaignsServicer) CreateAdminCampaign(ctx context.Context, request genserver.AdminCampaignCreateRequestDto) (genserver.ImplResponse, error) {
+	campaign, err := s.campaigns.Create(ctx, service.CampaignCreateInput{
 		Name: request.Name, Channel: service.CampaignChannel(request.Channel), Subject: cloneStringValue(request.Subject), Title: cloneStringValue(request.Title), Body: request.Body, Status: service.CampaignStatus(request.Status),
 	})
 	if err != nil {
@@ -53,34 +40,23 @@ func (s *AdminCampaignsServicer) CreateAdminCampaign(ctx context.Context, csrf s
 }
 
 func (s *AdminCampaignsServicer) GetAdminCampaign(ctx context.Context, campaignID string) (genserver.ImplResponse, error) {
-	if s == nil || s.campaigns == nil {
-		return adminResponse(ctx, service.ErrAdminRepositoryAbsent)
-	}
-	actor, err := adminActor(ctx)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
 	id, err := parseAdminUUID(campaignID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	campaign, err := s.campaigns.Get(ctx, actor, id)
+	campaign, err := s.campaigns.Get(ctx, id)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusOK, toAdminCampaign(*campaign)), nil
 }
 
-func (s *AdminCampaignsServicer) UpdateAdminCampaign(ctx context.Context, campaignID, csrf string, request genserver.AdminCampaignUpdateRequestDto) (genserver.ImplResponse, error) {
-	actor, err := s.mutationActor(ctx, csrf)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
+func (s *AdminCampaignsServicer) UpdateAdminCampaign(ctx context.Context, campaignID string, request genserver.AdminCampaignUpdateRequestDto) (genserver.ImplResponse, error) {
 	id, err := parseAdminUUID(campaignID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	campaign, err := s.campaigns.Update(ctx, actor, service.CampaignUpdateInput{
+	campaign, err := s.campaigns.Update(ctx, service.CampaignUpdateInput{
 		CampaignID: id, ExpectedRevision: request.ExpectedRevision, Name: request.Name, Channel: service.CampaignChannel(request.Channel),
 		Subject: cloneStringValue(request.Subject), Title: cloneStringValue(request.Title), Body: request.Body, Status: service.CampaignStatus(request.Status),
 	})
@@ -90,42 +66,27 @@ func (s *AdminCampaignsServicer) UpdateAdminCampaign(ctx context.Context, campai
 	return genserver.Response(http.StatusOK, toAdminCampaign(*campaign)), nil
 }
 
-func (s *AdminCampaignsServicer) ArchiveAdminCampaign(ctx context.Context, campaignID, csrf string, request genserver.AdminCampaignRevisionRequestDto) (genserver.ImplResponse, error) {
-	actor, err := s.mutationActor(ctx, csrf)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
+func (s *AdminCampaignsServicer) ArchiveAdminCampaign(ctx context.Context, campaignID string, request genserver.AdminCampaignRevisionRequestDto) (genserver.ImplResponse, error) {
 	id, err := parseAdminUUID(campaignID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	campaign, err := s.campaigns.Archive(ctx, actor, service.CampaignRevisionInput{CampaignID: id, ExpectedRevision: request.ExpectedRevision})
+	campaign, err := s.campaigns.Archive(ctx, service.CampaignRevisionInput{CampaignID: id, ExpectedRevision: request.ExpectedRevision})
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusOK, toAdminCampaign(*campaign)), nil
 }
 
-func (s *AdminCampaignsServicer) DeleteAdminCampaign(ctx context.Context, campaignID, csrf string, request genserver.AdminCampaignRevisionRequestDto) (genserver.ImplResponse, error) {
-	actor, err := s.mutationActor(ctx, csrf)
-	if err != nil {
-		return adminResponse(ctx, err)
-	}
+func (s *AdminCampaignsServicer) DeleteAdminCampaign(ctx context.Context, campaignID string, request genserver.AdminCampaignRevisionRequestDto) (genserver.ImplResponse, error) {
 	id, err := parseAdminUUID(campaignID)
 	if err != nil {
 		return adminResponse(ctx, err)
 	}
-	if err := s.campaigns.Delete(ctx, actor, service.CampaignRevisionInput{CampaignID: id, ExpectedRevision: request.ExpectedRevision}); err != nil {
+	if err := s.campaigns.Delete(ctx, service.CampaignRevisionInput{CampaignID: id, ExpectedRevision: request.ExpectedRevision}); err != nil {
 		return adminResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusNoContent, nil), nil
-}
-
-func (s *AdminCampaignsServicer) mutationActor(ctx context.Context, csrf string) (service.AdminActor, error) {
-	if s == nil || s.campaigns == nil {
-		return service.AdminActor{}, service.ErrAdminRepositoryAbsent
-	}
-	return adminMutationActor(ctx, csrf)
 }
 
 func toAdminCampaign(campaign service.Campaign) genserver.AdminCampaignDto {

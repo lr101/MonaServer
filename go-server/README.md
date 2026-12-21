@@ -48,8 +48,8 @@ The server generates a fresh access JWT signing key on every process start.
 Existing access tokens then fail verification; database-backed refresh tokens
 remain valid and can issue a new access token. Run a single API process per
 deployment when using this process-local key.
-Administrator access comes from database admin membership. The old
-`TOKEN_ADMIN_USERNAME` setting is unused and can be removed from existing env
+Moderator rights in the consumer app come from database admin membership, which
+the admin UI can switch on per user. The old `TOKEN_ADMIN_USERNAME` setting is unused and can be removed from existing env
 files.
 
 | Variable | Default | Notes |
@@ -65,15 +65,10 @@ files.
 | `EMAIL_LOGIN_HMAC_KEY`, `EMAIL_LOGIN_HMAC_KEY_ID` | — | At least 32 bytes and stable ID for public request quotas; required when email login is enabled |
 | `EMAIL_DELIVERY_KEY`, `EMAIL_DELIVERY_KEY_ID` | — | 32-byte AES key and stable ID for durable email payloads; required when email login is enabled |
 | `EMAIL_LOGIN_CALLBACK_URL` | — | Flutter web callback URL such as `https://app.example/#/email-login/callback`; required when email login is enabled. The root Compose deployment derives it from `WEB_HOST`; standalone deployments must set it explicitly. |
-| `WEB_ADMIN_API` | `true` | Enables the browser-admin session and migrated v2/v3 admin routes; `false` returns the unavailable response for the complete admin surface |
-| `ADMIN_TOTP_ENCRYPTION_KEY`, `ADMIN_TOTP_ENCRYPTION_KEY_ID` | — / `admin-totp-v1` | Key material and key ID for encrypted admin TOTP enrollment secrets |
-| `ADMIN_SESSION_HMAC_KEY`, `ADMIN_SESSION_HMAC_KEY_ID` | — / `admin-quota-v1` | Required key material and key ID for admin login-failure and report submission quotas |
-| `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_PASSWORD`, `ADMIN_BOOTSTRAP_TOTP_SECRET` | — | Optional first-launch admin account. Set all three together; startup creates the account and MFA membership only if no admin has ever been enrolled |
+| `WEB_ADMIN_API` | `true` | Starts the admin listener; `false` disables the admin API |
+| `ADMIN_LISTEN_ADDR` | `127.0.0.1:8090` | Address of the admin listener. It has no login, so it must only be reachable from the VPN |
+| `REPORT_HMAC_KEY`, `REPORT_HMAC_KEY_ID` | — / `report-v1` | Required key material and key ID for report submission quotas. The former names `ADMIN_SESSION_HMAC_KEY` and `ADMIN_SESSION_HMAC_KEY_ID` still work |
 | `TRUSTED_PROXY_CIDRS` | — | Proxies allowed to supply `X-Forwarded-For` or `X-Real-IP`; direct peers remain authoritative |
-| `ADMIN_SESSION_IDLE_TTL` / `ADMIN_SESSION_ABSOLUTE_TTL` | `30m` / `8h` | Browser session idle and absolute expiry |
-| `ADMIN_CHALLENGE_TTL` | `5m` | Password challenge lifetime |
-| `ADMIN_PREAUTH_TTL` | `10m` | Pre-authentication browser envelope lifetime |
-| `ADMIN_LOGIN_FAILURE_LIMIT` / `ADMIN_LOGIN_IP_LIMIT` / `ADMIN_LOGIN_GLOBAL_LIMIT` | `5` / `100` / `1000` | Shared account, IP, and global admin proof-failure quotas |
 | `RUSTFS_ENDPOINT` | — | Internal S3 endpoint, e.g. `rustfs:9000` |
 | `RUSTFS_EXTERNAL_ENDPOINT` | same as `RUSTFS_ENDPOINT` | Host rewritten into presigned URLs returned to clients |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | — | credentials |
@@ -154,10 +149,8 @@ rather than inserting or changing a version row. Never seed version 22 on a
 fresh database.
 
 For Compose deployment, see [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
-The root `.env` supplies runtime settings to the app container. Set the admin
-keys there and keep them stable. Set all three `ADMIN_BOOTSTRAP_*` values
-together for first enrollment, then remove them after the admin account is
-created.
+The root `.env` supplies runtime settings to the app container. Set
+`REPORT_HMAC_KEY` there and keep it stable.
 
 ### Backfill pin image thumbnails
 
@@ -184,32 +177,19 @@ unchanged and reports missing source images or failures in its final summary. A 
 that at least one image failed to process. User and group profile images use
 separate small-image objects created by their upload flow, so they are outside
 this pin-photo backfill. When `DATABASE_URL` is unset, it builds the Compose
-connection from `POSTGRES_USER` and `POSTGRES_PASSWORD`, with the same defaults
-as `admin-auth`.
+connection from `POSTGRES_USER` and `POSTGRES_PASSWORD`.
 
-### Admin permissions and superadmins
+### Admin API
 
-The `superadmin` permission grants every current and future admin capability.
-New environment-bootstrapped admins receive this permission. On an existing
-deployment, use the bundled `admin-auth` operator command once to promote an
-already enrolled account; rerunning `enroll` for an active account updates its
-permissions, revokes its admin sessions, and keeps its current MFA secret. The
-command uses `DATABASE_URL` when set, or builds the standard Compose connection
-from `POSTGRES_USER` and `POSTGRES_PASSWORD`:
+The admin API runs on its own listener (`ADMIN_LISTEN_ADDR`) and is not
+registered on the public one. It has no login: whoever can reach the listener
+is an administrator, so access control is the VPN's job. Requests that change
+data are rejected when a browser sends them from another website. The activity
+log records what changed, but not who changed it.
 
-```bash
-docker compose exec app /app/admin-auth enroll --username admin-web --permissions superadmin
-```
-
-After that account signs in again, it can open Users, select an existing admin
-account, and edit its permissions in the user editor (one permission per line).
-Adding `superadmin` grants all permissions; replacing it with specific entries
-removes wildcard access. Permission edits revoke the target's current admin
-sessions. To enroll a regular account as an admin, use `admin-auth enroll` so
-the account can set up MFA before it receives browser-admin access.
-
-Admin permissions already use a flexible database array, so this change does
-not need a database migration.
+Admin accounts, sessions, permissions, bulk jobs, and the `admin-auth` command
+no longer exist. Their database tables are still present but unused, except
+`admin_memberships`, which marks moderators in the consumer app.
 
 ## API
 
@@ -237,13 +217,8 @@ Endpoint authentication and role requirements are:
 |---|---|
 | `/api/v2/public/*` | none (signup, login, refresh) |
 | `/api/v2/*` | JWT + `USER` role |
-| `/api/v2/admin/*` | Browser-admin session cookie + CSRF, capability, and MFA at login; unavailable when `WEB_ADMIN_API=false` |
-| `/api/v3/admin/*` | Browser-admin session cookie + CSRF, capability, and MFA at login; unavailable when `WEB_ADMIN_API=false` |
+| `/api/v2/admin/*`, `/api/v3/admin/*` | none; served only on the private admin listener |
 | `/api/v3/sync` | JWT + `USER` role |
-
-Admin endpoints reflect any request origin and allow credentialed CORS. Their
-Secure session cookie uses `SameSite=None` so browsers send it cross-site. Keep
-the admin listener restricted to a trusted network or private ingress.
 
 Fine-grained guards cover group administrators, group members, and pin creators.
 
