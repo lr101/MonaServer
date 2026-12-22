@@ -13,8 +13,9 @@ const versionFile = 'app-version.json';
 /// `offline-sw.js?v=<build>`. A changed URL makes the browser install the new
 /// worker even if an intermediary still holds the old script. The installed
 /// worker waits until the app is safe to replace: before Flutter draws its
-/// first frame, or while the page is hidden. Activation then reloads every
-/// open page onto the new build.
+/// first frame, or while the page is hidden. While the app is visible, it
+/// offers the reload in a popup through `window.__stickItAppUpdate` instead.
+/// Activation then reloads every open page onto the new build.
 const _registrationScript = r'''
 (function () {
   if (!('serviceWorker' in navigator)) return;
@@ -24,12 +25,29 @@ const _registrationScript = r'''
   var reloading = false;
   var registration = null;
   var checkInterval = 15 * 60 * 1000;
+  var listeners = [];
 
-  container.addEventListener('controllerchange', function () {
-    if (!controlled) { controlled = true; return; }
+  function reload() {
     if (reloading) return;
     reloading = true;
     window.location.reload();
+  }
+
+  function isReady() {
+    return Boolean(started && container.controller &&
+      registration && registration.waiting);
+  }
+
+  function notifyReady() {
+    if (!isReady()) return;
+    listeners.slice().forEach(function (listener) {
+      try { listener(); } catch (_) {}
+    });
+  }
+
+  container.addEventListener('controllerchange', function () {
+    if (!controlled) { controlled = true; return; }
+    reload();
   });
 
   function activateWaiting() {
@@ -37,8 +55,27 @@ const _registrationScript = r'''
     if (!waiting || !container.controller) return;
     if (!started || document.visibilityState === 'hidden') {
       waiting.postMessage({ type: 'activate-update' });
+    } else {
+      notifyReady();
     }
   }
+
+  window.__stickItAppUpdate = {
+    isReady: isReady,
+    subscribe: function (listener) {
+      listeners.push(listener);
+      return function () {
+        listeners = listeners.filter(function (item) { return item !== listener; });
+      };
+    },
+    // Activation triggers controllerchange, which reloads. The timer covers a
+    // worker that another tab already activated or that never responds.
+    apply: function () {
+      var waiting = registration && registration.waiting;
+      if (waiting) waiting.postMessage({ type: 'activate-update' });
+      setTimeout(reload, waiting ? 5000 : 0);
+    }
+  };
 
   function track(worker) {
     if (!worker) return;
