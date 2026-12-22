@@ -100,8 +100,13 @@ browser, proxy or CDN cache cannot produce a mixed build; a failed install is
 retried at the next check. The installed worker waits until the page has not
 drawn its first frame yet or is hidden, then activates and every open tab
 reloads onto the new build. A visible running app is not reloaded under the
-user. Workers from before this protocol are replaced immediately and reload
-their pages once. All other static files are served `Cache-Control: no-cache`
+user; the page script instead reports the ready build through
+`window.__stickItAppUpdate`, and `app/update/app_update_guard.dart` shows a
+popup whose "Reload now" action activates it. On Android the same guard asks
+Google Play for an update at startup and on resume (at most hourly) and offers
+Play's update screen, or the store page when that is unavailable. "Later"
+silences the popup for four hours. Workers from before this protocol are
+replaced immediately and reload their pages once. All other static files are served `Cache-Control: no-cache`
 because their names are not content-hashed; `web-update.test.mjs` covers the
 update flow in a browser.
 
