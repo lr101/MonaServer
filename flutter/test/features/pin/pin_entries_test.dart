@@ -83,6 +83,39 @@ void main() {
     const PhotoScope(userId: 'author'),
   ]) {
     test(
+      'reopening a ${scope.groupId == null ? 'user' : 'group'} gallery reloads stale pins',
+      () async {
+        fetch = (_, __) async => const GalleryPhotoPage(items: []);
+        final provider = scope.groupId == null
+            ? userPinEntriesProvider('author')
+            : groupPinEntriesProvider('group');
+        final first = container.listen(provider, (_, __) {});
+        expect(await container.read(provider.future), isEmpty);
+        first.close();
+        await container.pump();
+        // Losing a membership is one way for the loaded gallery to go stale.
+        await owner.removeGroup('group');
+        fetch = (_, __) async => GalleryPhotoPage(
+          items: [
+            GalleryPhotoRecord(
+              pin('place'),
+              photo('place', 'place', original: true),
+            ),
+          ],
+        );
+        final loaded = Completer<void>();
+        final second = container.listen(provider, (_, next) {
+          if (next.value?.isNotEmpty == true && !loaded.isCompleted) {
+            loaded.complete();
+          }
+        });
+        addTearDown(second.close);
+        await loaded.future.timeout(const Duration(seconds: 3));
+        expect(container.read(provider).requireValue.single.entryId, 'place');
+      },
+    );
+
+    test(
       '${scope.groupId == null ? 'user' : 'group'} gallery retains updates on transient error and retries without remount',
       () async {
         final records = [
