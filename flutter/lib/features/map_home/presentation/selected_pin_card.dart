@@ -1,5 +1,6 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/geo_json_repository.dart';
+import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
@@ -12,7 +13,11 @@ import 'package:openapi/api.dart';
 
 class MapFocusPinNotifier extends Notifier<PinEntity?> {
   @override
-  PinEntity? build() => null;
+  PinEntity? build() {
+    // A selected pin belongs to the account that selected it.
+    watchSession(ref);
+    return null;
+  }
 
   void focus(PinEntity pin) => state = pin;
 

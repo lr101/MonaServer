@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/pending_pin_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
@@ -217,6 +218,7 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
   late PinsApi _pinsApi;
   SessionIdentity? _session;
   Future<void>? _refreshInProgress;
+  SessionIdentity? _refreshSession;
 
   @override
   Stream<List<PinEntity>> build(String groupId) async* {
@@ -240,10 +242,12 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
     final cachedPins = await _pinRepository.getPinsByGroup(groupId).first;
     yield cachedPins;
 
-    final activeRefresh = _refreshInProgress;
-    if (activeRefresh == null) {
+    // A refresh for a retired session writes nothing, so it cannot stand in
+    // for the refresh the current session still needs.
+    if (_refreshInProgress == null || _refreshSession != _session) {
       final refresh = _refreshInBackground(cachedPins, groupId, _session);
       _refreshInProgress = refresh;
+      _refreshSession = _session;
       unawaited(
         refresh.whenComplete(() {
           if (identical(_refreshInProgress, refresh)) {
@@ -406,7 +410,7 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
   }
 
   String _groupPinSyncKey(String userId, String groupId) =>
-      'groupPinSync:$userId:$groupId';
+      '${GlobalDataRepository.groupPinSyncPrefix}$userId:$groupId';
 
   bool? _currentMembership() {
     final userGroups = ref.read(userGroupServiceProvider).value;

@@ -121,19 +121,27 @@ class BatchReadDisposedException implements Exception {
 /// User IDs alone are insufficient: logging out and back in as the same
 /// account must invalidate work started with the old token.
 class SessionIdentity {
-  const SessionIdentity({required this.userId, required this.refreshToken});
+  const SessionIdentity({
+    required this.userId,
+    required this.refreshToken,
+    this.epoch = 0,
+  });
 
   final String? userId;
   final String? refreshToken;
+
+  /// Separates work from before and after a local data reset.
+  final int epoch;
 
   @override
   bool operator ==(Object other) =>
       other is SessionIdentity &&
       other.userId == userId &&
-      other.refreshToken == refreshToken;
+      other.refreshToken == refreshToken &&
+      other.epoch == epoch;
 
   @override
-  int get hashCode => Object.hash(userId, refreshToken);
+  int get hashCode => Object.hash(userId, refreshToken, epoch);
 
   @override
   String toString() => 'SessionIdentity(userId: $userId)';
@@ -569,12 +577,17 @@ SessionIdentity watchSession(Ref ref) {
   try {
     final data = ref.watch(
       globalDataServiceProvider.select(
-        (data) => (userId: data.userId, refreshToken: data.refreshToken),
+        (data) => (
+          userId: data.userId,
+          refreshToken: data.refreshToken,
+          epoch: data.sessionEpoch,
+        ),
       ),
     );
     return SessionIdentity(
       userId: data.userId,
       refreshToken: data.refreshToken,
+      epoch: data.epoch,
     );
   } catch (_) {
     try {
@@ -598,6 +611,7 @@ SessionIdentity captureSession(Ref ref) {
     return SessionIdentity(
       userId: data.userId,
       refreshToken: data.refreshToken,
+      epoch: data.sessionEpoch,
     );
   } catch (_) {
     try {
@@ -617,7 +631,8 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
   try {
     final data = ref.read(globalDataServiceProvider);
     return data.userId == capturedSession.userId &&
-        data.refreshToken == capturedSession.refreshToken;
+        data.refreshToken == capturedSession.refreshToken &&
+        data.sessionEpoch == capturedSession.epoch;
   } catch (_) {
     try {
       // An isolated test can provide only userIdProvider. There is no token

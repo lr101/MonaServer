@@ -105,6 +105,7 @@ Future<Widget> initializeApplication(
           await dir.delete(recursive: true);
         }
         await FMTCObjectBoxBackend().initialise();
+        await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
     ISecureStorage storage;

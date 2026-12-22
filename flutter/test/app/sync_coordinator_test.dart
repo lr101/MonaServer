@@ -89,29 +89,43 @@ void main() {
     },
   );
 
-  test(
-    'cache reset revokes old work and forces a fresh serialized run',
-    () async {
-      final finish = Completer<void>();
-      final guards = <bool Function()>[];
-      final coordinator = SyncCoordinator(
-        sync: (guard) {
-          guards.add(guard);
-          return guards.length == 1 ? finish.future : Future<void>.value();
-        },
-      );
-      addTearDown(coordinator.dispose);
-      final old = coordinator.setSession(Object());
-      await Future<void>.delayed(Duration.zero);
-      final next = coordinator.restart();
-      expect(guards.single(), isFalse);
-      expect(guards, hasLength(1));
-      finish.complete();
-      await Future.wait([old, next]);
-      expect(guards, hasLength(2));
-      expect(guards.last(), isTrue);
-    },
-  );
+  testWidgets('a failed sync is retried until it succeeds', (tester) async {
+    var runs = 0;
+    final coordinator = SyncCoordinator(
+      retryDelays: const [Duration(seconds: 1), Duration(seconds: 2)],
+      sync: (_) async {
+        if (++runs < 3) throw StateError('offline');
+      },
+    );
+    addTearDown(coordinator.dispose);
+    await expectLater(coordinator.setSession(Object()), throwsStateError);
+    await tester.pump(const Duration(seconds: 1));
+    expect(runs, 2);
+    await tester.pump(const Duration(seconds: 2));
+    expect(runs, 3);
+    await tester.pump(const Duration(minutes: 5));
+    expect(runs, 3);
+  });
+
+  testWidgets('retries are bounded and end with the session', (tester) async {
+    var runs = 0;
+    final coordinator = SyncCoordinator(
+      retryDelays: const [Duration(seconds: 1)],
+      sync: (_) async {
+        runs++;
+        throw StateError('offline');
+      },
+    );
+    addTearDown(coordinator.dispose);
+    await expectLater(coordinator.setSession(Object()), throwsStateError);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(minutes: 5));
+    expect(runs, 2);
+    await expectLater(coordinator.refresh(), throwsStateError);
+    await coordinator.setSession(null);
+    await tester.pump(const Duration(minutes: 5));
+    expect(runs, 3);
+  });
 
   test('logout cancels a queued session and prevents further work', () async {
     final finish = Completer<void>();
