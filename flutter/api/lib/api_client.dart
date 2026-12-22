@@ -293,6 +293,8 @@ class ApiClient {
           return BatchReadResponse.fromJson(value);
         case 'BatchReadResult':
           return BatchReadResult.fromJson(value);
+        case 'BootstrapSyncDto':
+          return BootstrapSyncDto.fromJson(value);
         case 'CreateGroupDto':
           return CreateGroupDto.fromJson(value);
         case 'CreateLikeDto':
