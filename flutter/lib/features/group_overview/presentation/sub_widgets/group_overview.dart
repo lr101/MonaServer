@@ -1,9 +1,7 @@
 import 'package:buff_lisa/data/entity/member_entity.dart';
-import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
@@ -53,7 +51,10 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
   @override
   Widget build(BuildContext context) {
     final members = ref.watch(memberServiceProvider(widget.groupId));
-    final pins = ref.watch(groupDetailsPinsProvider(widget.groupId));
+    final pinCount = ref.watch(
+      galleryStatusProvider(PhotoScope(groupId: widget.groupId))
+          .select((gallery) => gallery.value?.pinCount),
+    );
     final group = widget.details.group;
     final xp = ref.watch(groupProgressionProvider(widget.groupId)).value;
     final progress = xp == null ? null : XpLevelProgress.fromGroupDto(xp);
@@ -78,7 +79,9 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
                     foregroundColor: colors.onSurface,
                     side: Theme.of(context).brightness == Brightness.dark
                         ? BorderSide(
-                            color: colors.outlineVariant.withValues(alpha: 0.75),
+                            color: colors.outlineVariant.withValues(
+                              alpha: 0.75,
+                            ),
                           )
                         : null,
                   ),
@@ -113,7 +116,7 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
             ?.copyWith(fontWeight: FontWeight.bold, fontSize: 20, height: 1.15),
       ),
       hasBackButton: true,
-      profileQuickViewBoxes: _buildQuickStats(members, pins),
+      profileQuickViewBoxes: _buildQuickStats(members, pinCount),
       wideHeaderContext: _buildWideHeaderContext(context, group),
       wideStatsMaxWidth: 230,
       bottom: TabBar(
@@ -343,12 +346,7 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
           ),
           ImageGrid(
             pinProvider: groupPinEntriesProvider(widget.groupId),
-            onRefresh: () {
-              _retryGroupPins();
-              return ref
-                  .read(photoLibraryProvider)
-                  .refreshGallery(PhotoScope(groupId: widget.groupId));
-            },
+            scope: PhotoScope(groupId: widget.groupId),
           ),
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -361,25 +359,12 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     );
   }
 
-  void _retryGroupPins() {
-    ref
-        .read(pinGroupRefreshErrorStateProvider(widget.groupId).notifier)
-        .clear();
-    ref.invalidate(pinGroupServiceUnfilteredProvider(widget.groupId));
-  }
-
   Widget _buildQuickStats(
     AsyncValue<List<MemberEntity>> members,
-    AsyncValue<List<PinEntity>?> pins,
+    int? pinCount,
   ) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
     final memberCount = members.whenOrNull(data: (data) => data.length);
-    final stickCount = pins.whenOrNull(
-      data: (values) => (values ?? const <PinEntity>[])
-          .map((entry) => entry.pinId)
-          .toSet()
-          .length,
-    );
     final stats = Row(
       mainAxisAlignment: isWide
           ? MainAxisAlignment.spaceBetween
@@ -393,16 +378,11 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
           ),
         ),
         Expanded(
-          child: pins.hasError
-              ? TextButton(
-                  onPressed: _retryGroupPins,
-                  child: const Text('Retry pins'),
-                )
-              : _statItem(
-                  stickCount == 1 ? 'Pin' : 'Pins',
-                  (stickCount ?? 0).toString(),
-                  isWide: isWide,
-                ),
+          child: _statItem(
+            pinCount == 1 ? 'Pin' : 'Pins',
+            pinCount?.toString() ?? '---',
+            isWide: isWide,
+          ),
         ),
       ],
     );

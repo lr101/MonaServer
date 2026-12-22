@@ -5493,6 +5493,7 @@ components:
     galleryPhotoPageDto:
       example:
         nextCursor: nextCursor
+        pinCount: 0
         items:
         - pin:
             image: https://storage.example.com/stick-it/1/1.png
@@ -5545,6 +5546,12 @@ components:
           type: array
         nextCursor:
           type: string
+        pinCount:
+          description: Distinct visible pins in the whole scope. Returned on the first
+            page only.
+          format: int32
+          nullable: true
+          type: integer
       required:
       - items
       type: object

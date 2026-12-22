@@ -2,6 +2,7 @@ import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
@@ -30,6 +31,9 @@ void main() {
           userIdProvider.overrideWithValue('viewer'),
           profileGridEntriesProvider('alice')
               .overrideWith((ref) => Stream.value(<PinEntity>[])),
+          galleryStatusProvider(
+            const PhotoScope(userId: 'alice'),
+          ).overrideWith((ref) => Stream.value((pinCount: 0, hasMore: false))),
           userLikeServiceProvider('alice').overrideWith(_EmptyLikes.new),
           userByIdUsernameProvider('alice')
               .overrideWith((ref) async => 'alice'),

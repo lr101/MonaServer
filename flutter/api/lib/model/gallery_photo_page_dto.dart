@@ -15,6 +15,7 @@ class GalleryPhotoPageDto {
   GalleryPhotoPageDto({
     this.items = const [],
     this.nextCursor,
+    this.pinCount,
   });
 
   List<GalleryPhotoDto> items;
@@ -27,21 +28,27 @@ class GalleryPhotoPageDto {
   ///
   String? nextCursor;
 
+  /// Distinct visible pins in the whole scope. Returned on the first page only.
+  int? pinCount;
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is GalleryPhotoPageDto &&
           _deepEquality.equals(other.items, items) &&
-          other.nextCursor == nextCursor;
+          other.nextCursor == nextCursor &&
+          other.pinCount == pinCount;
 
   @override
   int get hashCode =>
       // ignore: unnecessary_parenthesis
-      (items.hashCode) + (nextCursor == null ? 0 : nextCursor!.hashCode);
+      (items.hashCode) +
+      (nextCursor == null ? 0 : nextCursor!.hashCode) +
+      (pinCount == null ? 0 : pinCount!.hashCode);
 
   @override
   String toString() =>
-      'GalleryPhotoPageDto[items=$items, nextCursor=$nextCursor]';
+      'GalleryPhotoPageDto[items=$items, nextCursor=$nextCursor, pinCount=$pinCount]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
@@ -50,6 +57,11 @@ class GalleryPhotoPageDto {
       json[r'nextCursor'] = this.nextCursor;
     } else {
       json[r'nextCursor'] = null;
+    }
+    if (this.pinCount != null) {
+      json[r'pinCount'] = this.pinCount;
+    } else {
+      json[r'pinCount'] = null;
     }
     return json;
   }
@@ -77,6 +89,7 @@ class GalleryPhotoPageDto {
       return GalleryPhotoPageDto(
         items: GalleryPhotoDto.listFromJson(json[r'items']),
         nextCursor: mapValueOfType<String>(json, r'nextCursor'),
+        pinCount: mapValueOfType<int>(json, r'pinCount'),
       );
     }
     return null;

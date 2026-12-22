@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/custom_feed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +24,17 @@ class GroupImageFeed extends ConsumerStatefulWidget {
 
 class _GroupImageFeedState extends ConsumerState<GroupImageFeed> {
   final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // These links can address any photo, not only one on the first page.
+    unawaited(
+      ref
+          .read(photoLibraryProvider)
+          .loadEntireGallery(PhotoScope(groupId: widget.groupId)),
+    );
+  }
 
   @override
   void dispose() {

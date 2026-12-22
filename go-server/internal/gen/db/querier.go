@@ -76,6 +76,7 @@ type Querier interface {
 	CountAdminRuntimeAccounts(ctx context.Context, arg CountAdminRuntimeAccountsParams) (int64, error)
 	CountAdminRuntimeReports(ctx context.Context, arg CountAdminRuntimeReportsParams) (int64, error)
 	CountAudienceSnapshotMembers(ctx context.Context, snapshotID pgtype.UUID) (CountAudienceSnapshotMembersRow, error)
+	CountGalleryPins(ctx context.Context, arg CountGalleryPinsParams) (int32, error)
 	CountGroupMembers(ctx context.Context, groupID pgtype.UUID) (int64, error)
 	CountGroupMembersByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]CountGroupMembersByGroupIDsRow, error)
 	CountLikesForCreator(ctx context.Context, contributorID pgtype.UUID) (int64, error)

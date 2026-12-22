@@ -1,11 +1,12 @@
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
-import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_overview.dart';
+import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_achievement_provider.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
@@ -72,20 +73,9 @@ void main() {
               nextLevelXp: 100,
             ),
           ),
-          groupDetailsPinsProvider('group-id').overrideWith(
-            (ref) => AsyncData<List<PinEntity>?>([
-              PinEntity(
-                pinId: 'place',
-                latitude: 48.1,
-                longitude: 11.6,
-                creationDate: DateTime.utc(2026),
-                creator: 'alice',
-                groupId: 'group-id',
-                ttl: DateTime.utc(2027),
-                onlySession: false,
-              ),
-            ]),
-          ),
+          galleryStatusProvider(
+            const PhotoScope(groupId: 'group-id'),
+          ).overrideWith((ref) => Stream.value((pinCount: 1, hasMore: false))),
           defaultErrorImageProvider.overrideWithValue(kTransparentImage),
         ],
         child: MaterialApp(
@@ -93,10 +83,7 @@ void main() {
             valueListenable: groupState,
             builder: (_, currentGroup, _) => GroupOverview(
               groupId: 'group-id',
-              details: GroupDetailsState(
-                group: currentGroup,
-                pins: const AsyncData<List<PinEntity>>([]),
-              ),
+              details: GroupDetailsState(group: currentGroup),
             ),
           ),
         ),

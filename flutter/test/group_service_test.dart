@@ -172,7 +172,6 @@ void main() {
           .timeout(const Duration(milliseconds: 100));
 
       expect(details.group?.groupId, 'group-id');
-      expect(details.pins.isLoading, isTrue);
       expect(pendingProfile.hasListener, isFalse);
     },
   );
@@ -268,7 +267,7 @@ void main() {
 
       expect(details.group?.groupId, 'group-id');
       await Future<void>.delayed(Duration.zero);
-      expect(states.last.pins.value, pins);
+      expect(states.last.group?.name, 'Group');
       expect(states.last.profileImage?.id, 'group-id');
     },
   );
@@ -297,11 +296,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         accountSessionProvider.overrideWithValue(AccountSession(true)),
-        groupDetailsProvider('group-id').overrideWith(
-          (ref) => Stream.value(
-            GroupDetailsState(group: null, pins: AsyncData([older, newer])),
-          ),
-        ),
+        pinGroupServiceProvider('group-id')
+            .overrideWith((ref) => Future.value([older, newer])),
       ],
     );
     addTearDown(container.dispose);
