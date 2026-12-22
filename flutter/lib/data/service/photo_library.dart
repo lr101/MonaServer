@@ -322,6 +322,12 @@ class PhotoLibrary {
 
   Future<void> refreshGallery(PhotoScope scope) => _startGalleryRefresh(scope);
 
+  /// Refreshes [scope] when it is shown again after its data has aged.
+  Future<void> refreshStaleGallery(PhotoScope scope) async {
+    if (_closed || _isGalleryFresh(scope)) return;
+    await refreshGallery(scope);
+  }
+
   Future<void> _startGalleryRefresh(
     PhotoScope scope, {
     bool clearError = true,
@@ -738,7 +744,10 @@ class PhotoLibrary {
     if (_closed) return;
     _removedGroups[groupId] = ++_revision;
     _failedScopes.removeWhere((scope) => scope.groupId == groupId);
-    _galleryLoadedAt.removeWhere((scope, _) => scope.groupId == groupId);
+    // User galleries can contain this group's photos, so they are stale too.
+    _galleryLoadedAt.removeWhere(
+      (scope, _) => scope.groupId == null || scope.groupId == groupId,
+    );
     try {
       await removePins({
         for (final pin in [..._pins.values, ...savedPins])
@@ -749,6 +758,24 @@ class PhotoLibrary {
       // parents by group as well so a restart cannot rehydrate their photos.
       if (!_closed) await pins.deleteByGroupId(groupId);
     }
+  }
+
+  /// Reloads open galleries after [removeGroup] handled a lost membership.
+  /// Public groups stay visible to non-members; the server decides which of
+  /// the purged photos may come back.
+  Future<void> reloadAfterLeaving(String groupId) async {
+    final affected = {
+      ..._scopes,
+      ..._galleryRequests.keys,
+    }.where((scope) => scope.groupId == null || scope.groupId == groupId);
+    await Future.wait([
+      for (final scope in affected.toList())
+        () async {
+          // A request from before the removal skips this group's photos.
+          await _galleryRequests[scope];
+          if (!_closed) await refreshGallery(scope);
+        }(),
+    ]);
   }
 
   Future<void> removePins(Iterable<String> ids) async {
