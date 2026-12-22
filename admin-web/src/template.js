@@ -1,3 +1,5 @@
+import layout from './email-layout.js';
+
 // Email template rules. These mirror login_link_template.go so mistakes show up
 // while writing; the server validates again when it sends.
 
@@ -13,7 +15,7 @@ export const variables = [
 export const newCampaign = {
   name: '',
   subject: 'Sign in to {{app_name}}',
-  body: 'Hello {{username}},\n\nEnter this one-time code in the app to sign in to {{app_name}}:\n{{login_code}}\n\nPrefer the link?\n{{login_link}}\n\nThe code and link expire in {{expires_in}}. If you did not request this email, you can ignore it.',
+  body: 'Hi {{username}},\n\nEnter this one-time code in the app to sign in to {{app_name}}:\n{{login_code}}\n\nPrefer the link?\n{{login_link}}\n\nThe code and link expire in {{expires_in}}. If you did not request this email, you can ignore it.',
   status: 'draft',
 };
 
@@ -58,10 +60,57 @@ function worstCaseBytes(text, html = false) {
   return size;
 }
 
-export function preview(text) {
-  const sample = {
-    username: 'Alex', email: 'alex@example.com', app_name: 'Stick-It', expires_in: '24 hours',
-    login_code: 'A2B4C6', login_link: 'https://example.com/login?token=example',
+const sample = {
+  username: 'Alex', email: 'alex@example.com', app_name: 'Stick-It', expires_in: '24 hours',
+  login_code: 'A2B4C6', login_link: 'https://example.com/login?token=example',
+};
+
+export const preview = (text) => text.replace(placeholder, (match, name) => sample[name] ?? match);
+
+// The rest renders the message like loginLinkDocument in login_link_template.go.
+// The markup itself is generated from the server's layout.
+
+const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&#34;', "'": '&#39;', '+': '&#43;' };
+const escape = (text) => text.replace(/[&<>"'+]/g, (character) => entities[character]);
+const fill = (part, value) => part.replace(/__(TEXT|URL|BLOCKS)__/g, () => value);
+const blocks = {
+  login_code: fill(layout.code, sample.login_code),
+  login_link: fill(layout.button, sample.login_link),
+};
+const inlines = {
+  login_code: fill(layout.inlineCode, sample.login_code),
+  login_link: fill(layout.inlineLink, sample.login_link),
+};
+
+function renderText(text) {
+  let html = '';
+  let last = 0;
+  for (const match of text.matchAll(placeholder)) {
+    html += escape(text.slice(last, match.index)) + (inlines[match[1]] ?? escape(sample[match[1]] ?? match[0]));
+    last = match.index + match[0].length;
+  }
+  return (html + escape(text.slice(last))).replaceAll('\n', '<br>');
+}
+
+/** The email as sample.username would receive it, as a full HTML page. */
+export function previewEmail({ subject, body }) {
+  let html = '';
+  let lines = [];
+  const flush = () => {
+    if (lines.length) html += fill(layout.paragraph, renderText(lines.join('\n')));
+    lines = [];
   };
-  return text.replace(placeholder, (match, name) => sample[name] ?? match);
+  for (const line of body.replaceAll('\r\n', '\n').split('\n')) {
+    const block = blocks[line.trim().match(/^{{\s*([a-z_]+)\s*}}$/)?.[1]];
+    if (block) {
+      flush();
+      html += block;
+    } else if (line.trim()) lines.push(line);
+    else flush();
+  }
+  flush();
+  return layout.page
+    .replaceAll('__TEXT__', () => escape(preview(subject.trim())))
+    .replace('__BLOCKS__', () => html)
+    .replace(layout.logoId, layout.logo);
 }

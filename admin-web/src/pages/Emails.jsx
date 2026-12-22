@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api } from '../api.js';
 import { activeSend, loadRecipients, newSend, randomId, remaining, restoreSend } from '../campaign-send.js';
 import { dateTime, number, plural } from '../format.js';
-import { newCampaign, preview, templateProblem, variables } from '../template.js';
+import { newCampaign, preview, previewEmail, templateProblem, variables } from '../template.js';
 import { ActionResult, Alert, Badge, Field, List, Loaded, PageHeader, Toggle, go, useAction, useLoad, usePages } from '../ui.jsx';
 
 const statuses = { draft: ['Draft', 'neutral'], active: ['Ready to send', 'good'], archived: ['Archived', 'neutral'] };
@@ -87,13 +87,16 @@ function Editor({ campaign, action, onChange }) {
         <fieldset disabled={!editable || action.busy}>
           <Field label="Name (only shown here)"><input value={values.name} onChange={(event) => set('name')(event.target.value)} required maxLength={200} /></Field>
           {email && <TemplateField label="Subject" value={values.subject} onChange={set('subject')} variables={variables.filter(({ subject }) => subject)} />}
-          <TemplateField label="Message" multiline value={values.body} onChange={set('body')} variables={email ? variables : []} />
+          <TemplateField label="Message" multiline value={values.body} onChange={set('body')} variables={email ? variables : []}
+            hint={email && 'Leave a blank line between paragraphs. The code or link alone on a line becomes a highlighted code or a button.'} />
         </fieldset>
         {email && (
           <section className="preview" aria-label="Preview">
-            <small className="muted">Preview for a user named Alex</small>
-            <strong>{preview(values.subject)}</strong>
-            <p className="long-text">{preview(values.body)}</p>
+            <header>
+              <small className="muted">Preview for a user named Alex</small>
+              <strong>{preview(values.subject)}</strong>
+            </header>
+            <EmailFrame html={previewEmail(values)} />
           </section>
         )}
         {editable && problem && <p className="muted">Before it can be sent: {problem}</p>}
@@ -116,7 +119,31 @@ function Editor({ campaign, action, onChange }) {
   );
 }
 
-function TemplateField({ label, multiline, value, onChange, variables: available }) {
+/** Shows the email in its own document, so the admin styles do not affect it. */
+function EmailFrame({ html }) {
+  const frame = useRef(null);
+  const [height, setHeight] = useState(480);
+  const show = () => {
+    const page = frame.current?.contentDocument;
+    if (!page?.body) return;
+    // Replacing the content avoids the flash of a reload on every keystroke.
+    page.documentElement.innerHTML = html;
+    setHeight(page.body.offsetHeight);
+  };
+  useLayoutEffect(show, [html]);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      const body = frame.current?.contentDocument?.body;
+      if (body) setHeight(body.offsetHeight);
+    });
+    observer.observe(frame.current);
+    return () => observer.disconnect();
+  }, []);
+  // The sandbox blocks scripts, forms and navigation out of the frame.
+  return <iframe ref={frame} title="Email preview" sandbox="allow-same-origin" srcDoc="<!doctype html>" onLoad={show} style={{ height }} tabIndex={-1} />;
+}
+
+function TemplateField({ label, hint, multiline, value, onChange, variables: available }) {
   const input = useRef(null);
   const insert = (name) => {
     const { selectionStart, selectionEnd } = input.current;
@@ -127,7 +154,7 @@ function TemplateField({ label, multiline, value, onChange, variables: available
   const props = { ref: input, value, onChange: (event) => onChange(event.target.value), required: true };
   return (
     <div className="stack tight">
-      <Field label={label}>{multiline ? <textarea rows={10} maxLength={10_000} {...props} /> : <input maxLength={200} {...props} />}</Field>
+      <Field label={label} hint={hint}>{multiline ? <textarea rows={10} maxLength={10_000} {...props} /> : <input maxLength={200} {...props} />}</Field>
       {available.length > 0 && (
         <div className="chips" aria-label={`Insert into ${label.toLowerCase()}`}>
           {available.map(({ name, description }) => <button key={name} type="button" className="chip" title={description} onClick={() => insert(name)}>{`{{${name}}}`}</button>)}
