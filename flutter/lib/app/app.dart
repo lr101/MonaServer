@@ -1,7 +1,7 @@
 import 'package:buff_lisa/app/lifecycle/app_link_lifecycle.dart';
 import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
-import 'package:buff_lisa/app/play_store_update_guard.dart';
 import 'package:buff_lisa/app/routing/app_router.dart';
+import 'package:buff_lisa/app/update/app_update_guard.dart';
 import 'package:buff_lisa/features/progression/presentation/xp_gain_banner.dart';
 import 'package:buff_lisa/features/web_install/presentation/web_install_prompt_host.dart';
 import 'package:buff_lisa/util/theme/data/material_theme.dart';
@@ -41,7 +41,7 @@ class MyApp extends ConsumerWidget {
             // temporary utility; remove it once those packages migrate.
             // ignore: deprecated_member_use
             return MaterialUiCompatibilityBridge(
-              child: PlayStoreUpdateGuard(child: content),
+              child: AppUpdateGuard(child: content),
             );
           },
         ),

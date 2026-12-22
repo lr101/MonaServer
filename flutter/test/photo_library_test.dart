@@ -242,12 +242,12 @@ void main() {
       observedAt: DateTime.utc(2026).subtract(Duration(days: index)),
       isOriginal: true,
     );
-    PinEntity place(int index) => PinEntity(
+    PinEntity place(int index, {String group = 'group'}) => PinEntity(
       pinId: 'p$index',
       latitude: 0,
       longitude: 0,
       creator: 'alice',
-      groupId: 'group',
+      groupId: group,
       creationDate: DateTime.utc(2026).subtract(Duration(days: index)),
       ttl: DateTime.utc(2027),
       lastSynced: DateTime.utc(2026),
@@ -379,6 +379,38 @@ void main() {
       failing = {};
       await pumpUntil(() => ids(owner).length == 20);
       expect(ids(owner), range(0, 20));
+    });
+
+    test('leaving a public group restores photos on every page', () async {
+      const user = PhotoScope(userId: 'alice');
+      // Photos of another group keep the newest page connected.
+      PinEntity mixed(int i) => place(i, group: i.isEven ? 'group' : 'other');
+      final owner = library(
+        fetch: (scope, cursor) async {
+          final page = await serve(scope, cursor);
+          return GalleryPhotoPage(
+            items: [
+              for (final record in page.items)
+                GalleryPhotoRecord(
+                  mixed(int.parse(record.photo.id.substring(1))),
+                  record.photo,
+                ),
+            ],
+            nextCursor: page.nextCursor,
+            pinCount: page.pinCount,
+          );
+        },
+      );
+      addTearDown(owner.dispose);
+      final subscription = owner.watchGallery(user).listen((_) {});
+      addTearDown(subscription.cancel);
+      await owner.refreshGallery(user);
+      await owner.loadMoreGallery(user);
+      await owner.removeGroup('group');
+      await owner.reloadAfterLeaving('group');
+      await owner.loadMoreGallery(user);
+      expect(owner.gallery(user).photos.map((p) => p.id), range(0, 20));
+      expect(owner.gallery(user).pinCount, 50);
     });
 
     test('the pin count follows uploads and deletions', () async {
@@ -772,6 +804,81 @@ void main() {
       expect((await histories.get('pin'))?.photos ?? [], isEmpty);
     },
   );
+
+  for (final userScoped in [true, false]) {
+    test('leaving a public group reloads its pins in the open '
+        '${userScoped ? 'user' : 'group'} gallery', () async {
+      final scope = userScoped
+          ? const PhotoScope(userId: 'alice')
+          : const PhotoScope(groupId: 'group');
+      final owner = library(
+        fetch: (_, _) async =>
+            GalleryPhotoPage(items: [GalleryPhotoRecord(pin, photo('update'))]),
+      );
+      addTearDown(owner.dispose);
+      final subscription = owner.watchGallery(scope).listen((_) {});
+      addTearDown(subscription.cancel);
+      await owner.refreshGallery(scope);
+      expect(owner.gallery(scope).photos, hasLength(1));
+
+      await owner.removeGroup('group');
+      expect(owner.gallery(scope).photos, isEmpty);
+      await owner.reloadAfterLeaving('group');
+
+      expect(owner.gallery(scope).photos.single.id, 'update');
+      expect(await pins.get('pin'), isNotNull);
+    });
+  }
+
+  test('leaving during a gallery refresh reloads the fenced page', () async {
+    final stale = Completer<GalleryPhotoPage>();
+    var calls = 0;
+    final page = GalleryPhotoPage(
+      items: [GalleryPhotoRecord(pin, photo('update'))],
+    );
+    final owner = library(
+      fetch: (_, _) => ++calls == 1 ? stale.future : Future.value(page),
+    );
+    addTearDown(owner.dispose);
+    const scope = PhotoScope(userId: 'alice');
+    final subscription = owner.watchGallery(scope).listen((_) {});
+    addTearDown(subscription.cancel);
+    await owner.removeGroup('group');
+    final reload = owner.reloadAfterLeaving('group');
+    stale.complete(page);
+    await reload;
+    expect(calls, 2);
+    expect(owner.gallery(scope).photos.single.id, 'update');
+  });
+
+  test('leaving a private group keeps its photos purged', () async {
+    var member = true;
+    final owner = library(
+      fetch: (scope, _) async {
+        if (member) {
+          return GalleryPhotoPage(
+            items: [GalleryPhotoRecord(pin, photo('update'))],
+          );
+        }
+        if (scope.groupId != null) throw ApiException(403, 'denied');
+        return const GalleryPhotoPage(items: []);
+      },
+    );
+    addTearDown(owner.dispose);
+    const scopes = [PhotoScope(userId: 'alice'), PhotoScope(groupId: 'group')];
+    for (final scope in scopes) {
+      final subscription = owner.watchGallery(scope).listen((_) {});
+      addTearDown(subscription.cancel);
+      await owner.refreshGallery(scope);
+    }
+    member = false;
+    await owner.removeGroup('group');
+    await owner.reloadAfterLeaving('group');
+    for (final scope in scopes) {
+      expect(owner.gallery(scope).photos, isEmpty);
+    }
+    expect(await pins.get('pin'), isNull);
+  });
 
   for (final status in [503, 403, 404]) {
     test(

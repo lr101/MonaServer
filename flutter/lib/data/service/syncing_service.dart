@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
@@ -414,6 +416,10 @@ class SyncingService extends _$SyncingService {
       if (payload.pins.isNotEmpty && isCurrent()) {
         await photoLibrary.ingestOriginals(payload.pins);
       }
+      if (!isCurrent()) return null;
+      for (final groupId in removedGroupIds) {
+        unawaited(photoLibrary.reloadAfterLeaving(groupId));
+      }
     }
 
     // Refresh dependent progression providers only when they already held a
@@ -554,6 +560,9 @@ class SyncingService extends _$SyncingService {
       }
     });
     if (!isCurrent()) return const {};
+    for (final groupId in removedGroupIds) {
+      unawaited(ref.read(photoLibraryProvider).reloadAfterLeaving(groupId));
+    }
 
     if (response.deletedPins.isNotEmpty) {
       await ref.read(photoLibraryProvider).removePins(response.deletedPins);
