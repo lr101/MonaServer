@@ -113,12 +113,16 @@ class BootstrapSyncApi {
   BootstrapSyncApi(this.client);
 
   final ApiClient client;
+  bool _unsupported = false;
 
   // Offload JSON decoding to a worker isolate on native platforms when the
   // response exceeds 32 KB so large initial snapshots do not drop UI frames.
   static const int _isolateDecodeThresholdBytes = 32 * 1024;
 
   Future<BootstrapSyncPayload> fetch({DateTime? since}) async {
+    if (_unsupported) {
+      throw ApiException(404, 'Bootstrap sync endpoint unsupported');
+    }
     final response = await client.invokeAPI(
       '/api/v3/sync/bootstrap',
       'GET',
@@ -131,6 +135,11 @@ class BootstrapSyncApi {
       'application/json',
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 404 ||
+          response.statusCode == 405 ||
+          response.statusCode == 501) {
+        _unsupported = true;
+      }
       throw ApiException(response.statusCode, response.body);
     }
     final body = response.body;

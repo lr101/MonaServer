@@ -201,5 +201,5 @@ Future<SeasonEntity?> userByIdBestSeason(Ref ref, String userId) async {
 FutureOr<UserEntity?> currentUser(Ref ref) {
   if (!ref.watch(accountSessionProvider).isActive) return null;
   final userId = ref.watch(userIdProvider);
-  return ref.watch(userServiceProvider(userId)).value;
+  return ref.watch(userServiceProvider(userId)).asData?.value;
 }

@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:buff_lisa/app/lifecycle/connectivity_source.dart';
+import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
+import 'package:buff_lisa/core/sync/network_connectivity.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/database/database.dart';
@@ -7,6 +11,7 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/group_repository.dart';
+import 'package:buff_lisa/data/repository/pending_pin_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_pins_repository.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
@@ -26,11 +31,32 @@ import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _ManualConnectivity implements NetworkConnectivity {
+  _ManualConnectivity(this._online);
+
+  final _controller = StreamController<bool>.broadcast();
+  bool _online;
+
+  void setOnline(bool online) {
+    _online = online;
+    _controller.add(online);
+  }
+
+  @override
+  Future<bool> isOnline() async => _online;
+
+  @override
+  Stream<bool> get onStatusChanged => _controller.stream;
+
+  Future<void> close() => _controller.close();
+}
 
 class _FakeBootstrapApi extends BootstrapSyncApi {
   _FakeBootstrapApi(this.handler) : super(ApiClient());
@@ -101,6 +127,25 @@ class _CountingPinDesignsApi extends GroupPinDesignsApi {
 class _CountingPinsApi extends PinsApi {
   int syncCalls = 0;
   int getPinImagesByIdsCalls = 0;
+  final List<String?> createdIdempotencyKeys = [];
+
+  @override
+  Future<PinWithOptionalImageDto?> createPin(
+    PinRequestDto pinRequestDto, {
+    String? idempotencyKey,
+  }) async {
+    createdIdempotencyKeys.add(idempotencyKey);
+    return PinWithOptionalImageDto(
+      id: 'server-${idempotencyKey ?? createdIdempotencyKeys.length}',
+      latitude: pinRequestDto.latitude,
+      longitude: pinRequestDto.longitude,
+      creationDate: pinRequestDto.creationDate ?? DateTime.now().toUtc(),
+      creationUser: 'alice',
+      groupId: pinRequestDto.groupId,
+      title: pinRequestDto.title,
+      description: pinRequestDto.description,
+    );
+  }
 
   @override
   Future<SyncDto?> callSync({DateTime? lastSeen}) async {
@@ -495,6 +540,111 @@ void main() {
         onlySession: false,
       );
       expect(index.reuseGeometryIfUnchanged(moved), isNull);
+    },
+  );
+
+  testWidgets(
+    'offline pin stored while disconnected uploads automatically when connectivity returns',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final db = AppDatabase(NativeDatabase.memory());
+      final connectivity = _ManualConnectivity(true);
+      addTearDown(connectivity.close);
+
+      final usersApi = _CountingUsersApi();
+      final pinsApi = _CountingPinsApi();
+      final cursor = DateTime.utc(2026, 12, 22, 12, 0, 0);
+      var bootstrapCalls = 0;
+      final bootstrapApi = _FakeBootstrapApi((since) async {
+        bootstrapCalls++;
+        return _makePayload(
+          cursor: cursor.add(Duration(minutes: bootstrapCalls)),
+          groupCount: 1,
+          pinsPerGroup: 1,
+          fullSync: since == null,
+        );
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          driftRepoProvider.overrideWithValue(db),
+          globalDataOnceProvider.overrideWithValue(
+            const GlobalDataDto(
+              userId: 'alice',
+              refreshToken: 'alice-refresh',
+              cameras: [],
+            ),
+          ),
+          bootstrapSyncApiProvider.overrideWithValue(bootstrapApi),
+          userApiProvider.overrideWithValue(usersApi),
+          pinApiProvider.overrideWithValue(pinsApi),
+          networkConnectivityProvider.overrideWithValue(connectivity),
+        ],
+      );
+
+      await tester.runAsync(() async {
+        try {
+          await tester.pumpWidget(
+            UncontrolledProviderScope(
+              container: container,
+              child: const AppSyncLifecycle(child: SizedBox()),
+            ),
+          );
+          // Wait for initial bootstrap to complete.
+          for (var i = 0; i < 50 && bootstrapCalls < 1; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          expect(bootstrapCalls, 1);
+
+          // Go offline and enqueue an offline pin in the durable outbox.
+          connectivity.setOnline(false);
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          final pendingRepo = container.read(pendingPinRepositoryProvider);
+          await pendingRepo.enqueue(
+            PinEntity(
+              pinId: 'offline-pin-1',
+              latitude: 49.01,
+              longitude: 8.40,
+              creationDate: DateTime.utc(2026, 12, 22, 12, 5, 0),
+              title: 'Saved offline',
+              creator: 'alice',
+              groupId: 'group-0',
+              keepAlive: true,
+              onlySession: false,
+              ttl: DateTime.utc(2026, 12, 22, 12, 5, 0),
+            ),
+            Uint8List.fromList([1, 2, 3, 4]),
+          );
+          expect(await pendingRepo.forOwner('alice'), hasLength(1));
+
+          // Internet becomes available again -> automatic sync uploads the pin.
+          connectivity.setOnline(true);
+          for (
+            var i = 0;
+            i < 100 && pinsApi.createdIdempotencyKeys.isEmpty;
+            i++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+          for (
+            var i = 0;
+            i < 100 && (await pendingRepo.forOwner('alice')).isNotEmpty;
+            i++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+          }
+
+          expect(pinsApi.createdIdempotencyKeys, ['offline-pin-1']);
+          expect(await pendingRepo.forOwner('alice'), isEmpty);
+          expect(bootstrapCalls, greaterThanOrEqualTo(2));
+        } finally {
+          await tester.pumpWidget(const SizedBox());
+          container.dispose();
+          await db.close();
+        }
+      });
     },
   );
 }
