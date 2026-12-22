@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
+import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -9,12 +13,14 @@ class ImageGrid extends ConsumerStatefulWidget {
   const ImageGrid({
     super.key,
     required this.pinProvider,
-    this.onRefresh,
+    this.scope,
     this.header,
   });
 
   final ProviderListenable<AsyncValue<List<PinEntity>?>> pinProvider;
-  final Future<void> Function()? onRefresh;
+
+  /// Gallery to refresh and to page through while scrolling.
+  final PhotoScope? scope;
   final Widget? header;
 
   @override
@@ -26,10 +32,42 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
   static const double _spacing = 6;
   List<PinEntity> _images = const [];
   Map<String, int> _indexByEntryId = const {};
+  bool _hasMore = false;
+  bool _loadingMore = false;
+
+  /// Tiles left below the viewport when the next page is requested.
+  static const int _loadMoreThreshold = 24;
+
+  Future<void> _refresh(PhotoScope scope) =>
+      ref.read(photoLibraryProvider).refreshGallery(scope);
+
+  void _requestMore() {
+    final scope = widget.scope;
+    if (scope == null || !_hasMore || _loadingMore) return;
+    _loadingMore = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final loaded = await ref
+          .read(photoLibraryProvider)
+          .loadMoreGallery(scope);
+      _loadingMore = false;
+      // Rebuild so the visible tiles can ask again, for example when every
+      // photo on the new page is hidden.
+      if (loaded && mounted) setState(() {});
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    final scope = widget.scope;
+    final onRefresh = scope == null ? null : () => _refresh(scope);
     final state = ref.watch(widget.pinProvider);
+    _hasMore =
+        scope != null &&
+        ref.watch(
+          galleryStatusProvider(scope)
+              .select((gallery) => gallery.value?.hasMore ?? false),
+        );
     if (state.hasValue) {
       final nextImages = state.value ?? const <PinEntity>[];
       if (!identical(_images, nextImages)) {
@@ -41,20 +79,21 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
     }
 
     if (_images.isEmpty) {
+      if (!state.hasError) _requestMore();
       final emptyBody = Center(
         child: state.hasError
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('Unable to load images'),
-                  if (widget.onRefresh != null)
+                  if (onRefresh != null)
                     TextButton(
-                      onPressed: widget.onRefresh,
+                      onPressed: onRefresh,
                       child: const Text('Retry'),
                     ),
                 ],
               )
-            : state.isLoading
+            : state.isLoading || _hasMore
             ? const CircularProgressIndicator()
             : const Text('No images found'),
       );
@@ -88,6 +127,7 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
           mainAxisSpacing: _spacing,
         );
         Widget itemBuilder(BuildContext context, int index) {
+          if (index >= _images.length - _loadMoreThreshold) _requestMore();
           final item = _images[index];
           return ClipRRect(
             key: ValueKey(item.entryId),
@@ -113,68 +153,42 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
           );
         }
 
-        if (widget.header != null) {
-          return CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            primary: true,
-            scrollCacheExtent: ScrollCacheExtent.pixels(tileWidth * 2),
-            slivers: [
-              SliverToBoxAdapter(child: widget.header),
-              SliverPadding(
-                padding: gridPadding,
-                sliver: SliverGrid(
-                  gridDelegate: delegate,
-                  delegate: SliverChildBuilderDelegate(
-                    itemBuilder,
-                    childCount: _images.length,
-                    findChildIndexCallback: (key) {
-                      if (key is! ValueKey<String>) return null;
-                      return _indexByEntryId[key.value];
-                    },
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-
-        return GridView.builder(
+        return CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           primary: true,
-          padding: gridPadding,
           // Keep nearby rows mounted; each tile loads and fades in its image as
           // it approaches the view. RemoteImage shares downloads and cache.
           scrollCacheExtent: ScrollCacheExtent.pixels(tileWidth * 2),
-          itemCount: _images.length,
-          findChildIndexCallback: (key) {
-            if (key is! ValueKey<String>) return null;
-            return _indexByEntryId[key.value];
-          },
-          gridDelegate: delegate,
-          itemBuilder: itemBuilder,
+          slivers: [
+            if (widget.header != null) SliverToBoxAdapter(child: widget.header),
+            SliverPadding(
+              padding: gridPadding,
+              sliver: SliverGrid(
+                gridDelegate: delegate,
+                delegate: SliverChildBuilderDelegate(
+                  itemBuilder,
+                  childCount: _images.length,
+                  findChildIndexCallback: (key) {
+                    if (key is! ValueKey<String>) return null;
+                    return _indexByEntryId[key.value];
+                  },
+                ),
+              ),
+            ),
+            if (_hasMore)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+          ],
         );
       },
     );
-    final refreshableGrid = widget.onRefresh == null
+    // A failed refresh keeps the last-good grid; it retries in the background.
+    return onRefresh == null
         ? grid
-        : RefreshIndicator(onRefresh: widget.onRefresh!, child: grid);
-    if (!state.hasError) return refreshableGrid;
-    return Column(
-      children: [
-        Material(
-          color: Colors.transparent,
-          child: ListTile(
-            title: const Text('Unable to refresh images'),
-            trailing: widget.onRefresh == null
-                ? null
-                : TextButton(
-                    onPressed: widget.onRefresh,
-                    child: const Text('Retry'),
-                  ),
-          ),
-        ),
-        Expanded(child: refreshableGrid),
-      ],
-    );
+        : RefreshIndicator(onRefresh: onRefresh, child: grid);
   }
 }

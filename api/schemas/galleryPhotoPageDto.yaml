@@ -8,3 +8,8 @@ properties:
       $ref: "./galleryPhotoDto.yaml"
   nextCursor:
     type: "string"
+  pinCount:
+    type: "integer"
+    format: "int32"
+    nullable: true
+    description: "Distinct visible pins in the whole scope. Returned on the first page only."

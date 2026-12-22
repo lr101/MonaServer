@@ -7,8 +7,6 @@ import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 
-int countUniqueContributedSticks(Iterable<PinEntity> entries) =>
-    entries.map((entry) => entry.pinId).toSet().length;
 final profilePhotoHistoryRevisionProvider = StreamProvider<int>(
   (ref) => ref
       .watch(photoLibraryProvider)
@@ -125,6 +123,18 @@ Stream<List<PinEntity>> _gallery(Ref ref, PhotoScope scope) {
         ),
       );
 }
+
+typedef GalleryStatus = ({int? pinCount, bool hasMore});
+
+/// Size of a gallery without requiring all of its pages.
+final galleryStatusProvider = StreamProvider.family<GalleryStatus, PhotoScope>(
+  (ref, scope) => ref
+      .watch(photoLibraryProvider)
+      .watchGallery(scope)
+      .map((gallery) => (pinCount: gallery.pinCount, hasMore: gallery.hasMore))
+      .distinct(),
+  retry: (_, _) => null,
+);
 
 final userPinEntriesProvider = StreamProvider.family<List<PinEntity>, String>(
   (ref, id) => _gallery(ref, PhotoScope(userId: id)),

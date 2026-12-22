@@ -1,4 +1,5 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/features/profile/presentation/user_image_feed.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [photoLibraryProvider.overrideWithValue(_Library())],
         child: MaterialApp(
           home: UserImageFeed(
             index: 0,
@@ -30,4 +32,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No items found'), findsOneWidget);
   });
+}
+
+class _Library extends Fake implements PhotoLibrary {
+  @override
+  Future<void> loadEntireGallery(PhotoScope scope) async {}
 }

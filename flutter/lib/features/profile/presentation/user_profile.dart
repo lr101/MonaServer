@@ -133,9 +133,7 @@ class _UserProfileState extends ConsumerState<UserProfile>
           ImageGrid(
             pinProvider: profileGridEntriesProvider(userId),
             header: isWide ? null : _buildBioHeader(currentUser),
-            onRefresh: () => ref
-                .read(photoLibraryProvider)
-                .refreshGallery(PhotoScope(userId: userId)),
+            scope: PhotoScope(userId: userId),
           ),
           const UserAchievementsTab(),
         ],
@@ -197,11 +195,8 @@ class _UserProfileState extends ConsumerState<UserProfile>
         Consumer(
           builder: (context, ref, _) {
             final sticks = ref.watch(
-              profileGridEntriesProvider(userId).select(
-                (pins) => pins.hasValue
-                    ? countUniqueContributedSticks(pins.value!)
-                    : null,
-              ),
+              galleryStatusProvider(PhotoScope(userId: userId))
+                  .select((gallery) => gallery.value?.pinCount),
             );
             return _statItem(
               sticks == 1 ? "Pin" : "Pins",

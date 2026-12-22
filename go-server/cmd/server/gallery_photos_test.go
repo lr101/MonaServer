@@ -49,11 +49,16 @@ func TestEndpointGalleryPhotos(t *testing.T) {
 			Photo map[string]any `json:"photo"`
 		} `json:"items"`
 		NextCursor string `json:"nextCursor"`
+		PinCount   *int32 `json:"pinCount"`
 	}
 	decode(t, resp, &first)
 	resp.Body.Close()
 	if len(first.Items) != 1 || first.Items[0].Photo["id"] != update["id"] || first.NextCursor == "" {
 		t.Fatalf("first page: %+v", first)
+	}
+	// One pin with an original and an update photo counts once.
+	if first.PinCount == nil || *first.PinCount != 1 {
+		t.Fatalf("first page pin count: %v", first.PinCount)
 	}
 	for _, invalid := range []string{"/api/v2/gallery/photos", path + "&userId=" + auth.UserID, "/api/v2/gallery/photos?groupId=" + group + "&limit=101", "/api/v2/gallery/photos?userId=" + auth.UserID + "&cursor=" + first.NextCursor} {
 		bad := owner.do(t, "GET", invalid, nil)
@@ -73,10 +78,11 @@ func TestEndpointGalleryPhotos(t *testing.T) {
 			Photo map[string]any `json:"photo"`
 		} `json:"items"`
 		NextCursor string `json:"nextCursor"`
+		PinCount   *int32 `json:"pinCount"`
 	}
 	decode(t, resp, &second)
 	resp.Body.Close()
-	if len(second.Items) != 1 || second.Items[0].Photo["isOriginal"] != true || second.NextCursor != "" {
+	if len(second.Items) != 1 || second.Items[0].Photo["isOriginal"] != true || second.NextCursor != "" || second.PinCount != nil {
 		t.Fatalf("second page: %+v", second)
 	}
 	for _, client := range []*apiClient{owner, viewer} {
@@ -107,7 +113,8 @@ func TestEndpointGalleryPhotos(t *testing.T) {
 	}
 	resp = owner.do(t, "GET", "/api/v2/gallery/photos?userId="+auth.UserID, nil)
 	var all struct {
-		Items []any `json:"items"`
+		Items    []any  `json:"items"`
+		PinCount *int32 `json:"pinCount"`
 	}
 	decode(t, resp, &all)
 	resp.Body.Close()
@@ -132,7 +139,7 @@ func TestEndpointGalleryPhotos(t *testing.T) {
 	resp = owner.do(t, "GET", path, nil)
 	decode(t, resp, &all)
 	resp.Body.Close()
-	if len(all.Items) != 0 {
+	if len(all.Items) != 0 || all.PinCount == nil || *all.PinCount != 0 {
 		t.Fatalf("deleted photo leaked: %+v", all)
 	}
 }

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,7 +43,7 @@ void main() {
     expect(requested.length, inInclusiveRange(9, 18));
     expect(requested, contains('pin-0'));
     expect(requested, isNot(contains('pin-50')));
-    await tester.drag(find.byType(GridView), const Offset(0, -800));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
     await tester.pumpAndSettle();
     expect(requested, contains('pin-24'));
     expect(requested, isNot(contains('pin-99')));
@@ -87,7 +89,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(GridView), const Offset(0, -800));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
     await tester.pumpAndSettle();
     final position = tester
         .state<ScrollableState>(find.byType(Scrollable))
@@ -99,13 +101,12 @@ void main() {
     expect(find.byType(SquareImage), findsWidgets);
   });
 
-  testWidgets('shows retry when a refresh fails with cached images', (
+  testWidgets('keeps cached images without a banner when a refresh fails', (
     tester,
   ) async {
     final updates = StreamController<List<PinEntity>?>();
     addTearDown(updates.close);
     final pins = StreamProvider<List<PinEntity>?>((ref) => updates.stream);
-    var retries = 0;
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -114,14 +115,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
-          home: Scaffold(
-            body: ImageGrid(
-              pinProvider: pins,
-              onRefresh: () async {
-                retries++;
-              },
-            ),
-          ),
+          home: Scaffold(body: ImageGrid(pinProvider: pins)),
         ),
       ),
     );
@@ -130,9 +124,62 @@ void main() {
     updates.addError(StateError('offline'));
     await tester.pumpAndSettle();
     expect(find.byType(SquareImage), findsWidgets);
-    expect(find.text('Unable to refresh images'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
-    expect(retries, 1);
+    expect(find.textContaining('Unable to'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+  });
+
+  testWidgets('requests the next page only when scrolling near the end', (
+    tester,
+  ) async {
+    const scope = PhotoScope(groupId: 'group');
+    var loads = 0;
+    final updates = StreamController<List<PinEntity>?>();
+    addTearDown(updates.close);
+    final all = _pins();
+    final pins = StreamProvider<List<PinEntity>?>((ref) => updates.stream);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          pinImageSourceProvider.overrideWith(
+            (ref, _) => Completer<PinImageSource?>().future,
+          ),
+          photoLibraryProvider.overrideWithValue(
+            _Library(
+              onLoadMore: () async {
+                loads++;
+                updates.add(all);
+                return true;
+              },
+            ),
+          ),
+          galleryStatusProvider(
+            scope,
+          ).overrideWith((ref) => Stream.value((pinCount: 100, hasMore: true))),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                height: 300,
+                child: ImageGrid(pinProvider: pins, scope: scope),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    updates.add(all.take(60).toList());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(loads, 0);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(loads, 1);
+    // The new page moved the end away, so no further page is requested yet.
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(loads, 1);
   });
 
   testWidgets('shows empty and failure states without requesting images', (
@@ -171,3 +218,11 @@ List<PinEntity> _pins() => [
       onlySession: false,
     ),
 ];
+
+class _Library extends Fake implements PhotoLibrary {
+  _Library({this.onLoadMore});
+  final Future<bool> Function()? onLoadMore;
+  @override
+  Future<bool> loadMoreGallery(PhotoScope scope) async =>
+      await onLoadMore?.call() ?? false;
+}

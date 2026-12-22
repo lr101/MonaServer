@@ -120,9 +120,7 @@ class OtherUserProfile extends ConsumerWidget {
           children: [
             ImageGrid(
               pinProvider: profileGridEntriesProvider(userId),
-              onRefresh: () => ref
-                  .read(photoLibraryProvider)
-                  .refreshGallery(PhotoScope(userId: userId)),
+              scope: PhotoScope(userId: userId),
             ),
             OtherUserAchievementsTab(userId: userId),
           ],
@@ -141,11 +139,8 @@ class OtherUserProfile extends ConsumerWidget {
         Consumer(
           builder: (context, ref, _) {
             final sticks = ref.watch(
-              profileGridEntriesProvider(userId).select(
-                (pins) => pins.hasValue
-                    ? countUniqueContributedSticks(pins.value!)
-                    : null,
-              ),
+              galleryStatusProvider(PhotoScope(userId: userId))
+                  .select((gallery) => gallery.value?.pinCount),
             );
             return _statItem(
               context,
@@ -158,9 +153,8 @@ class OtherUserProfile extends ConsumerWidget {
         Consumer(
           builder: (context, ref, _) {
             final likeCount = ref.watch(
-              userLikeServiceProvider(
-                userId,
-              ).select((value) => value.value?.likeCount),
+              userLikeServiceProvider(userId)
+                  .select((value) => value.value?.likeCount),
             );
             return _statItem(
               context,

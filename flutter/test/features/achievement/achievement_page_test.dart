@@ -10,6 +10,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
@@ -70,6 +71,10 @@ void main() {
             ),
             profileGridEntriesProvider('alice')
                 .overrideWith((ref) => Stream.value([pin, update])),
+            galleryStatusProvider(const PhotoScope(userId: 'alice'))
+                .overrideWith(
+                  (ref) => Stream.value((pinCount: 1, hasMore: false)),
+                ),
             userLikeServiceProvider('alice')
                 .overrideWith(_EmptyUserLikeService.new),
             getUserProfileProvider('alice')
@@ -124,6 +129,9 @@ void main() {
               .overrideWith(_EmptyPinUserService.new),
           profileGridEntriesProvider('alice')
               .overrideWith((ref) => Stream.value([])),
+          galleryStatusProvider(
+            const PhotoScope(userId: 'alice'),
+          ).overrideWith((ref) => Stream.value((pinCount: 1, hasMore: false))),
           userLikeServiceProvider('alice')
               .overrideWith(_EmptyUserLikeService.new),
 
