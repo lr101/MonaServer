@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,18 +27,22 @@ void main() {
     final provider = StreamProvider<List<PinEntity>>(
       (ref) => controller.stream,
     );
-    final container = ProviderContainer();
+    const scope = PhotoScope(userId: 'viewer');
+    final container = ProviderContainer(
+      overrides: [
+        photoLibraryProvider.overrideWithValue(
+          _Library(onRefresh: () async => controller.add([])),
+        ),
+        galleryStatusProvider(scope)
+            .overrideWith((ref) => Stream.value((pinCount: 3, hasMore: false))),
+      ],
+    );
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           home: Scaffold(
-            body: ImageGrid(
-              pinProvider: provider,
-              onRefresh: () async {
-                controller.add([]);
-              },
-            ),
+            body: ImageGrid(pinProvider: provider, scope: scope),
           ),
         ),
       ),
@@ -126,7 +132,7 @@ void main() {
       await frames(tester);
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(CustomScrollView), findsOneWidget);
       expect(find.byType(RawImage), findsWidgets);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 11));
@@ -167,7 +173,7 @@ void main() {
     expect(firstViewRequests, greaterThan(0));
     expect(firstViewRequests, lessThan(30));
     final requests = cache.urls.length;
-    await tester.drag(find.byType(GridView), const Offset(0, -700));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
     await tester.pumpAndSettle();
     await frames(tester);
     expect(cache.urls.length, greaterThan(requests));
@@ -182,7 +188,7 @@ void main() {
       await mount(tester, entries(30));
       await frames(tester, count: 50);
       await tester.pump(const Duration(seconds: 1));
-      await tester.drag(find.byType(GridView), const Offset(0, -500));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
       await tester.pumpAndSettle();
       final before = tester
           .state<ScrollableState>(find.byType(Scrollable))
@@ -220,12 +226,12 @@ void main() {
       await mount(tester, entries(3), dataReady: false);
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(CustomScrollView), findsOneWidget);
       await mount(tester, entries(3), dataError: StateError('Offline'));
       await tester.pump();
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.text('Unable to load images'), findsNothing);
-      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(CustomScrollView), findsOneWidget);
       await mount(tester, entries(3));
       await frames(tester);
       await tester.pump(const Duration(seconds: 1));
@@ -244,13 +250,13 @@ void main() {
       await mount(tester, entries(3));
       await frames(tester);
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.byType(GridView), findsOneWidget);
+      expect(find.byType(CustomScrollView), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       gate.complete();
       await frames(tester);
       await tester.pump(const Duration(seconds: 11));
       expect(tester.takeException(), isNull);
-      expect(find.byType(GridView), findsNothing);
+      expect(find.byType(CustomScrollView), findsNothing);
     },
   );
 
@@ -268,4 +274,11 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     },
   );
+}
+
+class _Library extends Fake implements PhotoLibrary {
+  _Library({this.onRefresh});
+  final Future<void> Function()? onRefresh;
+  @override
+  Future<void> refreshGallery(PhotoScope scope) async => onRefresh?.call();
 }

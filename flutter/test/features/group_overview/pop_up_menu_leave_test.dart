@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
-import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
@@ -335,7 +334,7 @@ Future<void> _pumpGroupOverview(
 }
 
 GroupDetailsState _details(GroupEntity group) =>
-    GroupDetailsState(group: group, pins: const AsyncData<List<PinEntity>>([]));
+    GroupDetailsState(group: group);
 
 class _EditCalls {
   api.UpdateGroupDto? update;

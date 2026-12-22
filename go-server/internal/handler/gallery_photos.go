@@ -44,6 +44,13 @@ func (s *PinsServicer) GetGalleryPhotos(ctx context.Context, userID, groupID, cu
 		return serviceErrResp(ctx, err), nil
 	}
 	result := genserver.GalleryPhotoPageDto{Items: make([]genserver.GalleryPhotoDto, 0, len(photos)), NextCursor: next}
+	if cursor == "" {
+		count, err := s.pin.GalleryPinCount(ctx, in)
+		if err != nil {
+			return serviceErrResp(ctx, err), nil
+		}
+		result.PinCount = &count
+	}
 	for _, item := range photos {
 		result.Items = append(result.Items, genserver.GalleryPhotoDto{Pin: pinToDto(item.Pin), Photo: pinPhotoToDto(item.Photo)})
 	}

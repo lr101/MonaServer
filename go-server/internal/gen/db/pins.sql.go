@@ -11,6 +11,32 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countGalleryPins = `-- name: CountGalleryPins :one
+SELECT COUNT(DISTINCT pp.pin_id)::int
+FROM pin_photos pp
+JOIN pins p ON p.id = pp.pin_id
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE AND g.is_deleted = FALSE
+  AND (g.visibility = 0 OR EXISTS (
+    SELECT 1 FROM members m WHERE m.group_id = g.id
+      AND m.user_id = $1::uuid AND m.is_deleted = FALSE))
+  AND ($2::uuid IS NULL OR p.group_id = $2::uuid)
+  AND ($3::uuid IS NULL OR pp.contributor_id = $3::uuid)
+`
+
+type CountGalleryPinsParams struct {
+	CallerID      pgtype.UUID `json:"caller_id"`
+	GroupID       pgtype.UUID `json:"group_id"`
+	ContributorID pgtype.UUID `json:"contributor_id"`
+}
+
+func (q *Queries) CountGalleryPins(ctx context.Context, arg CountGalleryPinsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countGalleryPins, arg.CallerID, arg.GroupID, arg.ContributorID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createPin = `-- name: CreatePin :exec
 
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,

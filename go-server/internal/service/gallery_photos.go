@@ -57,6 +57,11 @@ func (s *Pin) Gallery(ctx context.Context, in db.GalleryPhotoSearch, cursor, sco
 	return out, next, nil
 }
 
+// GalleryPinCount counts distinct visible pins in the whole gallery scope.
+func (s *Pin) GalleryPinCount(ctx context.Context, in db.GalleryPhotoSearch) (int32, error) {
+	return s.q.CountGalleryPins(ctx, in)
+}
+
 // ResolvePhotoURLs uses a single authorized database query. A hidden resource
 // has exactly the same externally observable result as an unknown photo.
 func (s *Pin) ResolvePhotoURLs(ctx context.Context, caller uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]*PinPhotoDTO, error) {

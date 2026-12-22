@@ -288,6 +288,8 @@ class UserGroupService extends _$UserGroupService {
     if (!isCurrent()) return;
     // make group pins not keepAlive and onlySession
     await pinRepository.updateKeepAlive(groupId, false, true);
+    if (!isCurrent()) return;
+    unawaited(ref.read(photoLibraryProvider).reloadAfterLeaving(groupId));
   }
 
   Future<String?> joinGroup(String groupId, {String? inviteUrl}) async {

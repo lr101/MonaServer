@@ -131,6 +131,21 @@ test('an open app moves to a new deployment without mixing builds', { timeout: 1
     stale.clear();
     await page.reload();
     await waitForBuild(page, 'C');
+
+    // A visible running app offers the update and reloads only on request.
+    await page.evaluate(() => {
+      window.offers = 0;
+      window.__stickItAppUpdate.subscribe(() => { window.offers += 1; });
+    });
+    assert.equal(await page.evaluate(() => window.__stickItAppUpdate.isReady()), false);
+    await writeBuild(root, 'D');
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await page.waitForFunction(() => window.offers > 0, null, { timeout: 20_000 });
+    assert.equal(await page.evaluate(() => window.__stickItAppUpdate.isReady()), true);
+    assert.equal(await page.evaluate(() => window.BUILD), 'C');
+    await page.evaluate(() => window.__stickItAppUpdate.apply());
+    await waitForBuild(page, 'D');
+
     const version = await (await fetch(`${url}app-version.json`)).json();
     const scriptURL = await page.evaluate(() => navigator.serviceWorker.controller?.scriptURL);
     assert.equal(new URL(scriptURL).searchParams.get('v'), version.version);

@@ -50,6 +50,9 @@ response cannot remove a newly accepted photo. Confirmed deletion or group
 access loss clears the affected persisted records and original/update URL
 registry entries. Group removal fences older pages, including previously
 unknown pins, so a late response cannot republish a departed group's photos.
+After a membership ends, open user galleries and that group's gallery reload,
+because pins of public groups stay visible to non-members. Gallery providers
+outlive their screens and refresh stale data when a profile is reopened.
 
 `remoteImageSourceProvider` supplies URL/cache-key pairs. Known URL metadata
 resolves synchronously so remounting a cached tile does not flash a placeholder.

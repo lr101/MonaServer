@@ -7,25 +7,13 @@ import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Metadata and pin state are independent of widget-owned image loading.
+/// Group metadata. Pins and images load separately from this state.
 class GroupDetailsState {
-  const GroupDetailsState({required this.group, required this.pins});
+  const GroupDetailsState({required this.group});
   final GroupEntity? group;
-  final AsyncValue<List<PinEntity>> pins;
   RemoteImageReference? get profileImage => group == null
       ? null
       : RemoteImageReference(kind: RemoteImageKind.group, id: group!.groupId);
-}
-
-AsyncValue<List<PinEntity>> _selectGroupPins(
-  AsyncValue<GroupDetailsState> details,
-) {
-  return details.when(
-    data: (state) => state.pins,
-    loading: () => const AsyncLoading<List<PinEntity>>(),
-    error: (error, stackTrace) =>
-        AsyncError<List<PinEntity>>(error, stackTrace),
-  );
 }
 
 final groupDetailsProvider = StreamProvider.autoDispose
@@ -38,11 +26,10 @@ final groupDetailsProvider = StreamProvider.autoDispose
       GroupEntity? group;
       var metadataReady = false;
       var metadataFailed = false;
-      AsyncValue<List<PinEntity>> pins = const AsyncLoading();
 
       void emit() {
         if (!metadataReady || metadataFailed || controller.isClosed) return;
-        controller.add(GroupDetailsState(group: group, pins: pins));
+        controller.add(GroupDetailsState(group: group));
       }
 
       ref.listen(groupMetadataProvider(groupId), (_, next) {
@@ -61,21 +48,17 @@ final groupDetailsProvider = StreamProvider.autoDispose
           },
         );
       }, fireImmediately: true);
-      ref.listen(pinGroupServiceProvider(groupId), (_, next) {
-        pins = next;
-        emit();
-      }, fireImmediately: true);
       ref.onDispose(() {
         unawaited(controller.close());
       });
       return controller.stream;
     });
 
+/// Every pin of a group, newest first. Reading this fetches all of them, so
+/// views that only show photos or a count use the paged gallery instead.
 final groupDetailsPinsProvider = Provider.autoDispose
     .family<AsyncValue<List<PinEntity>?>, String>((ref, groupId) {
-      final pins = ref.watch(
-        groupDetailsProvider(groupId).select(_selectGroupPins),
-      );
+      final pins = ref.watch(pinGroupServiceProvider(groupId));
       return pins.when(
         data: (values) {
           final sorted = values.toList()
