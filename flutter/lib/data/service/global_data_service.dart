@@ -197,7 +197,12 @@ class GlobalDataService extends _$GlobalDataService {
         );
       }
       try {
-        await repository.login(username, token.userId, token.refreshToken);
+        await repository.login(
+          username,
+          token.userId,
+          token.refreshToken,
+          accessToken: token.accessToken,
+        );
       } catch (_) {
         if (reauthenticating) {
           await repository.expireSession();
@@ -239,6 +244,7 @@ class GlobalDataService extends _$GlobalDataService {
       state = state.copyWith(
         refreshToken: token.refreshToken,
         userId: token.userId,
+        accessToken: token.accessToken,
       );
     });
     return accepted;
@@ -395,15 +401,24 @@ class LastSeen extends _$LastSeen {
     // session so a cleared cache or another account starts with a full sync.
     ref.watch(accountSessionProvider);
     final lastSeen = ref.watch(sharedPreferencesProvider).getInt(key);
-    if (lastSeen == null || kIsWeb) return null;
-    return DateTime.fromMicrosecondsSinceEpoch(lastSeen);
+    if (lastSeen == null) return null;
+    return DateTime.fromMicrosecondsSinceEpoch(lastSeen, isUtc: true);
+  }
+
+  void setLastSeenNow() {
+    setLastSeen(DateTime.now().toUtc());
   }
 
   void setLastSeen(DateTime value) {
-    state = value;
+    final utc = value.toUtc();
+    state = utc;
     ref
         .watch(sharedPreferencesProvider)
-        .setInt(key, value.microsecondsSinceEpoch);
+        .setInt(key, utc.microsecondsSinceEpoch);
+  }
+
+  void resetLastSeen() {
+    state = null;
   }
 }
 

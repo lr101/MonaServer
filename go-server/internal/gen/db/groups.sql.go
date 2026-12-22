@@ -64,6 +64,38 @@ func (q *Queries) CountGroupMembers(ctx context.Context, groupID pgtype.UUID) (i
 	return column_1, err
 }
 
+const countGroupMembersByGroupIDs = `-- name: CountGroupMembersByGroupIDs :many
+SELECT group_id, COUNT(*)::bigint AS member_count
+FROM members
+WHERE group_id = ANY($1::uuid[])
+GROUP BY group_id
+`
+
+type CountGroupMembersByGroupIDsRow struct {
+	GroupID     pgtype.UUID `json:"group_id"`
+	MemberCount int64       `json:"member_count"`
+}
+
+func (q *Queries) CountGroupMembersByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]CountGroupMembersByGroupIDsRow, error) {
+	rows, err := q.db.Query(ctx, countGroupMembersByGroupIDs, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountGroupMembersByGroupIDsRow
+	for rows.Next() {
+		var i CountGroupMembersByGroupIDsRow
+		if err := rows.Scan(&i.GroupID, &i.MemberCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createGroup = `-- name: CreateGroup :exec
 
 INSERT INTO groups (id, name, description, link, visibility, admin_id, invite_url, creation_date, update_date)

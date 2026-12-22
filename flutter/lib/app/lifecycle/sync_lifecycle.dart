@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:buff_lisa/core/sync/sync_coordinator.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
@@ -38,6 +39,16 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
     super.initState();
     _coordinator = ref.read(syncCoordinatorProvider);
     _session = ref.listenManual(accountSessionProvider, (_, session) {
+      if (session.isActive) {
+        // Arm the bootstrap barrier synchronously before child routes (such as
+        // MapTopBar) mount and issue duplicate per-resource REST requests.
+        // Isolated lifecycle tests may omit OpenAPI bootstrap overrides.
+        try {
+          if (ref.read(bootstrapSyncApiProvider) != null) {
+            ref.read(bootstrapSeedCacheProvider).beginBootstrap();
+          }
+        } catch (_) {}
+      }
       _automatically(
         _coordinator.setSession(session.isActive ? session : null),
       );

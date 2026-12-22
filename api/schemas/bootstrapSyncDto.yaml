@@ -1,0 +1,61 @@
+type: object
+required:
+  - syncCursor
+  - fullSync
+  - user
+  - userXp
+  - userLikeCount
+  - achievements
+  - groups
+  - groupPinDesigns
+  - pins
+  - profilePinIds
+  - deletedPins
+properties:
+  syncCursor:
+    type: string
+    format: date-time
+    description: Server UTC timestamp captured before reading state; send as since on the next incremental sync.
+  fullSync:
+    type: boolean
+    description: True when no since watermark was provided and the response contains a full snapshot.
+  user:
+    $ref: './userInfoDto.yaml'
+  userProfileImage:
+    type: string
+    description: Optional short-lived presigned URL for the current user's profile image.
+  userProfileImageSmall:
+    type: string
+    description: Optional short-lived presigned URL for the current user's small profile image.
+  userXp:
+    $ref: './userXpDto.yaml'
+  userLikeCount:
+    type: integer
+    format: int64
+  achievements:
+    $ref: './userAchievementsDto.yaml'
+  achievementsUnchanged:
+    type: boolean
+    description: True on incremental sync when user achievement progress did not change since `since` and the client should retain its cached achievements.
+  groups:
+    type: array
+    items:
+      $ref: './groupDto.yaml'
+  groupPinDesigns:
+    type: object
+    additionalProperties:
+      $ref: './groupPinDesignCatalogDto.yaml'
+  pins:
+    type: array
+    items:
+      $ref: './pinWithOptionalImageDto.yaml'
+  profilePinIds:
+    type: array
+    items:
+      type: string
+      format: uuid
+  deletedPins:
+    type: array
+    items:
+      type: string
+      format: uuid

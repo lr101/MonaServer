@@ -50,14 +50,26 @@ WHERE (sqlc.narg('gid0')::text IS NULL OR gid_0 = sqlc.narg('gid0')::text)
   AND (sqlc.narg('gid2')::text IS NULL OR gid_2 = sqlc.narg('gid2')::text);
 
 -- name: GetMapInfo :one
-SELECT id, gid_0, gid_1, gid_2, name_0, name_1, name_2
-FROM admin2_boundaries
-WHERE ST_Contains(geom, ST_SetSRID(ST_Point($1, $2), 4326))
-   OR id = (
-       SELECT a.id FROM admin2_boundaries a
-       ORDER BY ST_Distance(a.geom, ST_SetSRID(ST_Point($1, $2), 4326))
-       LIMIT 1
-   )
+WITH pt AS (
+    SELECT ST_SetSRID(ST_Point($1, $2), 4326) AS g
+),
+exact AS (
+    SELECT a.id, a.gid_0, a.gid_1, a.gid_2, a.name_0, a.name_1, a.name_2
+    FROM admin2_boundaries a, pt
+    WHERE a.geom && pt.g AND ST_Contains(a.geom, pt.g)
+    LIMIT 1
+)
+SELECT id, gid_0, gid_1, gid_2, name_0, name_1, name_2 FROM exact
+UNION ALL
+SELECT nearest.id, nearest.gid_0, nearest.gid_1, nearest.gid_2,
+       nearest.name_0, nearest.name_1, nearest.name_2
+FROM (
+    SELECT a.id, a.gid_0, a.gid_1, a.gid_2, a.name_0, a.name_1, a.name_2
+    FROM admin2_boundaries a, pt
+    WHERE NOT EXISTS (SELECT 1 FROM exact)
+    ORDER BY a.geom <-> pt.g
+    LIMIT 1
+) AS nearest
 LIMIT 1;
 
 -- name: SearchBoundaries :many

@@ -381,3 +381,11 @@ type GalleryAPIServicer interface {
 	GetGalleryPhotos(context.Context, string, string, string, int32) (ImplResponse, error)
 	ResolvePhotos(context.Context, PhotoResolveRequestDto) (ImplResponse, error)
 }
+
+// Bootstrap APIs are additive to the preserved compatibility interface adapter.
+type BootstrapAPIRouter interface {
+	SyncBootstrap(http.ResponseWriter, *http.Request)
+}
+type BootstrapAPIServicer interface {
+	SyncBootstrap(context.Context, time.Time) (ImplResponse, error)
+}

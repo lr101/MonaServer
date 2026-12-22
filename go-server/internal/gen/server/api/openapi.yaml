@@ -2263,6 +2263,40 @@ paths:
       summary: Sync all pins and groups based on last seen date
       tags:
       - pins
+  /api/v3/sync/bootstrap:
+    get:
+      description: "Returns the authenticated user's profile, XP, like count, achievements,\
+        \ joined groups, custom group pin design catalogs, and deduplicated pin updates\
+        \ in a single response. Pass the previous syncCursor as since for incremental\
+        \ updates."
+      operationId: syncBootstrap
+      parameters:
+      - description: Optional server syncCursor timestamp from a previous bootstrap
+          response
+        explode: true
+        in: query
+        name: since
+        required: false
+        schema:
+          format: date-time
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/bootstrapSyncDto"
+          description: Consolidated bootstrap or delta snapshot
+        "400":
+          description: Invalid since timestamp
+        "401":
+          description: Authentication required
+      security:
+      - token: []
+      summary: Fetch consolidated initial application state or incremental delta
+      tags:
+      - bootstrap
   /api/v3/public/auth/email-link/request:
     post:
       description: Always returns the same accepted response for eligible and ineligible
@@ -6354,6 +6388,217 @@ components:
       - body
       - title
       - topic
+      type: object
+    bootstrapSyncDto:
+      example:
+        achievements:
+        - claimed: true
+          achievementId: 0
+          thresholdValue: 6
+          thresholdUp: true
+          currentValue: 1
+          name: First stick
+          description: Add your first stick.
+          track: sticks
+          difficulty: easy
+          rewardXp: 20
+          claimable: false
+          rewardAvailable: true
+          definitionVersion: 2
+        - claimed: true
+          achievementId: 0
+          thresholdValue: 6
+          thresholdUp: true
+          currentValue: 1
+          name: First stick
+          description: Add your first stick.
+          track: sticks
+          difficulty: easy
+          rewardXp: 20
+          claimable: false
+          rewardAvailable: true
+          definitionVersion: 2
+        userProfileImage: userProfileImage
+        userXp:
+          currentLevel: 0
+          totalXp: 0
+          nextLevelXp: 0
+          currentLevelXp: 0
+        groups:
+        - lastUpdated: 2017-01-10T14:55:32+01:00
+          bestSeason:
+            season:
+              month: 6
+              year: 1
+              id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+              seasonNumber: 5
+            rank: 2
+            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+            points: 5
+          profileImageSmall: https://storage.example.com/stick-it/1/1.png
+          visibility: 0
+          group_admin: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          invite_url: invite_url
+          name: name
+          link: link
+          pinImage: https://storage.example.com/stick-it/1/1.png
+          description: description
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          profileImage: https://storage.example.com/stick-it/1/1.png
+        - lastUpdated: 2017-01-10T14:55:32+01:00
+          bestSeason:
+            season:
+              month: 6
+              year: 1
+              id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+              seasonNumber: 5
+            rank: 2
+            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+            points: 5
+          profileImageSmall: https://storage.example.com/stick-it/1/1.png
+          visibility: 0
+          group_admin: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          invite_url: invite_url
+          name: name
+          link: link
+          pinImage: https://storage.example.com/stick-it/1/1.png
+          description: description
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          profileImage: https://storage.example.com/stick-it/1/1.png
+        pins:
+        - image: https://storage.example.com/stick-it/1/1.png
+          creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          latitude: -75.5850925717018
+          groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          description: description
+          title: A familiar place
+          isGone: false
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          creationDate: 2017-01-10T14:55:32+01:00
+          longitude: 36.988422590534526
+        - image: https://storage.example.com/stick-it/1/1.png
+          creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          latitude: -75.5850925717018
+          groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          description: description
+          title: A familiar place
+          isGone: false
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          creationDate: 2017-01-10T14:55:32+01:00
+          longitude: 36.988422590534526
+        syncCursor: 2000-01-23T04:56:07.000+00:00
+        userProfileImageSmall: userProfileImageSmall
+        userLikeCount: 0
+        deletedPins:
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        profilePinIds:
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        achievementsUnchanged: true
+        groupPinDesigns:
+          key:
+            designs:
+            - bodyColor: bodyColor
+              shadow: true
+              shape: teardrop
+              imageZoom: 1.9041184274605605
+              imageBorderColor: imageBorderColor
+              imageInset: 0.6406625523688092
+              badge: none
+              outlineWidth: 2.8186883283166644
+              name: name
+              outlineColor: outlineColor
+              style: classic
+              imageAlignmentY: 0.19242678333663643
+              imageAlignmentX: -0.706837403899411
+            - bodyColor: bodyColor
+              shadow: true
+              shape: teardrop
+              imageZoom: 1.9041184274605605
+              imageBorderColor: imageBorderColor
+              imageInset: 0.6406625523688092
+              badge: none
+              outlineWidth: 2.8186883283166644
+              name: name
+              outlineColor: outlineColor
+              style: classic
+              imageAlignmentY: 0.19242678333663643
+              imageAlignmentX: -0.706837403899411
+            revision: 1
+        user:
+          bestSeason:
+            season:
+              month: 6
+              year: 1
+              id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+              seasonNumber: 5
+            rank: 2
+            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+            points: 5
+          description: description
+          isMessagingRegistered: true
+          userId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          username: username
+          selectedBatch: 0
+        fullSync: true
+      properties:
+        achievements:
+          items:
+            $ref: "#/components/schemas/userAchievementsDto_inner"
+          type: array
+        achievementsUnchanged:
+          type: boolean
+        deletedPins:
+          items:
+            format: uuid
+            type: string
+          type: array
+        fullSync:
+          type: boolean
+        groupPinDesigns:
+          additionalProperties:
+            $ref: "#/components/schemas/groupPinDesignCatalogDto"
+          type: object
+        groups:
+          items:
+            $ref: "#/components/schemas/groupDto"
+          type: array
+        pins:
+          items:
+            $ref: "#/components/schemas/pinWithOptionalImageDto"
+          type: array
+        profilePinIds:
+          items:
+            format: uuid
+            type: string
+          type: array
+        syncCursor:
+          format: date-time
+          type: string
+        user:
+          $ref: "#/components/schemas/userInfoDto"
+        userLikeCount:
+          format: int64
+          type: integer
+        userProfileImage:
+          type: string
+        userProfileImageSmall:
+          type: string
+        userXp:
+          $ref: "#/components/schemas/userXpDto"
+      required:
+      - achievements
+      - deletedPins
+      - fullSync
+      - groupPinDesigns
+      - groups
+      - pins
+      - profilePinIds
+      - syncCursor
+      - user
+      - userLikeCount
+      - userXp
       type: object
     syncDto:
       example:

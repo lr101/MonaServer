@@ -107,6 +107,57 @@ WHERE is_deleted = FALSE
        OR update_date > sqlc.narg('updated_after')::timestamptz)
 ORDER BY update_date DESC;
 
+-- name: ListUpdatedPinsForBootstrap :many
+SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date, p.title,
+       p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
+       p.image_blurhash
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND (
+      p.group_id = ANY(sqlc.arg('group_ids')::uuid[])
+      OR (
+          g.visibility = 0
+          AND (
+              p.creator_id = sqlc.arg('caller_id')::uuid
+              OR EXISTS (
+                  SELECT 1 FROM pin_photos pp
+                  WHERE pp.pin_id = p.id
+                    AND pp.contributor_id = sqlc.arg('caller_id')::uuid
+              )
+          )
+      )
+  )
+  AND (sqlc.narg('updated_after')::timestamptz IS NULL
+       OR p.update_date > sqlc.narg('updated_after')::timestamptz)
+ORDER BY p.creation_date DESC, p.id DESC;
+
+-- name: ListUserProfilePinIDs :many
+SELECT DISTINCT p.id
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND (
+      g.visibility = 0
+      OR EXISTS (
+          SELECT 1
+          FROM members m
+          WHERE m.group_id = g.id
+            AND m.user_id = sqlc.arg('caller_id')::uuid
+            AND m.is_deleted = FALSE
+      )
+  )
+  AND (
+      p.creator_id = sqlc.arg('caller_id')::uuid
+      OR EXISTS (
+          SELECT 1 FROM pin_photos pp
+          WHERE pp.pin_id = p.id
+            AND pp.contributor_id = sqlc.arg('caller_id')::uuid
+      )
+  );
+
 -- name: SearchPins :many
 SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date,
        p.title, p.description, p.creator_id, p.group_id, p.state_province_id,
@@ -214,11 +265,25 @@ GROUP BY u.id, u.firebase_token
 HAVING COUNT(DISTINCT p.id) > 0;
 
 -- name: FindBoundaryForPoint :one
-SELECT id
-FROM admin2_boundaries
-ORDER BY
-  ST_Contains(geom, ST_SetSRID(ST_Point($1, $2), 4326)) DESC,
-  geom <-> ST_SetSRID(ST_Point($1, $2), 4326)
+WITH pt AS (
+    SELECT ST_SetSRID(ST_Point($1, $2), 4326) AS g
+),
+exact AS (
+    SELECT a.id
+    FROM admin2_boundaries a, pt
+    WHERE a.geom && pt.g AND ST_Contains(a.geom, pt.g)
+    LIMIT 1
+)
+SELECT id FROM exact
+UNION ALL
+SELECT nearest.id
+FROM (
+    SELECT a.id
+    FROM admin2_boundaries a, pt
+    WHERE NOT EXISTS (SELECT 1 FROM exact)
+    ORDER BY a.geom <-> pt.g
+    LIMIT 1
+) AS nearest
 LIMIT 1;
 
 -- name: GalleryPhotos :many

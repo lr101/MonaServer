@@ -20,6 +20,7 @@ import 'package:buff_lisa/data/repository/pin_photo_history_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_pins_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
@@ -1191,6 +1192,7 @@ _fixture({
         ),
       ),
       pinApiProvider.overrideWithValue(api),
+      bootstrapSyncApiProvider.overrideWithValue(null),
       photoApiProvider.overrideWithValue(_GalleryApi(api)),
       userApiProvider.overrideWithValue(_Users()),
       pendingPinRepositoryProvider.overrideWithValue(pending),

@@ -10,6 +10,7 @@ import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter/foundation.dart';
@@ -77,9 +78,16 @@ class UserService extends _$UserService {
   ) async {
     final isCurrent = accountOperation(ref);
     try {
+      final bool isCurrentUser = this.userId == global.userId;
+      if (isCurrentUser) {
+        final seedCache = ref.read(bootstrapSeedCacheProvider);
+        if (seedCache.isBootstrapping) {
+          await seedCache.waitForPendingBootstrap();
+          if (!isCurrent()) return;
+        }
+      }
       final localUser = await repo.get(this.userId);
       if (!isCurrent() || localUser != null) return;
-      final bool isCurrentUser = this.userId == global.userId;
       UserInfoDto? userDto;
       try {
         final result = await ref
@@ -190,7 +198,8 @@ Future<SeasonEntity?> userByIdBestSeason(Ref ref, String userId) async {
 }
 
 @riverpod
-Future<UserEntity?> currentUser(Ref ref) async {
+FutureOr<UserEntity?> currentUser(Ref ref) {
+  if (!ref.watch(accountSessionProvider).isActive) return null;
   final userId = ref.watch(userIdProvider);
   return ref.watch(userServiceProvider(userId)).value;
 }

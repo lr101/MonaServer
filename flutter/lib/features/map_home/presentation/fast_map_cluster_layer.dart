@@ -234,8 +234,10 @@ class _FastMapClusterLayerState extends ConsumerState<FastMapClusterLayer> {
     final groupVisuals = <String, _ResolvedGroupPinVisual>{};
     for (final groupId in clusterIndex.distinctGroupIds) {
       final group = ref.watch(groupMetadataProvider(groupId)).value;
-      final catalog = ref.watch(groupPinDesignCatalogProvider(groupId)).value;
       final style = group?.pinStyle ?? 'classic';
+      final catalog = style == 'classic'
+          ? null
+          : ref.watch(groupPinDesignCatalogProvider(groupId)).value;
       final design = MapPinDesign.forCatalog(catalog, style);
       final bytes =
           ref.watch(groupProfilePictureSmallByIdProvider(groupId)).value ??

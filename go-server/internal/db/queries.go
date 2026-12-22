@@ -840,6 +840,25 @@ func (q *Queries) CountGroupMembers(ctx context.Context, groupID uuid.UUID) (int
 	return q.g.CountGroupMembers(ctx, pgUUID(groupID))
 }
 
+func (q *Queries) CountGroupMembersByGroupIDs(ctx context.Context, groupIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
+	out := make(map[uuid.UUID]int64, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	pgIDs := make([]pgtype.UUID, len(groupIDs))
+	for i, id := range groupIDs {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.CountGroupMembersByGroupIDs(ctx, pgIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[goUUID(row.GroupID)] = row.MemberCount
+	}
+	return out, nil
+}
+
 type GroupRanking struct {
 	UserID             uuid.UUID
 	Username           string
@@ -1353,6 +1372,50 @@ func (q *Queries) ListUpdatedPinsForGroups(ctx context.Context, groupIDs []uuid.
 	return out, nil
 }
 
+func (q *Queries) ListUpdatedPinsForBootstrap(ctx context.Context, callerID uuid.UUID, groupIDs []uuid.UUID, updatedAfter *time.Time) ([]Pin, error) {
+	ids := make([]pgtype.UUID, len(groupIDs))
+	for i, g := range groupIDs {
+		ids[i] = pgUUID(g)
+	}
+	rs, err := q.g.ListUpdatedPinsForBootstrap(ctx, dbgen.ListUpdatedPinsForBootstrapParams{
+		CallerID:     pgUUID(callerID),
+		GroupIds:     ids,
+		UpdatedAfter: pgTZ(updatedAfter),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Pin, 0, len(rs))
+	for _, r := range rs {
+		var sp *uuid.UUID
+		if r.StateProvinceID.Valid {
+			u := goUUID(r.StateProvinceID)
+			sp = &u
+		}
+		out = append(out, Pin{
+			ID: goUUID(r.ID), Latitude: r.Latitude.Float64, Longitude: r.Longitude.Float64,
+			CreationDate: goTZ(r.CreationDate), UpdateDate: goTZ(r.UpdateDate),
+			Title: goText(r.Title), Description: goText(r.Description), CreatorID: goUUID(r.CreatorID),
+			GroupID: goUUID(r.GroupID), StateProvinceID: sp,
+			IsGone:        r.IsGone,
+			ImageBlurhash: goText(r.ImageBlurhash),
+		})
+	}
+	return out, nil
+}
+
+func (q *Queries) ListUserProfilePinIDs(ctx context.Context, callerID uuid.UUID) ([]uuid.UUID, error) {
+	rs, err := q.g.ListUserProfilePinIDs(ctx, pgUUID(callerID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, len(rs))
+	for i, r := range rs {
+		out[i] = goUUID(r)
+	}
+	return out, nil
+}
+
 type PinSearch struct {
 	CallerID           uuid.UUID
 	IDs                []uuid.UUID
@@ -1618,6 +1681,33 @@ func (q *Queries) GetBestGroupSeason(ctx context.Context, groupID uuid.UUID) (*S
 		return nil, err
 	}
 	return &SeasonItem{ID: goUUID(r.ID), Rank: r.Rank, Points: r.NumberOfPins, SeasonID: goUUID(r.SeasonID), SeasonNumber: r.SeasonNumber, Year: r.Year, Month: r.Month}, nil
+}
+
+func (q *Queries) GetBestGroupSeasonsByGroupIDs(ctx context.Context, groupIDs []uuid.UUID) (map[uuid.UUID]*SeasonItem, error) {
+	out := make(map[uuid.UUID]*SeasonItem, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	pgIDs := make([]pgtype.UUID, len(groupIDs))
+	for i, id := range groupIDs {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.GetBestGroupSeasonsByGroupIDs(ctx, pgIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[goUUID(r.GroupID)] = &SeasonItem{
+			ID:           goUUID(r.ID),
+			Rank:         r.Rank,
+			Points:       r.NumberOfPins,
+			SeasonID:     goUUID(r.SeasonID),
+			SeasonNumber: r.SeasonNumber,
+			Year:         r.Year,
+			Month:        r.Month,
+		}
+	}
+	return out, nil
 }
 
 // ---- Notifications ----

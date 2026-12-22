@@ -301,6 +301,71 @@ class PinClusterIndex {
 
   bool get isEmpty => pins.isEmpty;
 
+  /// Reuses the precomputed 17-level spatial hierarchy when [sourcePins] has
+  /// the exact same pin IDs and coordinates as this index (for example after a
+  /// metadata-only sync refresh), avoiding an expensive main-thread re-cluster.
+  /// Returns `null` when geometry changed and a full [PinClusterIndex.build]
+  /// is required.
+  PinClusterIndex? reuseGeometryIfUnchanged(Iterable<PinEntity> sourcePins) {
+    final incomingById = <String, PinEntity>{};
+    for (final pin in sourcePins) {
+      if (!pin.latitude.isFinite || !pin.longitude.isFinite) continue;
+      incomingById[pin.pinId] = pin;
+    }
+    if (incomingById.length != pins.length) return null;
+
+    var identicalMetadata = true;
+    final updatedPins = List<PinEntity>.filled(
+      pins.length,
+      pins.isEmpty
+          ? PinEntity(
+              pinId: '',
+              latitude: 0,
+              longitude: 0,
+              creationDate: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+              creator: '',
+              groupId: '',
+              ttl: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+              onlySession: true,
+            )
+          : pins.first,
+      growable: false,
+    );
+    final groupIdSet = LinkedHashSet<String>();
+    for (var i = 0; i < pins.length; i++) {
+      final prev = pins[i];
+      final next = incomingById[prev.pinId];
+      if (next == null ||
+          next.latitude != prev.latitude ||
+          next.longitude != prev.longitude) {
+        return null;
+      }
+      updatedPins[i] = next;
+      if (next.groupId.isNotEmpty) {
+        groupIdSet.add(next.groupId);
+      }
+      if (identicalMetadata &&
+          (next.groupId != prev.groupId ||
+              next.isGone != prev.isGone ||
+              next.title != prev.title ||
+              next.description != prev.description ||
+              next.imageBlurhash != prev.imageBlurhash)) {
+        identicalMetadata = false;
+      }
+    }
+    if (identicalMetadata) return this;
+    return PinClusterIndex._(
+      pins: List.unmodifiable(updatedPins),
+      minZoom: minZoom,
+      maxZoom: maxZoom,
+      maxClusterRadius: maxClusterRadius,
+      crs: crs,
+      levels: _levels,
+      pinIndexById: _pinIndexById,
+      distinctGroupIds: groupIdSet.toList(growable: false),
+    );
+  }
+
   /// Looks up a pin by ID in O(1).
   PinEntity? pinById(String pinId) {
     final idx = _pinIndexById[pinId];

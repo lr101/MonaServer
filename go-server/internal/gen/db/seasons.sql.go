@@ -119,6 +119,56 @@ func (q *Queries) GetBestGroupSeason(ctx context.Context, groupID pgtype.UUID) (
 	return i, err
 }
 
+const getBestGroupSeasonsByGroupIDs = `-- name: GetBestGroupSeasonsByGroupIDs :many
+SELECT DISTINCT ON (gs.group_id)
+       gs.group_id, gs.id, gs.rank, gs.number_of_pins,
+       s.id AS season_id, s.season_number, s.year, s.month
+FROM groups_seasons gs
+JOIN seasons s ON s.id = gs.season_id
+WHERE gs.group_id = ANY($1::uuid[])
+ORDER BY gs.group_id, gs.rank ASC, gs.number_of_pins DESC, s.season_number DESC
+`
+
+type GetBestGroupSeasonsByGroupIDsRow struct {
+	GroupID      pgtype.UUID `json:"group_id"`
+	ID           pgtype.UUID `json:"id"`
+	Rank         int32       `json:"rank"`
+	NumberOfPins int32       `json:"number_of_pins"`
+	SeasonID     pgtype.UUID `json:"season_id"`
+	SeasonNumber int32       `json:"season_number"`
+	Year         int32       `json:"year"`
+	Month        int32       `json:"month"`
+}
+
+func (q *Queries) GetBestGroupSeasonsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]GetBestGroupSeasonsByGroupIDsRow, error) {
+	rows, err := q.db.Query(ctx, getBestGroupSeasonsByGroupIDs, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetBestGroupSeasonsByGroupIDsRow
+	for rows.Next() {
+		var i GetBestGroupSeasonsByGroupIDsRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.ID,
+			&i.Rank,
+			&i.NumberOfPins,
+			&i.SeasonID,
+			&i.SeasonNumber,
+			&i.Year,
+			&i.Month,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getBestUserSeason = `-- name: GetBestUserSeason :one
 SELECT us.id, us.rank, us.number_of_pins,
        s.id AS season_id, s.season_number, s.year, s.month
