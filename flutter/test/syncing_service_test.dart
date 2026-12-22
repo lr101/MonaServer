@@ -20,6 +20,7 @@ import 'package:buff_lisa/data/repository/pin_photo_history_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_pins_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
@@ -359,7 +360,7 @@ void main() {
   );
 
   test(
-    'cache facade rebuild keeps coordinator ownership and serializes restart',
+    'cache facade rebuild keeps coordinator ownership and serializes sessions',
     () async {
       final f = await _fixture();
       final coordinator = f.container.read(syncCoordinatorProvider);
@@ -371,7 +372,7 @@ void main() {
       f.container.invalidate(accountDatabaseProvider);
       await f.container.pump();
       expect(f.container.read(syncCoordinatorProvider), same(coordinator));
-      final next = coordinator.restart();
+      final next = coordinator.setSession(AccountSession(true));
       expect(f.api.calls, 1);
       f.api.response!.complete(SyncDto(groupUpdates: []));
       await Future.wait([old, next]);
@@ -1121,6 +1122,10 @@ class _Groups extends GroupsApi {
 
 class _Users extends UsersApi {
   @override
+  Future<UserInfoDto?> getUser(String userId) async =>
+      UserInfoDto(userId: userId, username: 'Alice');
+
+  @override
   Future<UserXpDto?> getUserXp(String userId) async => UserXpDto(
     totalXp: 0,
     currentLevel: 1,
@@ -1187,6 +1192,7 @@ _fixture({
         ),
       ),
       pinApiProvider.overrideWithValue(api),
+      bootstrapSyncApiProvider.overrideWithValue(null),
       photoApiProvider.overrideWithValue(_GalleryApi(api)),
       userApiProvider.overrideWithValue(_Users()),
       pendingPinRepositoryProvider.overrideWithValue(pending),

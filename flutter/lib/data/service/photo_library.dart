@@ -1024,7 +1024,7 @@ final photoApiProvider = Provider<PhotoApi>(
   (ref) => PhotoApi(ref.watch(openApiConfigProvider)),
 );
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
-  watchSession(ref);
+  final session = watchSession(ref);
   final library = PhotoLibrary(
     histories: ref.watch(pinPhotoHistoryRepositoryProvider),
     pins: ref.watch(pinRepositoryProvider),
@@ -1035,7 +1035,13 @@ final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
       if (result == null) throw StateError('Missing photo response');
       return result;
     },
-    resolvePhotos: (ids) => ref.read(photoApiProvider).resolve(ids),
+    resolvePhotos: (ids) {
+      // Mounted images can still ask for URLs while logout is in progress.
+      if (session.userId?.isNotEmpty != true) {
+        return Future.error(const BatchReadDisposedException());
+      }
+      return ref.read(photoApiProvider).resolve(ids);
+    },
     publish: (id, photos) => registerOriginalPinPhotoImageUrls(ref, id, photos),
     publishRenewed: (id, photos) => registerOriginalPinPhotoImageUrls(
       ref,

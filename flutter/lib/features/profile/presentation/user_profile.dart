@@ -4,6 +4,7 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/presentation/user_achievements_tab.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
@@ -214,9 +215,11 @@ class _UserProfileState extends ConsumerState<UserProfile>
             final groups = ref.watch(
               userGroupServiceProvider.select((value) => value.value?.length),
             );
+            final loaded =
+                groups != 0 || ref.watch(initialSyncCompleteProvider);
             return _statItem(
               groups == 1 ? "Group" : "Groups",
-              groups?.toString() ?? "---",
+              loaded ? groups?.toString() ?? "---" : "---",
               isWide: isWide,
             );
           },

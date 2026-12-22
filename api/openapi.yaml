@@ -1931,6 +1931,33 @@ paths:
       summary: Sync all pins and groups based on last seen date
       tags:
       - pins
+  /api/v3/sync/bootstrap:
+    get:
+      description: Returns the authenticated user's profile, XP, like count, achievements, joined groups, custom group pin design catalogs, and deduplicated pin updates in a single response. Pass the previous syncCursor as since for incremental updates.
+      operationId: syncBootstrap
+      parameters:
+      - description: Optional server syncCursor timestamp from a previous bootstrap response
+        in: query
+        name: since
+        schema:
+          format: date-time
+          type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/bootstrapSyncDto"
+          description: Consolidated bootstrap or delta snapshot
+        "400":
+          description: Invalid since timestamp
+        "401":
+          description: Authentication required
+      security:
+      - token: []
+      summary: Fetch consolidated initial application state or incremental delta
+      tags:
+      - bootstrap
   /api/v3/public/auth/email-link/request:
     post:
       description: Always returns the same accepted response for eligible and ineligible addresses.
@@ -4826,6 +4853,63 @@ components:
       - body
       - title
       - topic
+      type: object
+    bootstrapSyncDto:
+      properties:
+        achievements:
+          $ref: "#/components/schemas/userAchievementsDto"
+        achievementsUnchanged:
+          type: boolean
+        deletedPins:
+          items:
+            format: uuid
+            type: string
+          type: array
+        fullSync:
+          type: boolean
+        groupPinDesigns:
+          additionalProperties:
+            $ref: "#/components/schemas/groupPinDesignCatalogDto"
+          type: object
+        groups:
+          items:
+            $ref: "#/components/schemas/groupDto"
+          type: array
+        pins:
+          items:
+            $ref: "#/components/schemas/pinWithOptionalImageDto"
+          type: array
+        profilePinIds:
+          items:
+            format: uuid
+            type: string
+          type: array
+        syncCursor:
+          format: date-time
+          type: string
+        user:
+          $ref: "#/components/schemas/userInfoDto"
+        userLikeCount:
+          format: int64
+          type: integer
+        userProfileImage:
+          type: string
+        userProfileImageSmall:
+          type: string
+        userXp:
+          $ref: "#/components/schemas/userXpDto"
+      required:
+      - achievements
+      - deletedPins
+      - fullSync
+      - groupPinDesigns
+      - groups
+      - pins
+      - profilePinIds
+      - syncCursor
+      - user
+      - userLikeCount
+      - userXp
       type: object
     syncDto:
       example:

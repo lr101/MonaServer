@@ -9,7 +9,10 @@ import (
 	"github.com/lrprojects/monaserver/internal/apperrors"
 )
 
-const LoginLinkAppName = "Stick-It"
+const (
+	LoginLinkAppName = "Stick-It"
+	loginLinkLabel   = "Sign in"
+)
 
 const (
 	maxLoginLinkTemplateUsernameBytes = 255 * 4 // users.username is varchar(255), and PostgreSQL permits 4-byte UTF-8 runes.
@@ -23,9 +26,8 @@ var (
 	loginLinkPlaceholder        = regexp.MustCompile(`{{\s*([a-z_]+)\s*}}`)
 )
 
-// LoginLinkEmailTemplate contains plain-text content. The renderer escapes
-// variable values and creates the HTML version itself, so campaign editors
-// cannot inject arbitrary markup into security emails.
+// LoginLinkEmailTemplate contains plain-text content. It is laid out as an
+// EmailDocument, so campaign editors cannot inject markup into security emails.
 type LoginLinkEmailTemplate struct {
 	Subject string
 	Body    string
@@ -140,7 +142,7 @@ func hasLoginLinkPlaceholder(source, name string) bool {
 	return false
 }
 
-func renderLoginLinkEmailContent(templateValue *LoginLinkEmailTemplate, username, to, loginURL, loginCode, expiresIn string) (string, string, string, error) {
+func renderLoginLinkEmailContent(templateValue *LoginLinkEmailTemplate, username, to, loginURL, loginCode, expiresIn string) (string, string, EmailDocument, error) {
 	body := templateValue.Body
 	if !hasLoginLinkPlaceholder(body, "login_code") {
 		body = "Sign-in code: {{login_code}}\n\n" + body
@@ -149,46 +151,80 @@ func renderLoginLinkEmailContent(templateValue *LoginLinkEmailTemplate, username
 		Username: username, Email: to, LoginLink: loginURL, LoginCode: loginCode,
 		ExpiresIn: expiresIn, AppName: LoginLinkAppName,
 	}
-	subject := renderLoginLinkTemplate(templateValue.Subject, values, false, false)
-	textBody := renderLoginLinkTemplate(body, values, false, false)
-	htmlBody := loginLinkEmailShell("Sign in to Stick-It", renderLoginLinkTemplate(body, values, true, true))
-	if _, err := RenderEmail(EmailContent{To: to, Subject: subject, Body: textBody, HTML: htmlBody}); err != nil {
-		return "", "", "", ErrInvalidLoginLinkTemplate
+	subject := renderLoginLinkText(templateValue.Subject, values)
+	textBody := renderLoginLinkText(body, values)
+	document := loginLinkDocument(subject, body, values)
+	if _, err := RenderEmail(EmailContent{To: to, Subject: subject, Body: textBody, Document: &document}); err != nil {
+		return "", "", EmailDocument{}, ErrInvalidLoginLinkTemplate
 	}
-	return subject, textBody, htmlBody, nil
+	return subject, textBody, document, nil
 }
 
-func renderLoginLinkTemplate(source string, values loginLinkTemplateValues, htmlMode, linkedLoginURL bool) string {
+func renderLoginLinkText(source string, values loginLinkTemplateValues) string {
 	var output strings.Builder
+	for _, run := range loginLinkRuns(source, values) {
+		if run.URL != "" {
+			output.WriteString(run.URL)
+		} else {
+			output.WriteString(run.Text)
+		}
+	}
+	return output.String()
+}
+
+// loginLinkDocument turns blank lines into paragraphs. A line that holds only
+// the code or only the link becomes a code panel or a button; anywhere else
+// they stay part of the sentence. admin-web/src/template.js does the same for
+// the preview.
+func loginLinkDocument(heading, body string, values loginLinkTemplateValues) EmailDocument {
+	document := EmailDocument{Heading: heading}
+	for _, paragraph := range splitParagraphs(body) {
+		var lines []string
+		flush := func() {
+			if len(lines) > 0 {
+				document.Blocks = append(document.Blocks, EmailBlock{Kind: EmailParagraph, Inlines: loginLinkRuns(strings.Join(lines, "\n"), values)})
+				lines = nil
+			}
+		}
+		for _, line := range paragraph {
+			runs := loginLinkRuns(strings.TrimSpace(line), values)
+			switch {
+			case len(runs) == 1 && runs[0].Code:
+				flush()
+				document.Blocks = append(document.Blocks, EmailBlock{Kind: EmailCode, Text: runs[0].Text})
+			case len(runs) == 1 && runs[0].URL != "":
+				flush()
+				document.Blocks = append(document.Blocks, EmailBlock{Kind: EmailLinkButton, Text: runs[0].Text, URL: runs[0].URL})
+			default:
+				lines = append(lines, line)
+			}
+		}
+		flush()
+	}
+	return document
+}
+
+func loginLinkRuns(source string, values loginLinkTemplateValues) []EmailInline {
+	var runs []EmailInline
 	last := 0
 	for _, location := range loginLinkPlaceholder.FindAllStringSubmatchIndex(source, -1) {
-		static := source[last:location[0]]
-		if htmlMode {
-			static = strings.ReplaceAll(html.EscapeString(static), "\n", "<br>\n")
+		if location[0] > last {
+			runs = append(runs, EmailInline{Text: source[last:location[0]]})
 		}
-		output.WriteString(static)
-
-		name := source[location[2]:location[3]]
-		value := loginLinkTemplateValue(name, values)
-		if htmlMode {
-			if name == "login_link" && linkedLoginURL {
-				output.WriteString(`<a href="` + html.EscapeString(value) + `">Sign in</a>`)
-			} else if name == "login_code" {
-				output.WriteString(`<span style="font-size:20px;font-weight:700;color:` + brandOrangeForeground + `">` + html.EscapeString(value) + `</span>`)
-			} else {
-				output.WriteString(html.EscapeString(value))
-			}
-		} else {
-			output.WriteString(value)
+		switch name := source[location[2]:location[3]]; name {
+		case "login_link":
+			runs = append(runs, EmailInline{Text: loginLinkLabel, URL: values.LoginLink})
+		case "login_code":
+			runs = append(runs, EmailInline{Text: values.LoginCode, Code: true})
+		default:
+			runs = append(runs, EmailInline{Text: loginLinkTemplateValue(name, values)})
 		}
 		last = location[1]
 	}
-	remaining := source[last:]
-	if htmlMode {
-		remaining = strings.ReplaceAll(html.EscapeString(remaining), "\n", "<br>\n")
+	if last < len(source) {
+		runs = append(runs, EmailInline{Text: source[last:]})
 	}
-	output.WriteString(remaining)
-	return output.String()
+	return runs
 }
 
 func loginLinkTemplateValue(name string, values loginLinkTemplateValues) string {
@@ -197,10 +233,6 @@ func loginLinkTemplateValue(name string, values loginLinkTemplateValues) string 
 		return values.Username
 	case "email":
 		return values.Email
-	case "login_link":
-		return values.LoginLink
-	case "login_code":
-		return values.LoginCode
 	case "expires_in":
 		return values.ExpiresIn
 	case "app_name":

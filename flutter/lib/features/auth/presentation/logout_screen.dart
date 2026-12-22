@@ -1,5 +1,3 @@
-import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
-import 'package:buff_lisa/data/service/account_cleanup_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -28,10 +26,9 @@ class _LogoutScreenState extends ConsumerState<LogoutScreen> {
     setState(() => _failed = false);
     try {
       if (widget.isCacheOnly) {
-        await ref.read(accountCleanupProvider).clearCaches();
-        if (!mounted) return;
-        ref.invalidate(lastSeenProvider);
-        await ref.read(syncCoordinatorProvider).restart();
+        // The replacement session starts its own sync. Do not wait for it:
+        // being offline must not look like a failed cleanup.
+        await ref.read(globalDataServiceProvider.notifier).clearCaches();
       } else {
         await ref.read(globalDataServiceProvider.notifier).logout();
       }

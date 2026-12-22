@@ -335,8 +335,9 @@ class Settings extends ConsumerWidget {
         ),
         title: const Text('Delete cached app data?'),
         content: const Text(
-          'This signs you out and refreshes data on this device. Any posts '
-          'that have not synced to the server will be lost.',
+          'This removes downloaded data from this device and loads it again. '
+          'You stay signed in. Any posts that have not synced to the server '
+          'will be lost.',
         ),
         actions: [
           TextButton(
@@ -355,7 +356,7 @@ class Settings extends ConsumerWidget {
       ),
     );
     if (delete == true && context.mounted) {
-      context.goNamed('logout', extra: true);
+      context.goNamed('logout', queryParameters: {'cacheOnly': 'true'});
     }
   }
 }

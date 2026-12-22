@@ -627,6 +627,38 @@ void main() {
 
     expect(inner.closed, isTrue);
   });
+
+  test('valid cached JWT access token skips cold-start refresh until near expiry', () async {
+    final now = DateTime.utc(2026, 12, 22, 12, 0, 0);
+    final expSeconds =
+        now.add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000;
+    final payload = base64Url.encode(utf8.encode('{"exp":$expSeconds}')).replaceAll('=', '');
+    final validJwt = 'eyJhbGciOiJIUzI1NiJ9.$payload.sig';
+
+    var refreshes = 0;
+    var currentTime = now;
+    final manager = AccessTokenManager(
+      initialAccessToken: validJwt,
+      now: () => currentTime,
+      refreshAccessToken: () async {
+        refreshes++;
+        return 'renewed-token';
+      },
+    );
+    addTearDown(manager.dispose);
+
+    expect(manager.needsRefresh, isFalse);
+    await manager.refresh();
+    expect(refreshes, 0);
+    expect(manager.accessToken, validJwt);
+
+    // Within 30s of expiry, refresh runs automatically.
+    currentTime = now.add(const Duration(minutes: 9, seconds: 45));
+    expect(manager.needsRefresh, isTrue);
+    await manager.refresh();
+    expect(refreshes, 1);
+    expect(manager.accessToken, 'renewed-token');
+  });
 }
 
 class _RecordingClient extends http.BaseClient {

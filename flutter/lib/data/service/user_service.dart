@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:buff_lisa/data/config/openapi_config.dart';
@@ -9,6 +10,7 @@ import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter/foundation.dart';
@@ -30,9 +32,43 @@ class UserService extends _$UserService {
     _global = ref.watch(globalDataServiceProvider);
     final userApi = ref.watch(userApiProvider);
 
-    _updateRemoteIfMissing(_repo, _global, userApi);
+    _loadUntilAvailable(_repo, _global, userApi);
 
     return _repo.watchById(userId);
+  }
+
+  static const _retryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
+  /// The stream only observes the cache. Keep trying while it is watched, so
+  /// one failed request cannot leave a profile empty until the app restarts.
+  void _loadUntilAvailable(
+    IUserRepository repo,
+    GlobalDataDto global,
+    UsersApi userApi,
+  ) {
+    final owner = ref;
+    Timer? retry;
+    owner.onDispose(() => retry?.cancel());
+    Future<void> attempt(int failures) async {
+      try {
+        await _updateRemoteIfMissing(repo, global, userApi);
+      } catch (error) {
+        if (!owner.mounted) return;
+        if (error is ApiException && (error.code == 403 || error.code == 404)) {
+          return;
+        }
+        final delay = _retryDelays[failures.clamp(0, _retryDelays.length - 1)];
+        retry = Timer(delay, () => unawaited(attempt(failures + 1)));
+      }
+    }
+
+    unawaited(attempt(0));
   }
 
   Future<void> _updateRemoteIfMissing(
@@ -42,9 +78,16 @@ class UserService extends _$UserService {
   ) async {
     final isCurrent = accountOperation(ref);
     try {
+      final bool isCurrentUser = this.userId == global.userId;
+      if (isCurrentUser) {
+        final seedCache = ref.read(bootstrapSeedCacheProvider);
+        if (seedCache.isBootstrapping) {
+          await seedCache.waitForPendingBootstrap();
+          if (!isCurrent()) return;
+        }
+      }
       final localUser = await repo.get(this.userId);
       if (!isCurrent() || localUser != null) return;
-      final bool isCurrentUser = this.userId == global.userId;
       UserInfoDto? userDto;
       try {
         final result = await ref
@@ -155,7 +198,8 @@ Future<SeasonEntity?> userByIdBestSeason(Ref ref, String userId) async {
 }
 
 @riverpod
-Future<UserEntity?> currentUser(Ref ref) async {
+FutureOr<UserEntity?> currentUser(Ref ref) {
+  if (!ref.watch(accountSessionProvider).isActive) return null;
   final userId = ref.watch(userIdProvider);
-  return ref.watch(userServiceProvider(userId)).value;
+  return ref.watch(userServiceProvider(userId)).asData?.value;
 }

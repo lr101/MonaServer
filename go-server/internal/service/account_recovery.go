@@ -239,18 +239,18 @@ func recoveryEmailContent(username, to, rawToken, callback string) EmailContent 
 	} else {
 		callback += "?token=" + rawToken
 	}
+	document := actionEmail(actionEmailData{
+		Heading: "Recover your account",
+		Name:    username,
+		Intro:   "Use this link to choose a new password for your Stick-It account. It expires in 10 minutes.",
+		Button:  "Recover account",
+		URL:     callback,
+		Note:    "If you didn’t request this, you can ignore this email.",
+	})
 	return EmailContent{
 		To: to, Subject: "Recover your Stick-It account",
-		Body: "Use this restricted recovery link to choose a new Stick-It password: " + callback,
-		HTML: actionEmail(actionEmailData{
-			Title:   "Recover your Stick-It account",
-			Heading: "Recover your account",
-			Name:    username,
-			Intro:   "Use this link to choose a new password for your Stick-It account. It expires in 10 minutes.",
-			Button:  "Recover account",
-			URL:     callback,
-			Note:    "If you didn’t request this, you can ignore this email.",
-		}),
+		Body:     "Use this restricted recovery link to choose a new Stick-It password: " + callback,
+		Document: &document,
 	}
 }
 

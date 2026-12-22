@@ -186,7 +186,7 @@ eviction/size limits, offline behavior and logout retention for each repository
 as it migrates. Use collision-safe product identities and real Drift migrations
 for schema changes; await cache initialization and cleanup.
 
-Access tokens stay in memory; refresh credentials use the platform secure-storage
+Access tokens stay in memory, starting with the one returned by login; refresh credentials use the platform secure-storage
 wrapper. Invalid refresh credentials clear the token manager; refresh endpoint
 401/403 responses are credential failures. Transient refresh errors propagate.
 `GlobalDataDto.sessionStatus` derives signed-out, signed-in or expired state
@@ -229,9 +229,22 @@ disposes the coordinator.
 The pure Dart [`SyncCoordinator`](lib/core/sync/sync_coordinator.dart) shares an
 in-flight run between concurrent triggers. A replacement session waits for old
 transport work to settle and invalidates its follow-up guard. Manual refresh
-bypasses the cooldown; cache clearing requests a fresh serialized run even if an
-older run is pending. Automatic failures are contained, while manual callers
-receive errors and `SyncState.failed` remains available to the UI.
+bypasses the cooldown. A failed run is repeated after 3, 10, 30
+and 120 seconds, then waits for the next resume or manual refresh.
+Automatic failures are contained, while manual callers receive errors and
+`SyncState.failed` remains available to the UI. Every run also refreshes the
+signed-in user's own details, so the profile does not depend on a screen having
+loaded them. The first success after a failure also reloads the profile's XP,
+likes and achievements, whose own retries may have run out.
+
+Clearing cached data keeps the user signed in but starts a new account session:
+`GlobalDataService.clearCaches` retires the old one, erases the Drift tables,
+platform caches and sync watermarks, then increments `sessionEpoch`.
+`accountSessionProvider` and `SessionIdentity` include that epoch, so in-flight
+work is fenced, session-scoped providers rebuild, and the lifecycle starts a full
+sync as it does after login. Sync watermarks must never outlive the data they
+describe: an incremental sync over an empty database returns no old pins. A sync
+therefore also ignores its watermark when no local groups exist.
 [`SyncingService`](lib/data/service/syncing_service.dart) captures the operation's
 provider/account/run guards before asynchronous work and checks them before
 follow-up writes. Revocation does not cancel an already-started network request

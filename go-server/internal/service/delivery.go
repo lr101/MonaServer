@@ -42,12 +42,16 @@ var (
 )
 
 // EmailContent is the bounded, transport-independent input to an email
-// delivery. HTML is optional and is sanitized before it reaches a provider.
+// delivery. Document is rendered in the shared layout. HTML is sanitized before
+// it reaches a provider; it exists for payloads that were queued without a
+// Document. With neither, Body is shown in the shared layout.
 type EmailContent struct {
 	To      string
 	Subject string
 	Body    string
 	HTML    string
+
+	Document *EmailDocument `json:",omitempty"`
 }
 
 // RenderedEmail is safe to hand to SMTP or a deterministic test provider.
@@ -81,8 +85,15 @@ func RenderEmail(content EmailContent) (RenderedEmail, error) {
 	if err != nil {
 		return RenderedEmail{}, err
 	}
-	if htmlBody == "" {
-		htmlBody = plainTextHTML(body)
+	if content.Document != nil || htmlBody == "" {
+		document := content.Document
+		if document == nil {
+			text := textDocument(subject, body)
+			document = &text
+		}
+		if htmlBody, err = document.HTML(); err != nil {
+			return RenderedEmail{}, ErrInvalidEmailContent
+		}
 	}
 	return RenderedEmail{To: to, Subject: subject, Text: body, HTML: htmlBody}, nil
 }
@@ -102,14 +113,6 @@ func validRecipient(to string) bool {
 
 func hasControlHeaderByte(value string) bool {
 	return strings.ContainsAny(value, "\r\n\x00")
-}
-
-func plainTextHTML(body string) string {
-	parts := strings.Split(body, "\n")
-	for i := range parts {
-		parts[i] = html.EscapeString(parts[i])
-	}
-	return "<p>" + strings.Join(parts, "<br>") + "</p>"
 }
 
 // SanitizeHTML strips scripts, event handlers, remote media, arbitrary CSS,

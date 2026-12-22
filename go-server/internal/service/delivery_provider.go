@@ -32,9 +32,8 @@ func (p *SMTPEmailProvider) SendEmail(ctx context.Context, message RenderedEmail
 		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "invalid_recipient"}
 	}
 	msg.Subject(message.Subject)
-	msg.SetBodyString(mail.TypeTextPlain, message.Text)
-	if message.HTML != "" {
-		msg.AddAlternativeString(mail.TypeTextHTML, message.HTML)
+	if err := setEmailBody(msg, message.Text, message.HTML); err != nil {
+		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "invalid_email_message"}
 	}
 	client, err := p.email.client()
 	if err != nil {

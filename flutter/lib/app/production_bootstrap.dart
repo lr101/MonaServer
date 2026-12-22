@@ -105,6 +105,7 @@ Future<Widget> initializeApplication(
           await dir.delete(recursive: true);
         }
         await FMTCObjectBoxBackend().initialise();
+        await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
     ISecureStorage storage;
@@ -114,27 +115,24 @@ Future<Widget> initializeApplication(
       storage = MobileSecureStorage();
     }
 
-    final globalData = await GlobalDataRepository.get(
-      sharedPreferences,
-      storage,
-    );
-    final globalUserData = await GlobalDataRepository.getUser(
-      sharedPreferences,
-      storage,
-    );
-    final defaultGroupImage = (await rootBundle.load(
-      'assets/image/pin_border.png',
-    )).buffer.asUint8List();
-    final defaultErrorImage = (await rootBundle.load(
-      'assets/image/profile_blank.jpg',
-    )).buffer.asUint8List();
-
-    if (!kIsWeb) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      await FirebaseMessaging.instance.setAutoInitEnabled(true);
-    }
+    // Run independent cold-boot I/O (credentials, bundled fallback images, and
+    // native Firebase init) in parallel instead of serially blocking first frame.
+    final (globalData, globalUserData, defaultGroupImageData, defaultErrorImageData, _) =
+        await (
+          GlobalDataRepository.get(sharedPreferences, storage),
+          GlobalDataRepository.getUser(sharedPreferences, storage),
+          rootBundle.load('assets/image/pin_border.png'),
+          rootBundle.load('assets/image/profile_blank.jpg'),
+          kIsWeb
+              ? Future<void>.value()
+              : Firebase.initializeApp(
+                  options: DefaultFirebaseOptions.currentPlatform,
+                ).then(
+                  (_) => FirebaseMessaging.instance.setAutoInitEnabled(true),
+                ),
+        ).wait;
+    final defaultGroupImage = defaultGroupImageData.buffer.asUint8List();
+    final defaultErrorImage = defaultErrorImageData.buffer.asUint8List();
 
     return ProviderScope(
       overrides: [

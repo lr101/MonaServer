@@ -135,6 +135,12 @@ ORDER BY u.username;
 -- name: CountGroupMembers :one
 SELECT COUNT(*)::bigint FROM members WHERE group_id = $1;
 
+-- name: CountGroupMembersByGroupIDs :many
+SELECT group_id, COUNT(*)::bigint AS member_count
+FROM members
+WHERE group_id = ANY(sqlc.arg('group_ids')::uuid[])
+GROUP BY group_id;
+
 -- name: GetGroupRanking :many
 SELECT m.user_id, u.username, u.selected_batch_color,
        COUNT(pg.user_id)::int AS points,

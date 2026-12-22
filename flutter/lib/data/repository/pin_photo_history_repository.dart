@@ -68,7 +68,20 @@ class PinPhotoHistoryRepository implements IPinPhotoHistoryRepository {
         )..where((history) => history.pinId.isIn(batch))).get(),
       );
     }
-    return {for (final row in rows) row.pinId: _fromDb(row)};
+    const decodeChunkSize = 64;
+    final result = <String, CachedPinPhotoHistory>{};
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
+      result[row.pinId] = _fromDb(row);
+      if (rows.length > decodeChunkSize &&
+          (i + 1) % decodeChunkSize == 0 &&
+          i + 1 < rows.length) {
+        // Yield between decode slices so tab/scroll animations do not drop
+        // frames when hydrating large local photo caches.
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+    return result;
   }
 
   @override

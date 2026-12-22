@@ -239,8 +239,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/logout',
         name: 'logout',
-        builder: (context, state) =>
-            LogoutScreen(isCacheOnly: state.extra as bool? ?? false),
+        // In the URL rather than `extra`, so reloading the page during a cache
+        // clear cannot turn it into a logout.
+        builder: (context, state) => LogoutScreen(
+          isCacheOnly: state.uri.queryParameters['cacheOnly'] == 'true',
+        ),
       ),
 
       ShellRoute(

@@ -179,9 +179,12 @@ void main() {
       );
       final deadline = DateTime.now().add(const Duration(seconds: 2));
       while (DateTime.now().isBefore(deadline) &&
-          !fixture.container
-              .read(pinGroupLocalPinsProvider('group-id'))
-              .any((pin) => pin.pinId == 'draft-pin')) {
+          (!fixture.container
+                  .read(pinGroupLocalPinsProvider('group-id'))
+                  .any((pin) => pin.pinId == 'draft-pin') ||
+              !fixture.container
+                  .read(pinGroupServiceProvider('group-id'))
+                  .hasError)) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
 

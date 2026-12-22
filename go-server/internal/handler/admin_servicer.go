@@ -25,15 +25,17 @@ func (s *AdminServicer) SendAdminMail(ctx context.Context, dto genserver.AdminMa
 	if s.email == nil {
 		return genserver.Response(http.StatusServiceUnavailable, nil), nil
 	}
-	var htmlBody string
+	send := func(recipients []string) error {
+		return s.email.SendBulkText(ctx, recipients, dto.Subject, dto.Message)
+	}
 	if dto.MessageHtml != nil && *dto.MessageHtml != "" {
 		b, err := base64.StdEncoding.DecodeString(*dto.MessageHtml)
 		if err != nil {
 			return genserver.Response(http.StatusBadRequest, nil), nil
 		}
-		htmlBody = string(b)
-	} else {
-		htmlBody = "<p>" + dto.Message + "</p>"
+		send = func(recipients []string) error {
+			return s.email.SendBulk(ctx, recipients, dto.Subject, string(b))
+		}
 	}
 	var recipients []string
 	if dto.Mails != nil && len(*dto.Mails) > 0 {
@@ -45,7 +47,7 @@ func (s *AdminServicer) SendAdminMail(ctx context.Context, dto genserver.AdminMa
 			return serviceErrResp(ctx, err), nil
 		}
 	}
-	if err := s.email.SendBulk(ctx, recipients, dto.Subject, htmlBody); err != nil {
+	if err := send(recipients); err != nil {
 		return serviceErrResp(ctx, err), nil
 	}
 	return genserver.Response(http.StatusOK, nil), nil

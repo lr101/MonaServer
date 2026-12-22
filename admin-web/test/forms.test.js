@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { axisMaximum } from '../src/format.js';
-import { newCampaign, preview, templateProblem } from '../src/template.js';
+import layout from '../src/email-layout.js';
+import { newCampaign, preview, previewEmail, templateProblem } from '../src/template.js';
 import { canReceiveLoginLink, formValues, signsOut, userUpdate } from '../src/user-update.js';
 
 const body = 'Hi {{username}} {{login_code}} {{login_link}}';
@@ -24,6 +26,18 @@ test('explains what is missing or unsupported', () => {
 
 test('previews known variables and leaves others visible', () => {
   assert.equal(preview('{{ username }} {{unknown}}'), 'Alex {{unknown}}');
+});
+
+test('previews exactly the email the server sends', () => {
+  const fixtures = JSON.parse(readFileSync(new URL('./email-fixtures.json', import.meta.url), 'utf8'));
+  for (const { Subject: subject, Body: body, HTML: html } of fixtures) {
+    assert.equal(previewEmail({ subject, body }), html.replace(layout.logoId, layout.logo));
+  }
+});
+
+test('shows unknown variables and unfinished text in the preview as text', () => {
+  const html = previewEmail({ subject: '', body: '{{password}} {{ oops <img src=x>' });
+  assert.match(html, /{{password}} {{ oops &lt;img src=x&gt;/);
 });
 
 const user = {

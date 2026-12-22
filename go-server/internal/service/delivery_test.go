@@ -117,6 +117,18 @@ func TestRenderEmailSanitizesHTMLAndEnforcesBounds(t *testing.T) {
 	}
 }
 
+func TestRenderEmailLaysOutPlainTextWithoutHTML(t *testing.T) {
+	rendered, err := RenderEmail(EmailContent{To: "person@example.test", Subject: "Notice", Body: "First\n\nSecond <b>"})
+	if err != nil {
+		t.Fatalf("render email: %v", err)
+	}
+	for _, want := range []string{"Notice</h1>", ">First</p>", ">Second &lt;b&gt;</p>"} {
+		if !strings.Contains(rendered.HTML, want) {
+			t.Errorf("rendered HTML has no %q: %s", want, rendered.HTML)
+		}
+	}
+}
+
 func TestSanitizeHTMLPreservesOnlyApprovedBrandStyles(t *testing.T) {
 	got, err := SanitizeHTML(`<a href="https://example.test" style="background-color:#FFB77C;color:#4B2800;padding:12px 20px;position:fixed;background-image:url(https://evil.test);color:red">Reset</a>`)
 	if err != nil {

@@ -208,11 +208,42 @@ class AppDatabase extends _$AppDatabase {
   AccountSession? get session => null;
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
+
+  static Future<void> _createPerformanceIndexes(Migrator m) async {
+    final pinCols = (await m.database
+            .customSelect('PRAGMA table_info(pin_entities)')
+            .get())
+        .map((row) => row.read<String>('name'))
+        .toSet();
+    if (pinCols.contains('group_id')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pin_entities_group_id ON pin_entities (group_id)',
+      );
+    }
+    if (pinCols.contains('creator')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pin_entities_creator ON pin_entities (creator)',
+      );
+    }
+    final groupCols = (await m.database
+            .customSelect('PRAGMA table_info(group_entities)')
+            .get())
+        .map((row) => row.read<String>('name'))
+        .toSet();
+    if (groupCols.contains('user_is_member')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_group_entities_user_is_member ON group_entities (user_is_member)',
+      );
+    }
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
+    onCreate: (m) async {
+      await m.createAll();
+      await _createPerformanceIndexes(m);
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.database.customStatement('''
@@ -296,6 +327,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 10) {
         await m.createTable(pinPhotoHistoryEntities);
+      }
+      if (from < 11) {
+        await _createPerformanceIndexes(m);
       }
     },
   );

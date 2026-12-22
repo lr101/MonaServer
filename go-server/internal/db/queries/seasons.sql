@@ -33,3 +33,12 @@ JOIN seasons s ON s.id = gs.season_id
 WHERE gs.group_id = $1
 ORDER BY gs.rank ASC, gs.number_of_pins DESC, s.season_number DESC
 LIMIT 1;
+
+-- name: GetBestGroupSeasonsByGroupIDs :many
+SELECT DISTINCT ON (gs.group_id)
+       gs.group_id, gs.id, gs.rank, gs.number_of_pins,
+       s.id AS season_id, s.season_number, s.year, s.month
+FROM groups_seasons gs
+JOIN seasons s ON s.id = gs.season_id
+WHERE gs.group_id = ANY(sqlc.arg('group_ids')::uuid[])
+ORDER BY gs.group_id, gs.rank ASC, gs.number_of_pins DESC, s.season_number DESC;

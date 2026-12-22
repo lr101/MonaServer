@@ -1,5 +1,7 @@
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
+import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
@@ -15,15 +17,25 @@ final clearPlatformCachesProvider = Provider<Future<void> Function()>((ref) {
     PaintingBinding.instance.imageCache.clearLiveImages();
     await Future.wait([
       DefaultCacheManager().emptyCache(),
-      if (!kIsWeb) const FMTCStore('tileStore').manage.reset(),
+      if (!kIsWeb) _resetTileStore(),
     ]);
   };
 });
+
+/// Resetting a store that was never created throws. There is nothing to erase
+/// then, and the error must not block logout or cache cleanup.
+Future<void> _resetTileStore() async {
+  final store = const FMTCStore('tileStore').manage;
+  if (await store.ready) await store.reset();
+}
 
 final accountCleanupProvider = Provider<AccountCleanup>((ref) {
   return AccountCleanup(
     ref.watch(driftRepoProvider),
     ref.watch(clearPlatformCachesProvider),
+    resetSyncState: () => GlobalDataRepository.resetSyncState(
+      ref.read(sharedPreferencesProvider),
+    ),
     onCachesCleared: () => ref.invalidate(accountDatabaseProvider),
   );
 });
@@ -32,9 +44,13 @@ class AccountCleanup {
   AccountCleanup(
     this.database,
     this.clearPlatformCaches, {
+    this.resetSyncState,
     this.onCachesCleared,
   });
 
+  /// Forgets which remote changes were already downloaded. Without this, the
+  /// next incremental sync would skip everything the cleanup erased.
+  final Future<void> Function()? resetSyncState;
   final void Function()? onCachesCleared;
 
   final AppDatabase database;
@@ -45,6 +61,7 @@ class AccountCleanup {
     // A single transaction also waits for already-started local transactions.
     try {
       await Future.wait([
+        ?resetSyncState?.call(),
         database.transaction(() async {
           for (final table in database.allTables) {
             await database.delete(table).go();

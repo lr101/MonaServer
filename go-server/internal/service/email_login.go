@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html/template"
 	"math/big"
 	"net/http"
 	"strconv"
@@ -1278,11 +1277,11 @@ func (e *DurableLoginLinkEnqueuer) EnqueueLoginLink(ctx context.Context, tx *db.
 		if len(e.callback) > MaxEmailLoginCallbackURLBytes || len(callback) > maxLoginLinkTemplateURLBytes {
 			return nil, ErrInvalidLoginLinkTemplate
 		}
-		subject, body, htmlBody, err := renderLoginLinkEmailContent(request.Template, request.Username, request.To, callback, request.Code, loginLinkExpiryLabel(request.ExpiresIn))
+		subject, body, document, err := renderLoginLinkEmailContent(request.Template, request.Username, request.To, callback, request.Code, loginLinkExpiryLabel(request.ExpiresIn))
 		if err != nil {
 			return nil, err
 		}
-		content.Subject, content.Body, content.HTML = subject, body, htmlBody
+		content.Subject, content.Body, content.Document = subject, body, &document
 	}
 	metadata := authenticatedDeliveryMetadata{
 		ActionTokenID:  request.ActionTokenID,
@@ -1333,67 +1332,21 @@ func (e *DurableLoginLinkEnqueuer) EnqueueLoginLink(ctx context.Context, tx *db.
 	return &attemptID, nil
 }
 
-var loginLinkEmailTemplate = template.Must(template.New("email-login-content").Parse(`
-<p>Hi {{.Username}},</p><p>Enter this one-time code in the app to sign in. It expires in {{.ExpiresIn}} and can be used once:</p>
-<p><span style="font-size:20px;font-weight:700;color:{{.Foreground}}">{{.Code}}</span></p><p>Or use this sign-in link:</p>
-<p><a href="{{.URL}}">Sign in</a></p>
-<p>If you did not request this email, you can ignore it.</p>`))
-
-var loginLinkEmailShellTemplate = template.Must(template.New("email-login-shell").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>{{.Title}}</title></head>
-<body style="margin:0;padding:24px;background:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fff;border-radius:14px;overflow:hidden">
-<tr><td style="padding:18px 28px;background:{{.Accent}};color:{{.Foreground}};font-size:20px;font-weight:700;letter-spacing:.5px"><span style="background-color:{{.Accent}};color:{{.Foreground}};font-size:20px;font-weight:700;letter-spacing:.5px">Stick-It</span></td></tr>
-<tr><td style="padding:30px;color:#263238;line-height:1.6"><h1 style="margin:0 0 20px;font-size:22px;color:#191c20">{{.Title}}</h1>{{.Body}}</td></tr>
-<tr><td style="padding:18px 28px;background:#f4f6f8;border-top:1px solid #e5e7eb;color:#6b7280;font-size:12px">© Stick-It · This is an automated message, please don’t reply.</td></tr>
-</table></td></tr></table></body></html>`))
-
-type loginLinkEmailData struct {
-	Username   string
-	URL        string
-	Code       string
-	ExpiresIn  string
-	Accent     string
-	Foreground string
-}
-
-type loginLinkEmailShellData struct {
-	Title      string
-	Accent     string
-	Foreground string
-	Body       template.HTML
-}
-
 func loginLinkEmailContent(username, to, rawToken, callback, code string, expiresIn time.Duration) EmailContent {
 	callback = loginLinkCallback(rawToken, callback)
-	data := loginLinkEmailData{
-		Username: username, URL: callback, Code: code, ExpiresIn: loginLinkExpiryLabel(expiresIn),
-		Accent: brandOrange, Foreground: brandOrangeForeground,
-	}
-	var content bytes.Buffer
-	if err := loginLinkEmailTemplate.Execute(&content, data); err != nil {
-		content.WriteString(template.HTMLEscapeString(callback))
-	}
+	expiry := loginLinkExpiryLabel(expiresIn)
 	return EmailContent{
 		To: to, Subject: "Sign in to Stick-It",
-		Body: "Your one-time sign-in code is " + code + ". It expires in " + data.ExpiresIn + ". You can also sign in with this link: " + callback,
-		HTML: loginLinkEmailShell("Sign in to Stick-It", content.String()),
+		Body: "Your one-time sign-in code is " + code + ". It expires in " + expiry + ". You can also sign in with this link: " + callback,
+		Document: &EmailDocument{Heading: "Sign in to Stick-It", Blocks: []EmailBlock{
+			{Kind: EmailParagraph, Text: "Hi " + username + ","},
+			{Kind: EmailParagraph, Text: "Enter this one-time code in the app to sign in. It expires in " + expiry + " and can be used once:"},
+			{Kind: EmailCode, Text: code},
+			{Kind: EmailParagraph, Text: "Or use this sign-in link:"},
+			{Kind: EmailLinkButton, Text: loginLinkLabel, URL: callback},
+			{Kind: EmailNote, Text: "If you did not request this email, you can ignore it."},
+		}},
 	}
-}
-
-// loginLinkEmailShell wraps HTML emitted by the fixed login-link renderers;
-// body must never contain caller-provided markup.
-func loginLinkEmailShell(title, body string) string {
-	var output bytes.Buffer
-	err := loginLinkEmailShellTemplate.Execute(&output, loginLinkEmailShellData{
-		Title: title, Accent: brandOrange, Foreground: brandOrangeForeground,
-		Body: template.HTML(body),
-	})
-	if err != nil {
-		return body
-	}
-	return output.String()
 }
 
 func loginLinkCallback(rawToken, callback string) string {

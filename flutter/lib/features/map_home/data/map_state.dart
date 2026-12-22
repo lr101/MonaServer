@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:buff_lisa/data/database/account_session.dart';
+import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/map_home/data/pin_cluster_index.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
 import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -132,15 +136,47 @@ abstract class MapState with _$MapState {
   const factory MapState({required List<Marker> markers}) = _MapState;
 }
 
+PinClusterIndex _buildPinClusterIndexInIsolate(List<PinEntity> pins) =>
+    PinClusterIndex.build(pins);
+
 /// Cached O(N) spatial cluster index for all currently active map pins.
 ///
 /// Kept alive across tab evictions so returning to the map never re-clusters
-/// unchanged pins, and pin selection skips the selected pin in O(1) without
-/// rebuilding the index.
-final pinClusterIndexProvider = Provider<PinClusterIndex>((ref) {
-  final pins = ref.watch(activatedPinsWithoutLoadingProvider);
-  return PinClusterIndex.build(pins);
-});
+/// unchanged pins, pin selection skips the selected pin in O(1) without
+/// rebuilding the index, metadata-only sync updates reuse existing spatial
+/// levels, and very large native pin sets (>1000) build off the UI isolate.
+class _PinClusterIndexNotifier extends Notifier<PinClusterIndex> {
+  static const int _isolateThreshold = 1000;
+  int _buildGeneration = 0;
+
+  @override
+  PinClusterIndex build() {
+    final pins = ref.watch(activatedPinsWithoutLoadingProvider);
+    final previous = stateOrNull;
+    if (previous != null) {
+      final reused = previous.reuseGeometryIfUnchanged(pins);
+      if (reused != null) return reused;
+    }
+    final generation = ++_buildGeneration;
+    if (!kIsWeb && pins.length > _isolateThreshold) {
+      final snapshot = pins.toList(growable: false);
+      unawaited(
+        compute(_buildPinClusterIndexInIsolate, snapshot).then((built) {
+          if (ref.mounted && _buildGeneration == generation) {
+            state = built;
+          }
+        }),
+      );
+      return previous ?? PinClusterIndex.build(const []);
+    }
+    return PinClusterIndex.build(pins);
+  }
+}
+
+final pinClusterIndexProvider =
+    NotifierProvider<_PinClusterIndexNotifier, PinClusterIndex>(
+      _PinClusterIndexNotifier.new,
+    );
 
 @Riverpod(keepAlive: true)
 class MapStates extends _$MapStates {

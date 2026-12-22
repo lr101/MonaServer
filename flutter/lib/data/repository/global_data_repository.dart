@@ -86,6 +86,7 @@ class GlobalDataRepository {
   static const String usernameKey = "username";
   static const String userIdKey = "userId";
   static const String tokenKey = "auth";
+  static const String accessTokenKey = "accessToken";
   static const String pinFileNameKey = 'pin_new';
   static const String groupFileNameKey = 'groups';
   static const String hiddenUsersKey = "hiddenUsers";
@@ -96,7 +97,11 @@ class GlobalDataRepository {
   static const String orderKey = "orderKey";
   static const String langKey = "langKey";
   static const String expandKey = "expandKey";
-  static const String lastSeenKey = "lastSeenKey";
+  // Versioned: cache clears in earlier releases kept the old watermark although
+  // the data was gone. A new key makes those installations sync fully once.
+  static const String lastSeenKey = "lastSeenKeyV2";
+  static const String groupPinSyncPrefix = 'groupPinSync:';
+  static const String bootstrapAchievementsPrefix = 'bootstrap_achievements_v1_';
   static const String lastSeenPinKey = "lastSeenPin";
   static const String mapApiKey = "mapApiKey";
   static const String mapStyle = "mapStyle";
@@ -121,18 +126,33 @@ class GlobalDataRepository {
 
   static Future<GlobalDataDto> get(
     SharedPreferences sharedPreferences,
-    ISecureStorage storage,
-  ) async {
+    ISecureStorage storage, {
+    bool discoverCamerasAtStartup = false,
+  }) async {
+    final cleanupPending =
+        sharedPreferences.getBool(accountCleanupPending) == true;
+    final sessionExpiredFlag =
+        sharedPreferences.getBool(sessionExpired) == true;
+    final userId = cleanupPending ? null : await storage.read(key: userIdKey);
+    final refreshToken = (cleanupPending || sessionExpiredFlag)
+        ? null
+        : await storage.read(key: tokenKey);
+    String? accessToken;
+    if (!cleanupPending && !sessionExpiredFlag) {
+      try {
+        accessToken = await storage.read(key: accessTokenKey);
+      } catch (_) {
+        accessToken = null;
+      }
+    }
+    final cameras = discoverCamerasAtStartup
+        ? await loadAvailableCameras(isWeb: kIsWeb)
+        : const <CameraDescription>[];
     return GlobalDataDto(
-      userId: sharedPreferences.getBool(accountCleanupPending) == true
-          ? null
-          : await storage.read(key: userIdKey),
-      refreshToken:
-          sharedPreferences.getBool(accountCleanupPending) == true ||
-              sharedPreferences.getBool(sessionExpired) == true
-          ? null
-          : await storage.read(key: tokenKey),
-      cameras: await loadAvailableCameras(isWeb: kIsWeb),
+      userId: userId,
+      refreshToken: refreshToken,
+      accessToken: accessToken,
+      cameras: cameras,
     );
   }
 
@@ -165,6 +185,16 @@ class GlobalDataRepository {
     }
   }
 
+  static Future<void> resetSyncState(SharedPreferences preferences) async {
+    await Future.wait([
+      for (final key in preferences.getKeys())
+        if (key == lastSeenKey ||
+            key.startsWith(groupPinSyncPrefix) ||
+            key.startsWith(bootstrapAchievementsPrefix))
+          requirePreferenceWrite(preferences.remove(key)),
+    ]);
+  }
+
   Future<void> expireSession() async {
     final storage = ref.read(secureStorageProvider);
     // Either persisted signal prevents rejected credentials being restored.
@@ -172,6 +202,7 @@ class GlobalDataRepository {
     await Future.wait([
       requirePreferenceWrite(sharedPreferences.setBool(sessionExpired, true)),
       storage.delete(key: tokenKey),
+      storage.delete(key: accessTokenKey),
     ]);
   }
 
@@ -193,14 +224,27 @@ class GlobalDataRepository {
       storage.delete(key: usernameKey),
       storage.delete(key: userIdKey),
       storage.delete(key: tokenKey),
+      storage.delete(key: accessTokenKey),
     ]);
   }
 
-  Future<void> login(String username, String userId, String token) async {
+  Future<void> login(
+    String username,
+    String userId,
+    String token, {
+    String? accessToken,
+  }) async {
     final storage = ref.watch(secureStorageProvider);
+    // Write sequentially so flutter_secure_storage_web initializes its shared
+    // WebCrypto key once on the first write instead of racing across writes.
     await storage.write(key: usernameKey, value: username);
     await storage.write(key: userIdKey, value: userId);
     await storage.write(key: tokenKey, value: token);
+    if (accessToken != null && accessToken.isNotEmpty) {
+      await storage.write(key: accessTokenKey, value: accessToken);
+    } else {
+      await storage.delete(key: accessTokenKey);
+    }
     await requirePreferenceWrite(sharedPreferences.remove(sessionExpired));
   }
 

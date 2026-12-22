@@ -12,6 +12,7 @@ import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
@@ -73,6 +74,7 @@ void main() {
                 .overrideWith(_EmptyUserLikeService.new),
             getUserProfileProvider('alice')
                 .overrideWith((ref) => Stream.value(null)),
+            initialSyncCompleteProvider.overrideWithValue(true),
             userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
             pinImageRepositoryProvider.overrideWithValue(
               _ProfilePinImageRepository(),
@@ -125,6 +127,7 @@ void main() {
           userLikeServiceProvider('alice')
               .overrideWith(_EmptyUserLikeService.new),
 
+          initialSyncCompleteProvider.overrideWithValue(true),
           userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
           defaultErrorImageProvider.overrideWithValue(kTransparentImage),
         ],
