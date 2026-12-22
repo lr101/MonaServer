@@ -46,6 +46,13 @@ class UserEntity extends CacheEntity {
     );
   }
 
+  bool hasSameDetailsAs(UserEntity other) =>
+      userId == other.userId &&
+      username == other.username &&
+      description == other.description &&
+      selectedBatch == other.selectedBatch &&
+      selectedBatchColor == other.selectedBatchColor;
+
   UserEntity copyUserWith(
     UserUpdateResponseDto userDto,
     int? selectedBatch,

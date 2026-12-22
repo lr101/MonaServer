@@ -13,6 +13,10 @@ class GlobalDataDto {
       : SessionStatus.expired;
   final String? userId;
   final String? refreshToken;
+
+  /// Changes when local account data is reset without a new login. Everything
+  /// scoped to a session treats a new epoch like a new account.
+  final int sessionEpoch;
   String get host => resolveApiHost(configuredHost: dotenv.env['API_HOST']);
   final List<CameraDescription> cameras;
 
@@ -20,17 +24,20 @@ class GlobalDataDto {
     required this.userId,
     required this.refreshToken,
     required this.cameras,
+    this.sessionEpoch = 0,
   });
 
   GlobalDataDto copyWith({
     String? userId,
     String? refreshToken,
     List<CameraDescription>? cameras,
+    int? sessionEpoch,
   }) {
     return GlobalDataDto(
       userId: userId ?? this.userId,
       refreshToken: refreshToken ?? this.refreshToken,
       cameras: cameras ?? this.cameras,
+      sessionEpoch: sessionEpoch ?? this.sessionEpoch,
     );
   }
 }

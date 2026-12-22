@@ -96,7 +96,10 @@ class GlobalDataRepository {
   static const String orderKey = "orderKey";
   static const String langKey = "langKey";
   static const String expandKey = "expandKey";
-  static const String lastSeenKey = "lastSeenKey";
+  // Versioned: cache clears in earlier releases kept the old watermark although
+  // the data was gone. A new key makes those installations sync fully once.
+  static const String lastSeenKey = "lastSeenKeyV2";
+  static const String groupPinSyncPrefix = 'groupPinSync:';
   static const String lastSeenPinKey = "lastSeenPin";
   static const String mapApiKey = "mapApiKey";
   static const String mapStyle = "mapStyle";
@@ -163,6 +166,14 @@ class GlobalDataRepository {
     if (!await result) {
       throw StateError('Could not persist account preferences');
     }
+  }
+
+  static Future<void> resetSyncState(SharedPreferences preferences) async {
+    await Future.wait([
+      for (final key in preferences.getKeys())
+        if (key == lastSeenKey || key.startsWith(groupPinSyncPrefix))
+          requirePreferenceWrite(preferences.remove(key)),
+    ]);
   }
 
   Future<void> expireSession() async {

@@ -7,8 +7,19 @@ class SyncCoordinator {
     required this.sync,
     DateTime Function()? now,
     this.resumeCooldown = const Duration(minutes: 1),
+    this.retryDelays = defaultRetryDelays,
   }) : _now = now ?? DateTime.now;
 
+  /// A failed first sync leaves a new or cleared account without data, so it is
+  /// repeated before waiting for the next resume or manual refresh.
+  static const defaultRetryDelays = [
+    Duration(seconds: 3),
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+  ];
+
+  final List<Duration> retryDelays;
   final Future<void> Function(bool Function() isCurrent) sync;
   final DateTime Function() _now;
   final Duration resumeCooldown;
@@ -18,25 +29,42 @@ class SyncCoordinator {
   DateTime? _lastStarted;
   Future<void>? _inFlight;
   bool _disposed = false;
+  Timer? _retry;
+  int _failures = 0;
+
+  void _resetRetries() {
+    _retry?.cancel();
+    _retry = null;
+    _failures = 0;
+  }
+
+  void _scheduleRetry() {
+    if (_failures >= retryDelays.length) return;
+    _retry = Timer(retryDelays[_failures++], () {
+      // SyncState reports the failure; there is no caller to receive it.
+      unawaited(_request(force: true).catchError((Object _) {}));
+    });
+  }
 
   Future<void> setSession(Object? session) {
     if (_disposed || identical(session, _session)) return Future.value();
     _session = session;
     _epoch++;
+    _resetRetries();
     _lastStarted = null;
     return _request(force: true);
   }
 
-  /// Invalidate old follow-up work after caches have been reset, then run again.
-  Future<void> restart() {
-    if (_disposed || _session == null) return Future.value();
-    _epoch++;
-    _lastStarted = null;
+  Future<void> refresh() {
+    _resetRetries();
     return _request(force: true);
   }
 
-  Future<void> refresh() => _request(force: true);
-  Future<void> resume() => _request(force: false);
+  Future<void> resume() {
+    // Retries give up after a while. Coming back to the app starts them again.
+    if (_retry?.isActive != true) _failures = 0;
+    return _request(force: false);
+  }
 
   Future<void> _request({required bool force}) {
     if (_disposed || _session == null) return Future.value();
@@ -59,12 +87,20 @@ class SyncCoordinator {
         now.difference(_lastStarted!) < resumeCooldown) {
       return Future.value();
     }
+    _retry?.cancel();
     _lastStarted = now;
     _runningEpoch = epoch;
     bool isCurrent() => !_disposed && _session != null && epoch == _epoch;
     return _inFlight =
         Future<void>.microtask(() async {
-          if (isCurrent()) await sync(isCurrent);
+          if (!isCurrent()) return;
+          try {
+            await sync(isCurrent);
+            if (isCurrent()) _resetRetries();
+          } catch (_) {
+            if (isCurrent()) _scheduleRetry();
+            rethrow;
+          }
         }).whenComplete(() {
           _inFlight = null;
           _runningEpoch = null;
@@ -73,6 +109,7 @@ class SyncCoordinator {
 
   void dispose() {
     _disposed = true;
+    _resetRetries();
     _session = null;
     _epoch++;
   }

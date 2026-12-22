@@ -49,7 +49,9 @@ class AccessTokenManager {
   );
 
   static const _refreshInterval = Duration(minutes: 1);
-  static const _refreshFailureCooldown = Duration(seconds: 30);
+  // Long enough that queued requests share one failure, but shorter than any
+  // retry delay. Otherwise retries fail without ever reaching the server.
+  static const _refreshFailureCooldown = Duration(seconds: 2);
 
   final RefreshAccessToken _refreshAccessToken;
   final Future<void> Function()? _onInvalidCredentials;
@@ -195,7 +197,10 @@ class OpenApiConfig extends _$OpenApiConfig {
     final global = ref.read(globalDataServiceProvider.notifier);
     final generation = global.generation;
     final refreshApiClient = ApiClient(basePath: session.host);
+    final issued = global.issuedAccessToken;
     final tokenManager = AccessTokenManager(
+      initialAccessToken: issued?.token ?? '',
+      lastRefreshAt: issued?.issuedAt,
       onInvalidCredentials: () async {
         if (ref.mounted) {
           await global.expireSession(expectedGeneration: generation);

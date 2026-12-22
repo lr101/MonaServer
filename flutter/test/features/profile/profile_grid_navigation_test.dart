@@ -7,6 +7,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/profile/presentation/other_user_profile.dart';
@@ -97,6 +98,7 @@ void main() {
                 profileGridEntriesProvider(userId)
                     .overrideWith((ref) => Stream.value([entry])),
                 userLikeServiceProvider(userId).overrideWith(_EmptyLikes.new),
+                initialSyncCompleteProvider.overrideWithValue(true),
                 userGroupServiceProvider.overrideWith(_EmptyGroups.new),
                 currentUserProvider.overrideWith((ref) => null),
                 userXpProvider('viewer').overrideWith((ref) => null),

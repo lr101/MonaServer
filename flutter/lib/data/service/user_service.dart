@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:buff_lisa/data/config/openapi_config.dart';
@@ -30,9 +31,43 @@ class UserService extends _$UserService {
     _global = ref.watch(globalDataServiceProvider);
     final userApi = ref.watch(userApiProvider);
 
-    _updateRemoteIfMissing(_repo, _global, userApi);
+    _loadUntilAvailable(_repo, _global, userApi);
 
     return _repo.watchById(userId);
+  }
+
+  static const _retryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
+  /// The stream only observes the cache. Keep trying while it is watched, so
+  /// one failed request cannot leave a profile empty until the app restarts.
+  void _loadUntilAvailable(
+    IUserRepository repo,
+    GlobalDataDto global,
+    UsersApi userApi,
+  ) {
+    final owner = ref;
+    Timer? retry;
+    owner.onDispose(() => retry?.cancel());
+    Future<void> attempt(int failures) async {
+      try {
+        await _updateRemoteIfMissing(repo, global, userApi);
+      } catch (error) {
+        if (!owner.mounted) return;
+        if (error is ApiException && (error.code == 403 || error.code == 404)) {
+          return;
+        }
+        final delay = _retryDelays[failures.clamp(0, _retryDelays.length - 1)];
+        retry = Timer(delay, () => unawaited(attempt(failures + 1)));
+      }
+    }
+
+    unawaited(attempt(0));
   }
 
   Future<void> _updateRemoteIfMissing(

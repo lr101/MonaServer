@@ -1,5 +1,7 @@
 import 'package:buff_lisa/data/entity/group_entity.dart';
+import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_scaffold.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/group_tile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,65 +142,72 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
         inGrid: isWide,
         onTap: () => openGroupOverview(item),
       ),
-      emptyState: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'No groups yet',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+      emptyState: !ref.watch(initialSyncCompleteProvider)
+          ? const _GroupsNotLoaded()
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'No groups yet',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Join a public crew or start your own group to share stickers on the map.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    context.pushNamed('groupSearch'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 42),
+                                  shape: const StadiumBorder(),
+                                ),
+                                icon: const Icon(
+                                  Icons.search_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Find groups'),
+                              ),
+                              FilledButton.icon(
+                                onPressed: () =>
+                                    context.pushNamed('groupCreate'),
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 42),
+                                  shape: const StadiumBorder(),
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('Create group'),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Join a public crew or start your own group to share stickers on the map.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      alignment: WrapAlignment.center,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: () => context.pushNamed('groupSearch'),
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 42),
-                            shape: const StadiumBorder(),
-                          ),
-                          icon: const Icon(Icons.search_rounded, size: 18),
-                          label: const Text('Find groups'),
-                        ),
-                        FilledButton.icon(
-                          onPressed: () => context.pushNamed('groupCreate'),
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 42),
-                            shape: const StadiumBorder(),
-                          ),
-                          icon: const Icon(Icons.add_rounded, size: 18),
-                          label: const Text('Create group'),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-      ),
       pagingController: _pagingController,
     );
   }
@@ -214,5 +223,38 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
 
   void openGroupOverview(GroupEntity group) {
     context.pushNamed('groupOverview', pathParameters: {"id": group.groupId});
+  }
+}
+
+/// Shown until the first sync, so missing data is not presented as "no groups".
+class _GroupsNotLoaded extends ConsumerWidget {
+  const _GroupsNotLoaded();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final failed = ref.watch(syncingServiceProvider) == SyncState.failed;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 48, 16, 24),
+      child: Center(
+        child: failed
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Your groups could not be loaded.'),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => ref
+                        .read(syncCoordinatorProvider)
+                        .refresh()
+                        // SyncState shows the outcome.
+                        .catchError((Object _) {}),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              )
+            : const CircularProgressIndicator(semanticsLabel: 'Loading groups'),
+      ),
+    );
   }
 }

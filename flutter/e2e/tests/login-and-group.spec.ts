@@ -133,6 +133,28 @@ test('logout clears the session and allows a clean login again', async ({ page }
   await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
 });
 
+test('clearing cached data keeps the session and reloads the profile', async ({ page }) => {
+  test.setTimeout(60_000);
+  const data = readE2eData();
+  await login(page, data);
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await expect(page.getByRole('heading', { name: data.username })).toBeVisible();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.mouse.move(225, 650);
+  await page.mouse.wheel(0, 1600);
+  await page.getByRole('button', { name: /^Clear cached data/ }).click();
+
+  const synced = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v3/sync' && response.ok());
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete cache', exact: true }).click();
+  await synced;
+  await page.waitForURL(/#\/home/);
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await expect(page.getByRole('heading', { name: data.username })).toBeVisible();
+  await page.getByRole('tab', { name: 'Groups', exact: true }).click();
+  await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
+});
+
 async function logout(page: Page): Promise<void> {
   await page.getByRole('tab', { name: 'Profile', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();

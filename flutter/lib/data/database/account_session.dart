@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final accountSessionProvider = Provider<AccountSession>((ref) {
   ref.watch(
     globalDataServiceProvider.select(
-      (data) => (data.userId, data.refreshToken),
+      (data) => (data.userId, data.refreshToken, data.sessionEpoch),
     ),
   );
   return ref.read(globalDataServiceProvider.notifier).storageSession;
