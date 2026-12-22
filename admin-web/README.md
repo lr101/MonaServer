@@ -23,6 +23,14 @@ editor lists the other variables. Sending goes to accounts with a verified email
 and no sign-in restriction. Accounts that turned off general emails are skipped
 unless you untick the option.
 
+You write plain text; the server puts it in the same layout as every other
+Stick-It email, with the subject as the heading. A blank line starts a new
+paragraph. `{{login_code}}` alone on a line becomes a highlighted code, and
+`{{login_link}}` alone on a line becomes a button. The preview shows the result.
+Its layout, `src/email-layout.js`, is generated from
+`go-server/internal/service/email_document.go`: after changing the layout, run
+`go test ./internal/service -run TestAdminEmailPreview -update` in `go-server/`.
+
 Sending runs in the browser tab, so keep the tab open. Progress is saved in that
 browser. An interrupted send can be resumed, and resuming never emails anyone
 twice. Editing or archiving an email stops a send that is still running.

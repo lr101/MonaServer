@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,23 +50,48 @@ func TestLoginLinkEmailTemplateAcceptsCodePlaceholder(t *testing.T) {
 	if err := validateLoginLinkEmailTemplate(template); err != nil {
 		t.Fatalf("template with a sign-in code was rejected: %v", err)
 	}
-	_, body, htmlBody, err := renderLoginLinkEmailContent(
+	_, body, document, err := renderLoginLinkEmailContent(
 		template, "alice", "alice@example.com", "https://app.example/#/email-login/callback?token=opaque", "A2B4C6", "15 minutes",
 	)
 	if err != nil {
 		t.Fatalf("render template: %v", err)
 	}
+	htmlBody := renderDocument(t, document)
 	if !strings.Contains(body, "A2B4C6") || !strings.Contains(htmlBody, "A2B4C6") {
 		t.Fatalf("rendered message omitted code: body=%q html=%q", body, htmlBody)
 	}
-	if !strings.Contains(htmlBody, `<span style="font-size:20px;font-weight:700;color:#4B2800">A2B4C6</span>`) {
+	if !strings.Contains(htmlBody, `<strong style="letter-spacing:1px;">A2B4C6</strong>`) {
 		t.Fatalf("HTML message did not emphasize the code: %q", htmlBody)
 	}
-	if !strings.Contains(htmlBody, `<a href="https://app.example/#/email-login/callback?token=opaque">Sign in</a>`) {
+	if !strings.Contains(htmlBody, `<a href="https://app.example/#/email-login/callback?token=opaque"`) {
 		t.Fatalf("HTML message omitted its sign-in link: %q", htmlBody)
 	}
 	if strings.Contains(htmlBody, "display:inline-block") {
-		t.Fatalf("HTML sign-in link was rendered as a primary button: %q", htmlBody)
+		t.Fatalf("HTML sign-in link inside a sentence was rendered as a button: %q", htmlBody)
+	}
+}
+
+func TestLoginLinkEmailTemplateHighlightsCodeAndLinkOnTheirOwnLines(t *testing.T) {
+	_, body, document, err := renderLoginLinkEmailContent(
+		&LoginLinkEmailTemplate{Subject: "News from {{app_name}}", Body: "Hi {{username}}\n{{login_code}}\n\n{{login_link}}\n\nBye"},
+		"{{login_code}}", "alice@example.com", "https://app.example/login?token=opaque", "A2B4C6", "24 hours",
+	)
+	if err != nil {
+		t.Fatalf("render template: %v", err)
+	}
+	if document.Heading != "News from Stick-It" {
+		t.Errorf("heading = %q, want the subject", document.Heading)
+	}
+	var kinds []EmailBlockKind
+	for _, block := range document.Blocks {
+		kinds = append(kinds, block.Kind)
+	}
+	if want := []EmailBlockKind{EmailParagraph, EmailCode, EmailLinkButton, EmailParagraph}; !slices.Equal(kinds, want) {
+		t.Errorf("blocks = %v, want %v", kinds, want)
+	}
+	// A value that looks like a placeholder stays text.
+	if want := "Hi {{login_code}}\nA2B4C6\n\nhttps://app.example/login?token=opaque\n\nBye"; body != want {
+		t.Errorf("text = %q, want %q", body, want)
 	}
 }
 
@@ -92,20 +118,17 @@ func TestStandardLoginLinkEmailIncludesCodeAndSecondaryLink(t *testing.T) {
 	if !strings.Contains(content.Body, "A2B4C6") || !strings.Contains(content.Body, "https://app.example/#/email-login/callback?token=opaque-token") {
 		t.Fatalf("standard email omitted code or link: %q", content.Body)
 	}
-	if !strings.Contains(content.HTML, "A2B4C6") || !strings.Contains(content.HTML, "https://app.example/#/email-login/callback?token=opaque-token") {
-		t.Fatalf("standard HTML email omitted code or link: %q", content.HTML)
-	}
 	rendered, err := RenderEmail(content)
 	if err != nil {
 		t.Fatalf("render standard email: %v", err)
 	}
-	if !strings.Contains(rendered.HTML, `<span style="font-size:20px;font-weight:700;color:#4b2800">A2B4C6</span>`) {
-		t.Fatalf("sanitizer removed code emphasis: %q", rendered.HTML)
+	if !strings.Contains(rendered.HTML, "color:"+emailCodeText+`;">A2B4C6</td>`) {
+		t.Fatalf("standard email did not highlight the code: %q", rendered.HTML)
 	}
-	if !strings.Contains(rendered.HTML, `<a href="https://app.example/#/email-login/callback?token=opaque-token">Sign in</a>`) {
-		t.Fatalf("sanitized email omitted secondary sign-in link: %q", rendered.HTML)
+	if !strings.Contains(rendered.HTML, `<a href="https://app.example/#/email-login/callback?token=opaque-token"`) {
+		t.Fatalf("standard email omitted its sign-in link: %q", rendered.HTML)
 	}
-	if strings.Contains(rendered.HTML, "display:inline-block") {
-		t.Fatalf("sanitized email rendered the sign-in link as a primary button: %q", rendered.HTML)
+	if strings.Contains(rendered.HTML, "background-color:"+emailButton) {
+		t.Fatalf("standard email rendered the sign-in link as the main button: %q", rendered.HTML)
 	}
 }

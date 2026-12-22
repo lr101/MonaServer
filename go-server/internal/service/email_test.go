@@ -60,41 +60,44 @@ func TestViewLinkAddsHTTPSForBareWebHost(t *testing.T) {
 	}
 }
 
-// TestActionEmailRendersDirectLink verifies the branded template embeds the
-// direct link (button + fallback) and greets the user, with no ?c= wrapper.
+// TestActionEmailRendersDirectLink verifies the layout embeds the direct link
+// (button + fallback) and greets the user, with no ?c= wrapper.
 func TestActionEmailRendersDirectLink(t *testing.T) {
 	const url = "https://app.example.com/public/recover/tok"
-	html := actionEmail(actionEmailData{
-		Title: "Reset your password", Heading: "Reset your password", Name: "alice",
+	document := actionEmail(actionEmailData{
+		Heading: "Reset your password", Name: "alice",
 		Intro: "intro text", Button: "Reset password", URL: url, Note: "note",
 	})
-	if !strings.Contains(html, url) {
-		t.Fatal("email must contain the direct link")
+	html := renderDocument(t, document)
+	if got := strings.Count(html, `href="`+url+`"`); got != 2 {
+		t.Fatalf("email links to the page %d times, want a button and a fallback", got)
 	}
-	if strings.Contains(html, "?c=") {
-		t.Fatal("email must not contain the ?c= double-domain wrapper")
-	}
-	if !strings.Contains(html, "alice") {
-		t.Fatal("email must greet the user by name")
-	}
-	if !strings.Contains(html, "Reset password") {
-		t.Fatal("email must contain the call-to-action label")
+	for _, body := range []string{html, document.PlainText()} {
+		if strings.Contains(body, "?c=") {
+			t.Fatal("email must not contain the ?c= double-domain wrapper")
+		}
+		for _, want := range []string{url, "Hi alice,", "Reset password", "intro text", "note"} {
+			if !strings.Contains(body, want) {
+				t.Fatalf("email has no %q: %s", want, body)
+			}
+		}
 	}
 }
 
 // TestActionEmailUsesAppOrange checks destructive emails use the shared app
 // accent and can surface an optional code.
 func TestActionEmailUsesAppOrange(t *testing.T) {
-	html := actionEmail(actionEmailData{
-		Title: "Delete", Heading: "Delete your account", Name: "bob",
+	document := actionEmail(actionEmailData{
+		Heading: "Delete your account", Name: "bob",
 		Intro: "intro", Button: "Delete account",
 		URL:  "https://app.example.com/public/delete-account/tok",
 		Code: "123456", Note: "note",
 	})
-	if !strings.Contains(html, brandOrange) {
+	html := renderDocument(t, document)
+	if !strings.Contains(html, "background-color:"+emailButton) {
 		t.Fatal("destructive email should use the app orange accent colour")
 	}
-	if !strings.Contains(html, "123456") {
+	if !strings.Contains(html, "123456") || !strings.Contains(document.PlainText(), "123456") {
 		t.Fatal("email should display the provided code")
 	}
 }
