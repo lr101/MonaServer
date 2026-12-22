@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
@@ -395,8 +396,11 @@ func (q *Queries) GetAchievementProgress(ctx context.Context, userID uuid.UUID) 
 		def   AchievementDef
 		value int32
 	}
+	currentByTrack, err := q.runAllAchievementTrackQueries(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	currents := make([]currentProgress, 0, len(achievementDefs))
-	currentByTrack := make(map[string]int32, 6)
 	qualifies := make(map[int32]bool, len(achievementDefs))
 	for _, def := range achievementDefs {
 		cur, ok := currentByTrack[def.Track]
@@ -504,6 +508,62 @@ func achievementDefinition(achievementID int32) (AchievementDef, bool) {
 		}
 	}
 	return AchievementDef{}, false
+}
+
+const allAchievementTracksSQL = `SELECT
+  (` + stickPlacesSQL + `) AS places,
+  (SELECT COUNT(DISTINCT m.group_id)::int FROM members m JOIN groups g ON g.id=m.group_id WHERE m.user_id=$1 AND m.is_deleted=FALSE AND g.is_deleted=FALSE) AS groups,
+  (` + stickCountSQL + `) AS sticks,
+  (` + likesGivenSQL + `) AS likes_given,
+  (` + likesReceivedSQL + `) AS likes_received,
+  (` + stickGroupsSQL + `) AS contributing_groups,
+  (SELECT COUNT(DISTINCT pp.pin_id)::int FROM pin_photos pp JOIN pins p ON p.id=pp.pin_id WHERE p.creator_id=$1 AND p.is_deleted=FALSE AND p.is_gone=FALSE) AS photos,
+  (` + photoUpdateCountSQL + `) AS updates,
+  (` + gonePinCountSQL + `) AS gone_pins`
+
+const hasAchievementActivitySinceSQL = `SELECT (
+  EXISTS (SELECT 1 FROM pins WHERE creator_id = $1 AND update_date > $2)
+  OR EXISTS (SELECT 1 FROM pin_photos WHERE contributor_id = $1 AND observed_at > $2)
+  OR EXISTS (SELECT 1 FROM members WHERE user_id = $1 AND update_date > $2)
+  OR EXISTS (SELECT 1 FROM user_achievement WHERE user_id = $1 AND update_date > $2)
+  OR EXISTS (SELECT 1 FROM likes WHERE user_id = $1 AND update_date > $2)
+  OR EXISTS (
+      SELECT 1 FROM likes l
+      JOIN pins p ON p.id = l.pin_id
+      WHERE p.creator_id = $1 AND l.update_date > $2
+  )
+  OR EXISTS (SELECT 1 FROM pin_gone_reports WHERE user_id = $1 AND reported_at > $2)
+  OR EXISTS (SELECT 1 FROM delete_log WHERE creation_date > $2)
+)`
+
+// HasUserAchievementActivitySince reports whether any table contributing to
+// the user's achievement progress has been modified since the given watermark.
+func (q *Queries) HasUserAchievementActivitySince(ctx context.Context, userID uuid.UUID, since time.Time) (bool, error) {
+	var changed bool
+	if err := q.runner.QueryRow(ctx, hasAchievementActivitySinceSQL, pgUUID(userID), pgTZ(&since)).Scan(&changed); err != nil {
+		return true, err
+	}
+	return changed, nil
+}
+
+func (q *Queries) runAllAchievementTrackQueries(ctx context.Context, userID uuid.UUID) (map[string]int32, error) {
+	var places, groups, sticks, likesGiven, likesReceived, contributingGroups, photos, updates, gonePins int32
+	if err := q.runner.QueryRow(ctx, allAchievementTracksSQL, pgUUID(userID)).Scan(
+		&places, &groups, &sticks, &likesGiven, &likesReceived, &contributingGroups, &photos, &updates, &gonePins,
+	); err != nil {
+		return nil, err
+	}
+	return map[string]int32{
+		"places":              places,
+		"groups":              groups,
+		"sticks":              sticks,
+		"likes_given":         likesGiven,
+		"likes_received":      likesReceived,
+		"contributing_groups": contributingGroups,
+		"photos":              photos,
+		"updates":             updates,
+		"gone_pins":           gonePins,
+	}, nil
 }
 
 func (q *Queries) runAchievementQuery(ctx context.Context, def AchievementDef, userID uuid.UUID) (int, error) {

@@ -415,6 +415,28 @@ type GroupsSync struct {
 	Deleted []uuid.UUID `json:"deleted"`
 }
 
+func (s *Group) toDTOWithPreloaded(ctx context.Context, g *db.Group, memberCount int64, bestSeason *db.SeasonItem, withImages bool) *GroupDTO {
+	out := &GroupDTO{
+		ID: g.ID, Name: g.Name, Description: g.Description, Link: g.Link,
+		Visibility: g.Visibility, AdminID: g.AdminID, InviteUrl: g.InviteUrl,
+		PinStyle:     g.PinStyle,
+		CreationDate: g.CreationDate, UpdateDate: g.UpdateDate, Members: memberCount,
+		BestSeason: bestSeason,
+	}
+	if withImages && s.obj != nil {
+		if u, err := s.obj.PresignedGet(ctx, GroupProfileKey(g.ID, false)); err == nil && u != "" {
+			out.ProfileImage = &u
+		}
+		if u, err := s.obj.PresignedGet(ctx, GroupProfileKey(g.ID, true)); err == nil && u != "" {
+			out.ProfileSmall = &u
+		}
+		if u, err := s.obj.PresignedGet(ctx, GroupPinKey(g.ID)); err == nil && u != "" {
+			out.PinImage = &u
+		}
+	}
+	return out
+}
+
 // Search mirrors getGroupsByIds.
 func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, withUser *bool, withImages bool, page int32, size int32, updatedAfter *time.Time, ids ...uuid.UUID) (*GroupsSync, error) {
 	if (withUser != nil && userID == nil) || (withUser == nil && userID != nil) {
@@ -427,12 +449,22 @@ func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, w
 	if err != nil {
 		return nil, err
 	}
+	groupIDs := make([]uuid.UUID, len(groups))
+	for i := range groups {
+		groupIDs[i] = groups[i].ID
+	}
+	memberCounts, err := s.q.CountGroupMembersByGroupIDs(ctx, groupIDs)
+	if err != nil {
+		return nil, err
+	}
+	bestSeasons, err := s.q.GetBestGroupSeasonsByGroupIDs(ctx, groupIDs)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]*GroupDTO, len(groups))
 	for i := range groups {
-		out[i], err = s.toDTO(ctx, &groups[i], withImages)
-		if err != nil {
-			return nil, err
-		}
+		g := &groups[i]
+		out[i] = s.toDTOWithPreloaded(ctx, g, memberCounts[g.ID], bestSeasons[g.ID], withImages)
 	}
 	var deleted []uuid.UUID
 	if updatedAfter != nil {

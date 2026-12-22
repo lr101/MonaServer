@@ -24,6 +24,11 @@ type GroupPinDesignCatalogStore interface {
 	UpdateGroupPinDesignCatalog(context.Context, uuid.UUID, int64, []db.GroupPinDesign) (db.GroupPinDesignCatalog, error)
 }
 
+type GroupPinDesignCatalogBulkStore interface {
+	ListGroupPinDesignCatalogsByGroupIDs(context.Context, []uuid.UUID) (map[uuid.UUID]db.GroupPinDesignCatalog, error)
+	ListGroupAchievementClaimsByGroupIDs(context.Context, []uuid.UUID) (map[uuid.UUID][]int32, error)
+}
+
 type GroupPinDesignCatalogService struct {
 	store GroupPinDesignCatalogStore
 }
@@ -45,6 +50,67 @@ func (s *GroupPinDesignCatalogService) Get(ctx context.Context, groupID uuid.UUI
 		return db.GroupPinDesignCatalog{}, err
 	}
 	return mergeGroupPinDesignCatalog(stored, progress), nil
+}
+
+// GetMany loads pin design catalogs for a batch of groups in two indexed
+// queries instead of running per-group achievement metric aggregations.
+func (s *GroupPinDesignCatalogService) GetMany(ctx context.Context, groupIDs []uuid.UUID) (map[uuid.UUID]db.GroupPinDesignCatalog, error) {
+	out := make(map[uuid.UUID]db.GroupPinDesignCatalog, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	if s == nil || s.store == nil {
+		return nil, ErrGroupPinDesignUnavailable
+	}
+	bulk, ok := s.store.(GroupPinDesignCatalogBulkStore)
+	if !ok {
+		for _, id := range groupIDs {
+			cat, err := s.Get(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = cat
+		}
+		return out, nil
+	}
+	storedByGroup, err := bulk.ListGroupPinDesignCatalogsByGroupIDs(ctx, groupIDs)
+	if err != nil {
+		return nil, err
+	}
+	claimsByGroup, err := bulk.ListGroupAchievementClaimsByGroupIDs(ctx, groupIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range groupIDs {
+		stored, ok := storedByGroup[id]
+		if !ok {
+			stored = db.GroupPinDesignCatalog{Revision: 1, Designs: []db.GroupPinDesign{}}
+		}
+		unlocked := map[string]bool{"classic": true}
+		for _, achID := range claimsByGroup[id] {
+			if style := db.RewardPinStyleForGroupAchievementID(achID); style != "" {
+				unlocked[style] = true
+			}
+		}
+		overrides := make(map[string]db.GroupPinDesign, len(stored.Designs))
+		for _, design := range stored.Designs {
+			design = normalizeGroupPinDesign(design)
+			overrides[design.Style] = design
+		}
+		designs := make([]db.GroupPinDesign, 0, len(unlocked))
+		for _, style := range db.GroupPinStyles() {
+			if !unlocked[style] {
+				continue
+			}
+			design, ok := overrides[style]
+			if !ok {
+				design = db.DefaultGroupPinDesign(style)
+			}
+			designs = append(designs, design)
+		}
+		out[id] = db.GroupPinDesignCatalog{Revision: stored.Revision, Designs: designs}
+	}
+	return out, nil
 }
 
 func mergeGroupPinDesignCatalog(stored db.GroupPinDesignCatalog, progress []db.GroupAchievementProgress) db.GroupPinDesignCatalog {

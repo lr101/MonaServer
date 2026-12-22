@@ -43,6 +43,8 @@ doc/BatchReadItem.md
 doc/BatchReadRequest.md
 doc/BatchReadResponse.md
 doc/BatchReadResult.md
+doc/BootstrapApi.md
+doc/BootstrapSyncDto.md
 doc/CreateGroupDto.md
 doc/CreateLikeDto.md
 doc/EmailLinkExchangeRequestDto.md
@@ -123,6 +125,7 @@ lib/api/admin_reports_api.dart
 lib/api/admin_users_api.dart
 lib/api/auth_api.dart
 lib/api/batch_api.dart
+lib/api/bootstrap_api.dart
 lib/api/gallery_api.dart
 lib/api/group_pin_designs_api.dart
 lib/api/groups_api.dart
@@ -175,6 +178,7 @@ lib/model/batch_read_item.dart
 lib/model/batch_read_request.dart
 lib/model/batch_read_response.dart
 lib/model/batch_read_result.dart
+lib/model/bootstrap_sync_dto.dart
 lib/model/create_group_dto.dart
 lib/model/create_like_dto.dart
 lib/model/email_link_exchange_request_dto.dart

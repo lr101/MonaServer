@@ -472,6 +472,18 @@ Future<List<PinEntity>> pinGroupService(Ref ref, String groupId) async {
   return _visiblePins(rawPinsAsync.value ?? [], hiddenUsers, hiddenPosts);
 }
 
+/// Pure local SQLite stream of a group's pins without triggering per-group
+/// remote pagination. Joined groups are kept up to date by [SyncingService]
+/// (bootstrap/delta sync); watching this stream on MapHome/Feed avoids firing
+/// redundant per-group HTTP requests on startup.
+final _pinGroupLocalStreamProvider = StreamProvider.autoDispose
+    .family<List<PinEntity>, String>((ref, groupId) {
+      if (!ref.watch(accountSessionProvider).isActive) {
+        return Stream.value(const <PinEntity>[]);
+      }
+      return ref.watch(pinRepositoryProvider).getPinsByGroup(groupId);
+    });
+
 /// Locally known group pins, including unsent drafts, for live displays such
 /// as the map and feed. A failed server refresh must not hide them: the
 /// refresh error stays visible through [pinGroupServiceProvider] for views
@@ -479,7 +491,7 @@ Future<List<PinEntity>> pinGroupService(Ref ref, String groupId) async {
 @riverpod
 List<PinEntity> pinGroupLocalPins(Ref ref, String groupId) {
   final rawPins = ref.watch(
-    pinGroupServiceUnfilteredProvider(groupId).select((pins) => pins.value),
+    _pinGroupLocalStreamProvider(groupId).select((pins) => pins.value),
   );
   final hiddenUsers = ref.watch(hiddenUserServiceProvider);
   final hiddenPosts = ref.watch(hiddenPostsServiceProvider);

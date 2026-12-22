@@ -7,6 +7,7 @@ api_admin_metrics.go
 api_admin_reports.go
 api_admin_users.go
 api_batch.go
+api_bootstrap.go
 api_gallery.go
 api_group_pin_designs.go
 api_likes.go
@@ -49,6 +50,7 @@ model_batch_read_item.go
 model_batch_read_request.go
 model_batch_read_response.go
 model_batch_read_result.go
+model_bootstrap_sync_dto.go
 model_create_like_dto.go
 model_email_link_exchange_request_dto.go
 model_email_link_exchange_response_dto.go

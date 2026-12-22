@@ -105,6 +105,7 @@ func main() {
 	reportServicer := handler.NewReportServicer(mailSvc, q, reportConfig)
 	publicServicer := handler.NewPublicServicer()
 	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
+	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
 	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
 
 	// Generated controllers (handle HTTP param parsing).
@@ -119,6 +120,7 @@ func main() {
 	reportCtrl := genserver.NewReportAPIController(reportServicer)
 	publicCtrl := genserver.NewPublicAPIController(publicServicer)
 	usersCtrl := genserver.NewUsersAPIController(usersServicer)
+	bootstrapCtrl := genserver.NewBootstrapAPIController(bootstrapServicer)
 	batchCtrl := genserver.NewBatchAPIController(batchServicer, genserver.WithBatchAPIErrorHandler(handler.BatchAPIErrorHandler))
 
 	viewsH := handler.NewViews(q, tok, cfg.PublicWebURL())
@@ -156,6 +158,7 @@ func main() {
 	r.Use(chimw.RequestID)
 	r.Use(middleware.TrustedRealIP(cfg.TrustedProxyCIDRs))
 	r.Use(chimw.Recoverer)
+	r.Use(chimw.Compress(5))
 	r.Use(chimw.Timeout(30 * time.Second))
 	r.Use(requestLogger(log))
 	r.Use(consumerCORS())
@@ -209,6 +212,7 @@ func main() {
 		// trusted client address used by the shared report quota.
 		registerRoutes(r.With(handler.CaptureReportRequest), reportCtrl, alwaysTrue)
 		registerRoutes(r, usersCtrl, alwaysTrue)
+		registerRoutes(r, bootstrapCtrl, alwaysTrue)
 		registerRoutes(r, batchCtrl, alwaysTrue)
 	})
 

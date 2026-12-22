@@ -90,11 +90,25 @@ func (q *Queries) CreatePinPhoto(ctx context.Context, arg CreatePinPhotoParams) 
 }
 
 const findBoundaryForPoint = `-- name: FindBoundaryForPoint :one
-SELECT id
-FROM admin2_boundaries
-ORDER BY
-  ST_Contains(geom, ST_SetSRID(ST_Point($1, $2), 4326)) DESC,
-  geom <-> ST_SetSRID(ST_Point($1, $2), 4326)
+WITH pt AS (
+    SELECT ST_SetSRID(ST_Point($1, $2), 4326) AS g
+),
+exact AS (
+    SELECT a.id
+    FROM admin2_boundaries a, pt
+    WHERE a.geom && pt.g AND ST_Contains(a.geom, pt.g)
+    LIMIT 1
+)
+SELECT id FROM exact
+UNION ALL
+SELECT nearest.id
+FROM (
+    SELECT a.id
+    FROM admin2_boundaries a, pt
+    WHERE NOT EXISTS (SELECT 1 FROM exact)
+    ORDER BY a.geom <-> pt.g
+    LIMIT 1
+) AS nearest
 LIMIT 1
 `
 
@@ -580,6 +594,87 @@ func (q *Queries) ListPinPhotos(ctx context.Context, pinID pgtype.UUID) ([]ListP
 	return items, nil
 }
 
+const listUpdatedPinsForBootstrap = `-- name: ListUpdatedPinsForBootstrap :many
+SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date, p.title,
+       p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
+       p.image_blurhash
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND (
+      p.group_id = ANY($1::uuid[])
+      OR (
+          g.visibility = 0
+          AND (
+              p.creator_id = $2::uuid
+              OR EXISTS (
+                  SELECT 1 FROM pin_photos pp
+                  WHERE pp.pin_id = p.id
+                    AND pp.contributor_id = $2::uuid
+              )
+          )
+      )
+  )
+  AND ($3::timestamptz IS NULL
+       OR p.update_date > $3::timestamptz)
+ORDER BY p.creation_date DESC, p.id DESC
+`
+
+type ListUpdatedPinsForBootstrapParams struct {
+	GroupIds     []pgtype.UUID      `json:"group_ids"`
+	CallerID     pgtype.UUID        `json:"caller_id"`
+	UpdatedAfter pgtype.Timestamptz `json:"updated_after"`
+}
+
+type ListUpdatedPinsForBootstrapRow struct {
+	ID              pgtype.UUID        `json:"id"`
+	Latitude        pgtype.Float8      `json:"latitude"`
+	Longitude       pgtype.Float8      `json:"longitude"`
+	CreationDate    pgtype.Timestamptz `json:"creation_date"`
+	UpdateDate      pgtype.Timestamptz `json:"update_date"`
+	Title           pgtype.Text        `json:"title"`
+	Description     pgtype.Text        `json:"description"`
+	CreatorID       pgtype.UUID        `json:"creator_id"`
+	GroupID         pgtype.UUID        `json:"group_id"`
+	StateProvinceID pgtype.UUID        `json:"state_province_id"`
+	IsGone          bool               `json:"is_gone"`
+	ImageBlurhash   pgtype.Text        `json:"image_blurhash"`
+}
+
+func (q *Queries) ListUpdatedPinsForBootstrap(ctx context.Context, arg ListUpdatedPinsForBootstrapParams) ([]ListUpdatedPinsForBootstrapRow, error) {
+	rows, err := q.db.Query(ctx, listUpdatedPinsForBootstrap, arg.GroupIds, arg.CallerID, arg.UpdatedAfter)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUpdatedPinsForBootstrapRow
+	for rows.Next() {
+		var i ListUpdatedPinsForBootstrapRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Latitude,
+			&i.Longitude,
+			&i.CreationDate,
+			&i.UpdateDate,
+			&i.Title,
+			&i.Description,
+			&i.CreatorID,
+			&i.GroupID,
+			&i.StateProvinceID,
+			&i.IsGone,
+			&i.ImageBlurhash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUpdatedPinsForGroups = `-- name: ListUpdatedPinsForGroups :many
 SELECT id, latitude, longitude, creation_date, update_date, title, description,
        creator_id, group_id, state_province_id, is_gone, image_blurhash
@@ -650,6 +745,52 @@ SELECT id FROM pins WHERE creator_id = $1 AND is_deleted = FALSE ORDER BY creati
 
 func (q *Queries) ListUserPinIDs(ctx context.Context, creatorID pgtype.UUID) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listUserPinIDs, creatorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserProfilePinIDs = `-- name: ListUserProfilePinIDs :many
+SELECT DISTINCT p.id
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND (
+      g.visibility = 0
+      OR EXISTS (
+          SELECT 1
+          FROM members m
+          WHERE m.group_id = g.id
+            AND m.user_id = $1::uuid
+            AND m.is_deleted = FALSE
+      )
+  )
+  AND (
+      p.creator_id = $1::uuid
+      OR EXISTS (
+          SELECT 1 FROM pin_photos pp
+          WHERE pp.pin_id = p.id
+            AND pp.contributor_id = $1::uuid
+      )
+  )
+`
+
+func (q *Queries) ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listUserProfilePinIDs, callerID)
 	if err != nil {
 		return nil, err
 	}

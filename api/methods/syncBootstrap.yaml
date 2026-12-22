@@ -1,0 +1,28 @@
+get:
+  operationId: "syncBootstrap"
+  tags:
+    - "bootstrap"
+  security:
+    -
+      token: []
+  summary: "Fetch consolidated initial application state or incremental delta"
+  description: "Returns the authenticated user's profile, XP, like count, achievements, joined groups, custom group pin design catalogs, and deduplicated pin updates in a single response. Pass the previous syncCursor as `since` for incremental updates."
+  parameters:
+    -
+      in: "query"
+      name: "since"
+      description: "Optional server syncCursor timestamp from a previous bootstrap response"
+      schema:
+        type: "string"
+        format: "date-time"
+  responses:
+    "200":
+      description: "Consolidated bootstrap or delta snapshot"
+      content:
+        "application/json":
+          schema:
+            $ref: "../schemas/bootstrapSyncDto.yaml"
+    "400":
+      description: "Invalid since timestamp"
+    "401":
+      description: "Authentication required"

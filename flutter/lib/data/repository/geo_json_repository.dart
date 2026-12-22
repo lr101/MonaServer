@@ -43,24 +43,27 @@ int? zoomGeoLevel(Ref ref) {
 
 
 
+const _rankingPanDebounce = Duration(milliseconds: 350);
+
+final _rankingInitialLoadedProvider = Provider.autoDispose<Set<String>>(
+  (_) => <String>{},
+);
+
 @riverpod
 Future<List<GroupRankingDtoInner>?> groupRanking(Ref ref, String gid) async {
   final rankingApi = ref.watch(rankingApiProvider);
   final zoomLevel = ref.watch(zoomGeoLevelProvider);
-  
+
   if (zoomLevel == null) return [];
 
-  // --- Rate Limiting (Debounce) ---
-  bool isCancelled = false;
-  // If `zoomLevel` changes or the widget unmounts, this provider instance is disposed.
-  ref.onDispose(() => isCancelled = true);
-
-  // Wait for 2 seconds before making the network request.
-  await Future<void>.delayed(const Duration(seconds: 1));
-
-  // If the provider was disposed during the wait, abort the API call.
-  if (isCancelled) return null;
-  // --------------------------------
+  final loaded = ref.read(_rankingInitialLoadedProvider);
+  final isInitialFetch = loaded.add('group');
+  if (!isInitialFetch) {
+    var isCancelled = false;
+    ref.onDispose(() => isCancelled = true);
+    await Future<void>.delayed(_rankingPanDebounce);
+    if (isCancelled) return null;
+  }
 
   if (zoomLevel == -1) {
     return await rankingApi.groupRanking();
@@ -79,17 +82,17 @@ Future<List<GroupRankingDtoInner>?> groupRanking(Ref ref, String gid) async {
 Future<List<UserRankingDtoInner>?> userRanking(Ref ref, String gid) async {
   final rankingApi = ref.watch(rankingApiProvider);
   final zoomLevel = ref.watch(zoomGeoLevelProvider);
-  
+
   if (zoomLevel == null) return [];
 
-  // --- Rate Limiting (Debounce) ---
-  bool isCancelled = false;
-  ref.onDispose(() => isCancelled = true);
-
-  await Future<void>.delayed(const Duration(seconds: 1));
-
-  if (isCancelled) return null;
-  // --------------------------------
+  final loaded = ref.read(_rankingInitialLoadedProvider);
+  final isInitialFetch = loaded.add('user');
+  if (!isInitialFetch) {
+    var isCancelled = false;
+    ref.onDispose(() => isCancelled = true);
+    await Future<void>.delayed(_rankingPanDebounce);
+    if (isCancelled) return null;
+  }
 
   if (zoomLevel == -1) {
     return await rankingApi.userRanking();
