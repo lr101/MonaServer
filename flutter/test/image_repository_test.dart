@@ -349,7 +349,7 @@ void main() {
         );
         final replacementExpectation = expectLater(
           replacement,
-          throwsA(isA<Exception>()),
+          throwsA(isA<TimeoutException>()),
         );
         final request = await started.future.timeout(
           const Duration(seconds: 3),

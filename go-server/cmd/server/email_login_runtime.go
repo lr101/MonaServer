@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"net"
 	"net/url"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 	"github.com/lrprojects/monaserver/internal/jobs"
+	"github.com/lrprojects/monaserver/internal/safelog"
 	"github.com/lrprojects/monaserver/internal/service"
 	"github.com/lrprojects/monaserver/internal/token"
 )
@@ -27,20 +27,20 @@ func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.A
 		len(decodeKey(cfg.EmailLoginHMACKey)) < 32 || strings.TrimSpace(cfg.EmailLoginHMACKeyID) == "" ||
 		strings.TrimSpace(cfg.EmailDeliveryKeyID) == "" || strings.TrimSpace(cfg.EmailLoginCallbackURL) == "" ||
 		strings.TrimSpace(cfg.MailFrom) == "" || len(cfg.EmailLoginCallbackURL) > service.MaxEmailLoginCallbackURLBytes {
-		return nil, nil, errors.New("email login requires database, SMTP, callback URL, and explicit keys")
+		return nil, nil, safelog.Message("email login requires database, SMTP, callback URL, and explicit keys")
 	}
 	callback, err := url.Parse(cfg.EmailLoginCallbackURL)
 	if err != nil || callback.Hostname() == "" ||
 		(callback.Scheme != "https" && (callback.Scheme != "http" || !isLoopbackHost(callback.Hostname()))) ||
 		(callback.Fragment != "/email-login/callback" && callback.Fragment != "/email-login/callback?token=") {
-		return nil, nil, errors.New("email login callback URL must be an HTTPS Flutter web callback")
+		return nil, nil, safelog.Message("email login callback URL must be an HTTPS Flutter web callback")
 	}
 	tokenTTL := cfg.EmailLoginTokenTTL
 	if tokenTTL == 0 {
 		tokenTTL = defaultEmailLoginTokenTTL
 	}
 	if tokenTTL < 0 || tokenTTL > maxEmailLoginTokenTTL {
-		return nil, nil, errors.New("email login token lifetime must be greater than zero and no more than 24 hours")
+		return nil, nil, safelog.Message("email login token lifetime must be greater than zero and no more than 24 hours")
 	}
 	ring, err := service.NewDeliveryKeyRing(map[string][]byte{
 		cfg.EmailDeliveryKeyID: decodeKey(cfg.EmailDeliveryKey),

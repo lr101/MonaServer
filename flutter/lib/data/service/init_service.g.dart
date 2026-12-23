@@ -33,7 +33,7 @@ final class InitServiceProvider
   InitService create() => InitService();
 }
 
-String _$initServiceHash() => r'dd7a059f6d51d525887ee6e5dd31527ae5e9eb17';
+String _$initServiceHash() => r'aa7039908378512738875b29f94421c76076dff3';
 
 abstract class _$InitService extends $AsyncNotifier<bool> {
   FutureOr<bool> build();

@@ -7,6 +7,7 @@ import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
 import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
 import 'package:buff_lisa/features/profile/presentation/open_profile.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
@@ -27,7 +28,7 @@ class MapTopBar extends ConsumerWidget {
     final xpDto = isSessionActive
         ? ref.watch(userXpProvider(userId)).value
         : null;
-    final xpProgress = xpDto == null ? null : XpLevelProgress.fromDto(xpDto);
+    final xpProgress = xpDto?.toLevelProgress();
     final achievements = isSessionActive
         ? ref.watch(achievementsProvider).value
         : null;

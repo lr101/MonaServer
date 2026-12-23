@@ -10,10 +10,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 var (
-	ErrDeliveryKeyUnavailable = errors.New("delivery encryption key unavailable")
+	ErrDeliveryKeyUnavailable = safelog.Message("delivery encryption key unavailable")
 	ErrInvalidDeliveryPayload = errors.New("invalid encrypted delivery payload")
 	ErrDeliveryPayloadExpired = errors.New("encrypted delivery payload expired")
 	ErrDeliveryTTLTooLong     = errors.New("encrypted delivery payload TTL too long")

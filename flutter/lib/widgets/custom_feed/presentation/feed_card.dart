@@ -1,6 +1,7 @@
 import 'package:buff_lisa/widgets/custom_feed/data/feed_item_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_thumbnail.dart';
+import 'package:buff_lisa/widgets/custom_feed/presentation/photo_height.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -30,7 +31,11 @@ class FeedCard extends ConsumerWidget {
           final maxHeight =
               gridImageHeight ??
               (viewport.width >= 600
-                  ? defaultHeight.clamp(280.0, viewport.height * 0.54)
+                  ? photoHeight(
+                      defaultHeight,
+                      atLeast: 280,
+                      atMost: viewport.height * 0.54,
+                    )
                   : defaultHeight);
           if (thumbnailsOnly) {
             return Padding(

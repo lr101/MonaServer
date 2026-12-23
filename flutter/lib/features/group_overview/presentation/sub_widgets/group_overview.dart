@@ -5,7 +5,7 @@ import 'package:buff_lisa/data/service/member_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
-import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/presentation/group_achievements_panel.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/routing/routing.dart';
@@ -58,7 +58,7 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     );
     final group = widget.details.group;
     final xp = ref.watch(groupProgressionProvider(widget.groupId)).value;
-    final progress = xp == null ? null : XpLevelProgress.fromGroupDto(xp);
+    final progress = xp?.toLevelProgress();
     final colors = Theme.of(context).colorScheme;
     return CustomAvatarScaffold(
       toolbarHeight: groupTitleToolbarHeight(

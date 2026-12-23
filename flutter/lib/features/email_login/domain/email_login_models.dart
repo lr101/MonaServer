@@ -254,6 +254,7 @@ final class EmailLinkLaunchParser {
     try {
       return Uri.decodeQueryComponent(value);
     } on FormatException {
+      // ignore: silent_catch, the caller turns null into a malformed link that the user sees
       return null;
     }
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
@@ -361,10 +362,6 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     }
   }
 
-  void _ignorePrefetchError(Future<Object?> future) {
-    unawaited(future.then<void>((_) {}, onError: (_, _) {}));
-  }
-
   void _prefetchKey(
     BatchReadCoalescer coalescer,
     BatchReadKind kind,
@@ -375,8 +372,19 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
           .read(suppliedImageUrlRegistryProvider)
           .lookup(kind, id);
       if (suppliedUrl != null) return;
-      _ignorePrefetchError(coalescer.readKey(BatchReadKey(kind, id)));
-    } catch (_) {}
+      unawaited(
+        coalescer
+            .readKey(BatchReadKey(kind, id))
+            .then<void>(
+              (_) {},
+              onError: (Object error, StackTrace stack) {
+                reportFailure(FailureSite.feedPrefetch, error, stack);
+              },
+            ),
+      );
+    } catch (error, stack) {
+      reportFailure(FailureSite.feedPrefetch, error, stack);
+    }
   }
 }
 

@@ -13,6 +13,7 @@ import (
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
 	"github.com/lrprojects/monaserver/internal/handler"
 	"github.com/lrprojects/monaserver/internal/middleware"
+	"github.com/lrprojects/monaserver/internal/safelog"
 	"github.com/lrprojects/monaserver/internal/service"
 	"github.com/lrprojects/monaserver/internal/token"
 )
@@ -69,12 +70,12 @@ func newPublicRouter(d publicRouterDeps) http.Handler {
 	viewsH := handler.NewViews(q, tok, cfg.PublicWebURL(), authSvc.Security())
 
 	r := chi.NewRouter()
-	r.Use(chimw.RequestID)
+	r.Use(safelog.RequestID)
 	r.Use(middleware.TrustedRealIP(cfg.TrustedProxyCIDRs))
-	r.Use(chimw.Recoverer)
+	r.Use(requestLogger(d.log))
+	r.Use(recoverer(d.log))
 	r.Use(chimw.Compress(5))
 	r.Use(chimw.Timeout(30 * time.Second))
-	r.Use(requestLogger(d.log))
 	r.Use(consumerCORS())
 
 	r.Get("/public/api-docs", serveOpenAPISpec)

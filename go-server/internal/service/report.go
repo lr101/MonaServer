@@ -19,6 +19,7 @@ import (
 
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 const (
@@ -162,7 +163,7 @@ func (e *ReportRateLimitError) RetryAfterSeconds() int32 {
 
 func (c ReportServiceConfig) Validate() error {
 	if len(bytes.TrimSpace(c.HMACKey)) == 0 {
-		return errors.New("report HMAC key is required")
+		return safelog.Message("report HMAC key is required")
 	}
 	return nil
 }

@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/google/uuid"
 
@@ -27,22 +26,23 @@ import (
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
 	"github.com/lrprojects/monaserver/internal/handler"
 	"github.com/lrprojects/monaserver/internal/middleware"
+	"github.com/lrprojects/monaserver/internal/safelog"
 	"github.com/lrprojects/monaserver/internal/scheduler"
 	"github.com/lrprojects/monaserver/internal/service"
 	"github.com/lrprojects/monaserver/internal/token"
 )
 
 func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(log)
+
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		if err := runHealthcheck(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			log.Error("healthcheck failed", safelog.Err(err))
 			os.Exit(1)
 		}
 		return
 	}
-
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	slog.SetDefault(log)
 
 	cfg, err := config.Load()
 	must(err, "load config")
@@ -50,10 +50,7 @@ func main() {
 	must(err, "report config")
 
 	ctx := context.Background()
-	if err := db.RunMigrations(cfg.DatabaseURL); err != nil {
-		log.Error("migrations", "err", err)
-		os.Exit(1)
-	}
+	must(db.RunMigrations(cfg.DatabaseURL), "migrations")
 
 	pool, err := db.NewPool(ctx, cfg.DatabaseURL)
 	must(err, "db pool")
@@ -72,7 +69,7 @@ func main() {
 			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			if err := emailWorker.Shutdown(shutdownCtx); err != nil {
-				log.Error("email delivery worker shutdown", "err", err)
+				log.Error("email delivery worker shutdown", safelog.Err(err))
 			}
 		}()
 	}
@@ -89,15 +86,17 @@ func main() {
 	_ = sched.AddWeeklyNotification(func(c context.Context) {
 		targets, err := q.FindUsersWithNewPins(c)
 		if err != nil {
-			log.Error("weekly notification query", "err", err)
+			log.Error("weekly notification query", safelog.Err(err))
 			return
 		}
+		failed := 0
 		for _, t := range targets {
 			if err := sendWeeklyNotification(c, notifSvc, q, t); err != nil {
-				log.Warn("weekly notification failed; token cleared", "user", t.UserID, "err", err)
+				failed++
+				log.Warn("weekly notification failed; token cleared", safelog.Err(err))
 			}
 		}
-		log.Info("weekly notifications sent", "count", len(targets))
+		log.Info("weekly notifications finished", "sent", len(targets)-failed, "failed", failed)
 	})
 	_ = sched.AddMonthlySeason(func(c context.Context) {
 		now := time.Now()
@@ -106,7 +105,7 @@ func main() {
 		}
 		result, err := seasonSvc.CreateMonth(c, now)
 		if err != nil {
-			log.Error("season: create", "err", err)
+			log.Error("season: create", safelog.Err(err))
 			return
 		}
 		log.Info("monthly season created", "season", result.Number, "users", result.Users, "groups", result.Groups)
@@ -127,7 +126,7 @@ func main() {
 	log.Info("server listening", "addr", addr)
 	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
-		log.Error("server", "err", err)
+		log.Error("server", safelog.Err(err))
 		os.Exit(1)
 	}
 }
@@ -140,7 +139,7 @@ func initObjectService(ctx context.Context, cfg *config.Config, log *slog.Logger
 		cfg.RustfsAccessKey, cfg.RustfsSecretKey,
 		cfg.RustfsBucket, cfg.RustfsUseSSL, cfg.RustfsExternalUseSSL, cfg.RustfsURLExpiry)
 	if err != nil {
-		log.Error("rustfs init", "err", err)
+		log.Error("rustfs init", safelog.Err(err))
 		return nil
 	}
 	if retryInterval <= 0 {
@@ -156,7 +155,7 @@ func ensureObjectBucket(ctx context.Context, obj *service.Object, bucket string,
 			log.Info("rustfs ready", "bucket", bucket)
 			return
 		} else {
-			log.Warn("rustfs ensure bucket", "err", err)
+			log.Warn("rustfs ensure bucket", safelog.Err(err))
 		}
 
 		timer := time.NewTimer(retryInterval)
@@ -186,7 +185,7 @@ func checkHealth(client *http.Client, target string) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("healthcheck returned %s", response.Status)
+		return safelog.Message("the server did not answer with status 200")
 	}
 	return nil
 }
@@ -429,9 +428,9 @@ func daysInMonth(t time.Time) int {
 	return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, t.Location()).Day()
 }
 
-func must(err error, context string) {
+func must(err error, step safelog.Message) {
 	if err != nil {
-		slog.Error(context, "err", err)
+		slog.Error("server startup failed", "step", step, safelog.Err(err))
 		os.Exit(1)
 	}
 }
@@ -442,27 +441,30 @@ func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 			start := time.Now()
 			ww := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 			next.ServeHTTP(ww, r)
-			log.Info("request",
-				"method", r.Method,
-				"path", redactLegacyActionPath(r.URL.Path),
-				"status", ww.status,
-				"duration_ms", time.Since(start).Milliseconds(),
-				"request_id", chimw.GetReqID(r.Context()),
-			)
+			log.Info("request", safelog.Request(r.Context()),
+				"status", ww.status, "duration_ms", time.Since(start).Milliseconds())
 		})
 	}
 }
 
-func redactLegacyActionPath(path string) string {
-	switch {
-	case strings.HasPrefix(path, "/public/recover/"):
-		return "/public/recover/[redacted]"
-	case strings.HasPrefix(path, "/public/delete-account/") && path != "/public/delete-account/code":
-		return "/public/delete-account/[redacted]"
-	case strings.HasPrefix(path, "/public/email-confirmation/"):
-		return "/public/email-confirmation/[redacted]"
-	default:
-		return path
+func recoverer(log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				recovered := recover()
+				if recovered == nil {
+					return
+				}
+				if recovered == http.ErrAbortHandler {
+					panic(recovered)
+				}
+				log.Error("request panicked", safelog.Request(r.Context()), safelog.Panic(recovered))
+				if r.Header.Get("Connection") != "Upgrade" {
+					w.WriteHeader(http.StatusInternalServerError)
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
 	}
 }
 

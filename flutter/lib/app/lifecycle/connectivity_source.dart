@@ -1,6 +1,6 @@
-// ignore_for_file: avoid_catching_errors, connectivity_plus throws UnsupportedError on platforms it lacks
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/core/sync/network_connectivity.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
@@ -15,43 +15,36 @@ class ConnectivityPlusNetworkConnectivity implements NetworkConnectivity {
 
   final Connectivity _connectivity;
 
+  static bool _isUnavailable(Object error) =>
+      error is MissingPluginException ||
+      error is PlatformException ||
+      error is UnsupportedError;
+
   @override
   Future<bool> isOnline() async {
     try {
-      final results = await _connectivity.checkConnectivity();
-      return isConnectivityOnline(results);
-    } on MissingPluginException {
-      return true;
-    } on PlatformException {
-      return true;
-    } on UnsupportedError {
+      return isConnectivityOnline(await _connectivity.checkConnectivity());
+    } catch (error, stack) {
+      if (!_isUnavailable(error)) rethrow;
+      reportFailure(FailureSite.connectivity, error, stack);
       return true;
     }
   }
 
   @override
   Stream<bool> get onStatusChanged async* {
-    // External: without a native plugin, EventChannel reports to FlutterError instead of throwing, so probe the method channel first.
     try {
+      // External: without a native plugin, EventChannel reports to FlutterError instead of throwing, so probe the method channel first.
       await _connectivity.checkConnectivity();
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    } on UnsupportedError {
-      return;
-    }
-    try {
       yield* _connectivity.onConnectivityChanged
           .map(isConnectivityOnline)
-          .handleError((Object _) {})
+          .handleError((Object error, StackTrace stack) {
+            reportFailure(FailureSite.connectivity, error, stack);
+          })
           .distinct();
-    } on MissingPluginException {
-      return;
-    } on PlatformException {
-      return;
-    } on UnsupportedError {
-      return;
+    } catch (error, stack) {
+      if (!_isUnavailable(error)) rethrow;
+      reportFailure(FailureSite.connectivity, error, stack);
     }
   }
 }

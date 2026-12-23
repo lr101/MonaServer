@@ -47,7 +47,6 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
 
   Future<void> _performWebRedirect() async {
     final url = Uri.parse(widget.route);
-    debugPrint(widget.route);
 
     if (await canLaunchUrl(url)) {
       await launchUrl(url);

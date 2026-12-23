@@ -1,4 +1,5 @@
 import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
@@ -245,7 +246,9 @@ class _GroupsNotLoaded extends ConsumerWidget {
                     onPressed: () => ref
                         .read(syncCoordinatorProvider)
                         .refresh()
-                        .catchError((Object _) {}),
+                        .catchError((Object error, StackTrace stack) {
+                          reportFailure(FailureSite.sync, error, stack);
+                        }),
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Retry'),
                   ),

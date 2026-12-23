@@ -635,14 +635,12 @@ class _Fixture {
       container
           .read(userGroupServiceProvider.notifier)
           .createGroup(
-            CreateGroupDto(
-              description: '',
-              name: 'New group',
-              profileImage: '',
-              visibility: 0,
-              groupAdmin: 'alice',
-              userId: 'alice',
-            ),
+            name: 'New group',
+            description: '',
+            link: null,
+            profileImage: Uint8List(0),
+            visibility: 0,
+            groupAdmin: 'alice',
           ),
     _Mutation.achievement =>
       container.read(achievementsProvider.notifier).claimAchievement(3),

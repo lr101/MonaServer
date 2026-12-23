@@ -366,24 +366,21 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
       final myUserGroups = ref.read(userGroupServiceProvider).value ?? [];
       final myGroupIds = myUserGroups.map((e) => e.groupId).toSet();
 
-      try {
-        return rankings.firstWhere(
-          (r) =>
-              r is GroupRankingDtoInner &&
-              myGroupIds.contains(r.groupInfoDto?.id),
-        );
-      } catch (e) {
-        return null;
-      }
+      return rankings
+          .where(
+            (r) =>
+                r is GroupRankingDtoInner &&
+                myGroupIds.contains(r.groupInfoDto?.id),
+          )
+          .firstOrNull;
     } else {
       final myUserId = ref.read(userIdProvider);
-      try {
-        return rankings.firstWhere(
-          (r) => r is UserRankingDtoInner && r.userInfoDto?.userId == myUserId,
-        );
-      } catch (e) {
-        return null;
-      }
+      return rankings
+          .where(
+            (r) =>
+                r is UserRankingDtoInner && r.userInfoDto?.userId == myUserId,
+          )
+          .firstOrNull;
     }
   }
 

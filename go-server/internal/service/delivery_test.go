@@ -188,7 +188,6 @@ type fakeAttemptStore struct {
 	attempts map[uuid.UUID]*db.DeliveryAttempt
 	outcomes []attemptOutcome
 	clears   []attemptClear
-	disabled []struct{ id, userID uuid.UUID }
 }
 
 type attemptOutcome struct {

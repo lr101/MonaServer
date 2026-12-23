@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
@@ -569,7 +570,9 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
             library,
             writeStarted,
           );
-        } catch (_) {}
+        } catch (error, stack) {
+          reportFailure(FailureSite.photoUpdateCache, error, stack);
+        }
         if (mounted) {
           setState(() => _uploadedUpdatePinId = pin.pinId);
         } else {

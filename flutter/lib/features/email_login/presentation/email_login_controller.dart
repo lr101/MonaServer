@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_use_cases.dart';
@@ -632,7 +633,8 @@ final class EmailLoginController {
   EmailLoginSessionSnapshot? _safeSession() {
     try {
       return _admissionPort.session;
-    } catch (_) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.emailLogin, error, stack);
       return null;
     }
   }

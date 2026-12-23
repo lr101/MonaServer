@@ -386,9 +386,6 @@ func (s *Pin) RegenerateThumbnail(ctx context.Context, pinID uuid.UUID, imageKey
 		if err != nil {
 			return nil, false, false, false, err
 		}
-		if available && imageKey == PinKey(pinID) {
-			s.ensureImageBlurhash(ctx, pinID, thumbnail)
-		}
 		return thumbnail, created, false, available, nil
 	}
 	err = s.q.InTx(ctx, func(q *db.Queries) error {
@@ -422,9 +419,6 @@ func (s *Pin) RegenerateThumbnail(ctx context.Context, pinID uuid.UUID, imageKey
 			return nil, false, false, false, nil
 		}
 		return nil, false, false, false, err
-	}
-	if available && imageKey == PinKey(pinID) {
-		s.ensureImageBlurhash(ctx, pinID, thumbnail)
 	}
 	return thumbnail, false, regenerated, available, nil
 }

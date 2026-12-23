@@ -84,7 +84,7 @@ final class CameraValuesProvider
   CameraValues create() => CameraValues();
 }
 
-String _$cameraValuesHash() => r'f08c714f77d9d8cb05fe54ab17f627181cae3e86';
+String _$cameraValuesHash() => r'0e36043af89b7467474d5bd4da5c318ba387211e';
 
 abstract class _$CameraValues extends $AsyncNotifier<CameraState> {
   FutureOr<CameraState> build();

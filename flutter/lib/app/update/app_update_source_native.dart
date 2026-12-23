@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:buff_lisa/app/update/app_update_source.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -33,8 +35,10 @@ class PlayStoreUpdateSource implements AppUpdateSource {
         case UpdateAvailability.updateNotAvailable:
           break;
       }
-    } catch (_) {
-      // External: Google Play is unavailable for sideloaded and local installs.
+    } on PlatformException {
+      // ignore: silent_catch, Google Play is unavailable for sideloaded and local installs
+    } catch (error, stack) {
+      reportFailure(FailureSite.appUpdate, error, stack);
     }
   }
 
@@ -44,7 +48,9 @@ class PlayStoreUpdateSource implements AppUpdateSource {
       try {
         final result = await InAppUpdate.performImmediateUpdate();
         if (result != AppUpdateResult.inAppUpdateFailed) return;
-      } catch (_) {}
+      } catch (error, stack) {
+        reportFailure(FailureSite.appUpdate, error, stack);
+      }
     }
     try {
       await launchUrl(
@@ -53,7 +59,9 @@ class PlayStoreUpdateSource implements AppUpdateSource {
         ),
         mode: LaunchMode.externalApplication,
       );
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.appUpdate, error, stack);
+    }
   }
 
   @override

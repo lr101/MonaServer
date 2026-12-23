@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/web_install/data/web_install_bridge.dart';
 import 'package:buff_lisa/features/web_install/domain/web_install_models.dart';
 import 'package:web/web.dart' as web;
@@ -96,7 +97,9 @@ class _BrowserWebInstallBridge implements WebInstallBridge {
     if (unsubscribe != null) {
       try {
         unsubscribe.callAsFunction();
-      } catch (_) {}
+      } catch (error, stack) {
+        reportFailure(FailureSite.webInstall, error, stack);
+      }
     }
     unawaited(_changes.close());
   }

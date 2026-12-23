@@ -99,6 +99,7 @@ type Querier interface {
 	GetReportTargetSnapshot(ctx context.Context, id pgtype.UUID) (GetReportTargetSnapshotRow, error)
 	GetSelectedUserAchievementID(ctx context.Context, id pgtype.UUID) (int32, error)
 	GetUserAchievement(ctx context.Context, arg GetUserAchievementParams) (GetUserAchievementRow, error)
+	GetUserAchievementMetrics(ctx context.Context, arg GetUserAchievementMetricsParams) (GetUserAchievementMetricsRow, error)
 	GetUserByDeletionUrl(ctx context.Context, deletionUrl pgtype.Text) (GetUserByDeletionUrlRow, error)
 	GetUserByEmailConfirmationUrl(ctx context.Context, emailConfirmationUrl pgtype.Text) (GetUserByEmailConfirmationUrlRow, error)
 	GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error)
@@ -113,6 +114,7 @@ type Querier interface {
 	HardDeleteGroup(ctx context.Context, id pgtype.UUID) error
 	HardDeletePin(ctx context.Context, id pgtype.UUID) error
 	HardDeleteUser(ctx context.Context, id pgtype.UUID) error
+	HasUserAchievementActivitySince(ctx context.Context, arg HasUserAchievementActivitySinceParams) (bool, error)
 	IncrementFailedLogin(ctx context.Context, id pgtype.UUID) error
 	InsertReport(ctx context.Context, arg InsertReportParams) (Report, error)
 	InvalidateUserTokens(ctx context.Context, userID pgtype.UUID) error
@@ -140,6 +142,7 @@ type Querier interface {
 	ListPinIDsRemovedWithUser(ctx context.Context, creatorID pgtype.UUID) ([]pgtype.UUID, error)
 	ListPinPhotoKeys(ctx context.Context, pinID pgtype.UUID) ([]string, error)
 	ListPinPhotos(ctx context.Context, pinID pgtype.UUID) ([]ListPinPhotosRow, error)
+	ListPinPhotosForThumbnailBackfill(ctx context.Context, arg ListPinPhotosForThumbnailBackfillParams) ([]ListPinPhotosForThumbnailBackfillRow, error)
 	ListReportNotes(ctx context.Context, arg ListReportNotesParams) ([]ReportNote, error)
 	ListReportNotesPage(ctx context.Context, arg ListReportNotesPageParams) ([]ReportNote, error)
 	ListReportsPage(ctx context.Context, arg ListReportsPageParams) ([]Report, error)
@@ -153,6 +156,7 @@ type Querier interface {
 	ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUID) ([]pgtype.UUID, error)
 	ListVerifiedUsersForEmailClaim(ctx context.Context, email pgtype.Text) ([]pgtype.UUID, error)
 	LockAccountActionTokenByHash(ctx context.Context, tokenHash []byte) (AccountActionToken, error)
+	LockActivePin(ctx context.Context, id pgtype.UUID) (int64, error)
 	// External: under READ COMMITTED a waiting FOR UPDATE does not refresh the aggregate's snapshot, so lock in an earlier statement.
 	LockAudienceSnapshot(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockCampaignForLoginSend(ctx context.Context, id pgtype.UUID) (Campaign, error)
@@ -171,6 +175,8 @@ type Querier interface {
 	RecordPinGoneReport(ctx context.Context, arg RecordPinGoneReportParams) error
 	ReleaseDurableJobLease(ctx context.Context, arg ReleaseDurableJobLeaseParams) (pgtype.UUID, error)
 	RemoveMember(ctx context.Context, arg RemoveMemberParams) error
+	ReplacePinImageBlurhash(ctx context.Context, arg ReplacePinImageBlurhashParams) error
+	ReplacePinPhotoImageBlurhash(ctx context.Context, arg ReplacePinPhotoImageBlurhashParams) (int64, error)
 	RescheduleObjectCleanup(ctx context.Context, objectKey string) error
 	ResetFailedLogin(ctx context.Context, id pgtype.UUID) error
 	RevokeAccountActionTokens(ctx context.Context, arg RevokeAccountActionTokensParams) error

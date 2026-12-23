@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
@@ -151,7 +152,16 @@ class UserService extends _$UserService {
             imageUrl: result.profileImage,
           );
           if (!operationRef.mounted || !isCurrent()) return null;
-          images.overrideUrl(this.userId, result.profileImage!, true);
+          unawaited(
+            images
+                .overrideUrl(this.userId, result.profileImage!, true)
+                .then<void>(
+                  (_) {},
+                  onError: (Object error, StackTrace stack) {
+                    reportFailure(FailureSite.profileImages, error, stack);
+                  },
+                ),
+          );
         }
       }
       return null;

@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
@@ -260,12 +263,28 @@ class UserGroupService extends _$UserGroupService {
     }
   }
 
-  Future<String?> createGroup(CreateGroupDto data) async {
+  Future<String?> createGroup({
+    required String name,
+    required String description,
+    required String? link,
+    required Uint8List profileImage,
+    required int visibility,
+    required String groupAdmin,
+  }) async {
     final isCurrent = accountOperation(ref);
     if (!isCurrent()) return "Session ended";
     final groupRepository = _groupRepository;
     try {
-      final result = await _groupsApi.addGroup(data);
+      final result = await _groupsApi.addGroup(
+        CreateGroupDto(
+          name: name,
+          description: description,
+          link: link,
+          profileImage: base64Encode(profileImage),
+          visibility: visibility,
+          groupAdmin: groupAdmin,
+        ),
+      );
       if (!isCurrent()) return "Session ended";
       if (result != null) {
         registerGroupImageUrls(ref, result);
@@ -286,6 +305,26 @@ class UserGroupService extends _$UserGroupService {
       return e.message;
     }
   }
+
+  Future<String?> editGroup({
+    required String groupId,
+    required String name,
+    required String description,
+    required String? link,
+    required Uint8List profileImage,
+    required int visibility,
+    required String? groupAdmin,
+  }) => updateGroup(
+    UpdateGroupDto(
+      name: name,
+      description: description,
+      link: link,
+      profileImage: base64Encode(profileImage),
+      visibility: visibility,
+      groupAdmin: groupAdmin,
+    ),
+    groupId,
+  );
 
   Future<String?> updateGroup(UpdateGroupDto data, String groupId) async {
     final isCurrent = accountOperation(ref);
@@ -349,7 +388,12 @@ Future<void> _refreshGroupImagesInBackground(Ref ref, GroupDto groupDto) async {
     unawaited(
       repository
           .overrideUrl(groupDto.id, url, true)
-          .then<void>((_) {}, onError: (Object _) {}),
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              reportFailure(FailureSite.profileImages, error, stack);
+            },
+          ),
     );
   }
 }

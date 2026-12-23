@@ -534,6 +534,52 @@ func (q *Queries) ListPinPhotos(ctx context.Context, pinID pgtype.UUID) ([]ListP
 	return items, nil
 }
 
+const listPinPhotosForThumbnailBackfill = `-- name: ListPinPhotosForThumbnailBackfill :many
+SELECT pp.id, pp.pin_id, pp.image_key, pp.is_original
+FROM pin_photos pp
+JOIN pins p ON p.id = pp.pin_id
+WHERE p.is_deleted = FALSE AND pp.image_key > $1
+ORDER BY pp.image_key
+LIMIT $2
+`
+
+type ListPinPhotosForThumbnailBackfillParams struct {
+	AfterKey string `json:"after_key"`
+	Lim      int32  `json:"lim"`
+}
+
+type ListPinPhotosForThumbnailBackfillRow struct {
+	ID         pgtype.UUID `json:"id"`
+	PinID      pgtype.UUID `json:"pin_id"`
+	ImageKey   string      `json:"image_key"`
+	IsOriginal bool        `json:"is_original"`
+}
+
+func (q *Queries) ListPinPhotosForThumbnailBackfill(ctx context.Context, arg ListPinPhotosForThumbnailBackfillParams) ([]ListPinPhotosForThumbnailBackfillRow, error) {
+	rows, err := q.db.Query(ctx, listPinPhotosForThumbnailBackfill, arg.AfterKey, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPinPhotosForThumbnailBackfillRow
+	for rows.Next() {
+		var i ListPinPhotosForThumbnailBackfillRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PinID,
+			&i.ImageKey,
+			&i.IsOriginal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUpdatedPinsForBootstrap = `-- name: ListUpdatedPinsForBootstrap :many
 SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date, p.title,
        p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
@@ -725,6 +771,18 @@ func (q *Queries) ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUI
 	return items, nil
 }
 
+const lockActivePin = `-- name: LockActivePin :execrows
+SELECT id FROM pins WHERE id = $1 AND is_deleted = FALSE FOR UPDATE
+`
+
+func (q *Queries) LockActivePin(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, lockActivePin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockPinForDelete = `-- name: LockPinForDelete :one
 SELECT id FROM pins WHERE id = $1 FOR UPDATE
 `
@@ -777,6 +835,41 @@ type RecordPinGoneReportParams struct {
 func (q *Queries) RecordPinGoneReport(ctx context.Context, arg RecordPinGoneReportParams) error {
 	_, err := q.db.Exec(ctx, recordPinGoneReport, arg.PinID, arg.UserID)
 	return err
+}
+
+const replacePinImageBlurhash = `-- name: ReplacePinImageBlurhash :exec
+UPDATE pins
+SET image_blurhash = $2, update_date = NOW()
+WHERE id = $1 AND is_deleted = FALSE
+`
+
+type ReplacePinImageBlurhashParams struct {
+	ID            pgtype.UUID `json:"id"`
+	ImageBlurhash pgtype.Text `json:"image_blurhash"`
+}
+
+func (q *Queries) ReplacePinImageBlurhash(ctx context.Context, arg ReplacePinImageBlurhashParams) error {
+	_, err := q.db.Exec(ctx, replacePinImageBlurhash, arg.ID, arg.ImageBlurhash)
+	return err
+}
+
+const replacePinPhotoImageBlurhash = `-- name: ReplacePinPhotoImageBlurhash :execrows
+UPDATE pin_photos
+SET image_blurhash = $2
+WHERE id = $1
+`
+
+type ReplacePinPhotoImageBlurhashParams struct {
+	ID            pgtype.UUID `json:"id"`
+	ImageBlurhash pgtype.Text `json:"image_blurhash"`
+}
+
+func (q *Queries) ReplacePinPhotoImageBlurhash(ctx context.Context, arg ReplacePinPhotoImageBlurhashParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replacePinPhotoImageBlurhash, arg.ID, arg.ImageBlurhash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const searchPins = `-- name: SearchPins :many

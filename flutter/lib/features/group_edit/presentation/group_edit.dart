@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
@@ -9,7 +7,6 @@ import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_s
 import 'package:buff_lisa/widgets/group_edit_template/presentation/group_edit_template.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:openapi/api.dart' as api;
 
 class GroupEdit extends ConsumerStatefulWidget {
   const GroupEdit({
@@ -61,16 +58,14 @@ class _GroupEditState extends ConsumerState<GroupEdit> {
       onSubmit: (name, description, link, profileImage, visibility) async {
         final result = await ref
             .read(userGroupServiceProvider.notifier)
-            .updateGroup(
-              api.UpdateGroupDto(
-                description: description,
-                name: name,
-                profileImage: base64Encode(profileImage),
-                link: link,
-                visibility: visibility,
-                groupAdmin: adminId,
-              ),
-              groupDto.groupId,
+            .editGroup(
+              groupId: groupDto.groupId,
+              name: name,
+              description: description,
+              link: link,
+              profileImage: profileImage,
+              visibility: visibility,
+              groupAdmin: adminId,
             );
         if (result == null && context.mounted) {
           if (widget.embedded) {

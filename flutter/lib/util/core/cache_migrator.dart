@@ -23,22 +23,6 @@ class CacheMigrator {
     }
   }
 
-  Future<void> migrate() async {
-    for (int v = version + 1; v <= latestVersion; v++) {
-      switch (v) {
-        case 1:
-          await _version1();
-      }
-      await prefs.setInt("hiveVersion", v);
-    }
-  }
-
-  Future<void> _version1() async {
-    debugPrint(
-      "This was previously a Hive migrator that is not needed anymore",
-    );
-  }
-
   Future<void> _version2() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
@@ -72,7 +73,9 @@ class _GroupAchievementsPanelState
         await ref
             .read(groupProgressionProvider(widget.groupId).future)
             .timeout(const Duration(seconds: 3));
-      } catch (_) {}
+      } catch (error, stack) {
+        reportFailure(FailureSite.xpRefresh, error, stack);
+      }
       if (!mounted || !session.isActive) return;
       await ref
           .read(groupApiProvider)
@@ -83,7 +86,12 @@ class _GroupAchievementsPanelState
       unawaited(
         ref
             .refresh(groupProgressionProvider(widget.groupId).future)
-            .then<void>((_) {}, onError: (Object _) {}),
+            .then<void>(
+              (_) {},
+              onError: (Object error, StackTrace stack) {
+                reportFailure(FailureSite.xpRefresh, error, stack);
+              },
+            ),
       );
     } catch (_) {
       if (!mounted || !session.isActive) return;

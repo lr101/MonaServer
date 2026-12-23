@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:openapi/api.dart';
 
 @immutable
 class XpLevelProgress {
@@ -10,24 +9,6 @@ class XpLevelProgress {
     required this.xpToNextLevel,
     required this.fraction,
   });
-
-  factory XpLevelProgress.fromDto(UserXpDto dto) {
-    return XpLevelProgress.fromValues(
-      level: dto.currentLevel,
-      totalXp: dto.totalXp,
-      currentLevelXp: dto.currentLevelXp,
-      nextLevelXp: dto.nextLevelXp,
-    );
-  }
-
-  factory XpLevelProgress.fromGroupDto(GroupProgressionDto dto) {
-    return XpLevelProgress.fromValues(
-      level: dto.currentLevel,
-      totalXp: dto.totalXp,
-      currentLevelXp: dto.currentLevelXp,
-      nextLevelXp: dto.nextLevelXp,
-    );
-  }
 
   factory XpLevelProgress.fromValues({
     required int level,

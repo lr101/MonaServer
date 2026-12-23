@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -201,6 +202,11 @@ class BatchReadCoalescer {
       for (final entry in chunk) {
         final result = resultByKey[entry.key];
         if (result == null) {
+          reportFailure(
+            FailureSite.batchRead,
+            const FormatException('The batch response lacks an item'),
+            StackTrace.current,
+          );
           entry.value.completeError(BatchReadFailure(entry.key, 502));
         } else if (result.status >= 200 && result.status < 300) {
           onResult?.call(entry.key, result);
@@ -652,11 +658,16 @@ void registerUserImageSmallUrl(Object reader, String userId, String? url) {
 SuppliedImageUrlRegistry? _readSuppliedImageUrlRegistry(Object reader) {
   try {
     return switch (reader) {
-      Ref ref => ref.read(suppliedImageUrlRegistryProvider),
-      WidgetRef ref => ref.read(suppliedImageUrlRegistryProvider),
+      Ref(mounted: true) && final ref => ref.read(
+        suppliedImageUrlRegistryProvider,
+      ),
+      WidgetRef(:final context) && final ref when context.mounted => ref.read(
+        suppliedImageUrlRegistryProvider,
+      ),
       _ => null,
     };
-  } catch (_) {
+  } catch (error, stack) {
+    reportFailure(FailureSite.imageUrls, error, stack);
     return null;
   }
 }

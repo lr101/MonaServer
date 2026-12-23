@@ -78,6 +78,25 @@ the admin UI can switch on per user.
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | — | STARTTLS on port 587, SSL on 465, plain otherwise |
 | `FIREBASE_CONFIG_PATH` | — | Path to service-account JSON; if missing, FCM sends are no-ops |
 
+### Logs
+
+The server writes JSON lines to standard output. They never contain error texts,
+paths or other client values, because those can hold sign-in links, tokens and
+email addresses. To trace a failure, filter by `request_id`, which the server
+generates, and read:
+
+- `operation`: the method and route pattern, or `unmatched`
+- `err.category`: `database`, `storage`, `network`, `timeout`, `canceled` or `other`
+- `err.sqlstate`: the PostgreSQL code, for example `42703` for a missing column
+- `err.http_status`: the answer of the object store
+- `err.types`: the Go types of the error chain
+
+### Rolling back
+
+A server also starts on a database that a newer release has migrated. It logs
+`database is newer than this server` and applies nothing. Release 4.17.1 and older
+cannot do this: they stop with `no migration found`.
+
 ### One-time Spring/Flyway database handoff
 
 The application runs every pending embedded migration before listening for

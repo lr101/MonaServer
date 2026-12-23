@@ -1,5 +1,3 @@
-import 'package:openapi/api.dart' as openapi;
-
 final class ReportIssueSubmission {
   const ReportIssueSubmission({
     required this.reporterUserId,
@@ -27,17 +25,6 @@ final class ReportIssueSubmission {
       message: message,
       targetId: userTarget ?? pinTarget,
       targetKind: userTarget == null && pinTarget != null ? 'pin' : null,
-    );
-  }
-
-  openapi.ReportDto toReportDto() {
-    final request = toRequest();
-    return openapi.ReportDto(
-      userId: request.userId,
-      report: request.report,
-      message: request.message,
-      targetId: request.targetId,
-      targetKind: request.targetKind,
     );
   }
 

@@ -3,15 +3,7 @@ name: Build and test Flutter app
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    paths:
-      - "flutter/**"
-      - "api/**"
-      - ".github/scripts/**"
-      - "scripts/**"
-      - "mise.toml"
-      - "codemagic.yaml"
-      - ".github/workflows/build-flutter.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -66,6 +58,9 @@ jobs:
 
       - name: Test Flutter app
         run: mise run flutter-test
+
+      - name: Test code that depends on the browser
+        run: mise run flutter-browser-test
 
       - name: Test generated Dart API client
         run: mise run flutter-api-test

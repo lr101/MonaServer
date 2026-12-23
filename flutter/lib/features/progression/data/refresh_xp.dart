@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/xp_gain_provider.dart';
@@ -21,7 +22,9 @@ Future<void> readXpBestEffort(
       await ref
           .read(userXpProvider(userId).future)
           .timeout(const Duration(seconds: 3));
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.xpRefresh, error, stack);
+    }
   }
 
   Future<void> readGroup(String id) async {
@@ -31,7 +34,9 @@ Future<void> readXpBestEffort(
       await ref
           .read(groupProgressionProvider(id).future)
           .timeout(const Duration(seconds: 3));
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.xpRefresh, error, stack);
+    }
   }
 
   await Future.wait([readUser(), if (groupId != null) readGroup(groupId)]);

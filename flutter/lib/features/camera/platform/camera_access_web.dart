@@ -49,7 +49,9 @@ Future<List<CameraDescription>> discoverCameras() async {
       unawaited(
         cameraRequest.then<void>(
           _stopStream,
-          onError: (Object _, StackTrace _) {},
+          onError: (Object _, StackTrace _) {
+            // ignore: silent_catch, the caller already received the timeout for this request
+          },
         ),
       );
       throw CameraException(

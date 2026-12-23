@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lrprojects/monaserver/internal/db"
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 type Job = db.DurableJob
@@ -394,7 +395,7 @@ func (w *Worker) Run(ctx context.Context) error {
 					w.handlersWG.Wait()
 					return ctx.Err()
 				}
-				w.cfg.Logger.Warn("durable job claim failed", "worker", w.cfg.WorkerID, "err", safeError(err))
+				w.cfg.Logger.Warn("durable job claim failed", safelog.Err(err))
 			} else {
 				for _, job := range claimed {
 					select {
@@ -408,7 +409,7 @@ func (w *Worker) Run(ctx context.Context) error {
 						defer w.handlersWG.Done()
 						defer func() { <-semaphore }()
 						if err := w.Process(ctx, job); err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
-							w.cfg.Logger.Warn("durable job processing failed", "worker", w.cfg.WorkerID, "job_id", job.ID, "kind", job.Kind, "err", safeError(err))
+							w.cfg.Logger.Warn("durable job processing failed", "kind", job.Kind, safelog.Err(err))
 						}
 					}(job)
 				}
@@ -489,24 +490,5 @@ func (w *Worker) Shutdown(ctx context.Context) error {
 		return err
 	case <-ctx.Done():
 		return ctx.Err()
-	}
-}
-
-func safeError(err error) string {
-	if err == nil {
-		return ""
-	}
-	value := strings.ToLower(strings.Join(strings.Fields(err.Error()), " "))
-	switch {
-	case strings.Contains(value, "deadline"), strings.Contains(value, "timeout"):
-		return "timeout"
-	case strings.Contains(value, "deadlock"), strings.Contains(value, "serialization"):
-		return "database_conflict"
-	case strings.Contains(value, "connection"), strings.Contains(value, "unavailable"), strings.Contains(value, "temporary"), strings.Contains(value, "try again"):
-		return "transient"
-	case strings.Contains(value, "invalid"):
-		return "invalid_request"
-	default:
-		return "worker_error"
 	}
 }
