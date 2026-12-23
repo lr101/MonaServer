@@ -130,6 +130,51 @@ void main() {
       expect(server.batched, hasLength(batches));
     });
 
+    for (final (name, failBatch, expected)
+        in <(String, void Function(), Matcher)>[
+          (
+            'a rejected batch is passed on',
+            () => server.missingBatchStatus = 403,
+            isA<BatchReadFailure>().having((e) => e.status, 'status', 403),
+          ),
+          (
+            'a missing batch item keeps the renewal error',
+            () => server.missingBatchStatus = 404,
+            isA<ApiException>().having((e) => e.code, 'code', 503),
+          ),
+          (
+            'an unreachable batch keeps the renewal error',
+            () => server.batchError = ApiException(500, 'batch'),
+            isA<ApiException>().having((e) => e.code, 'code', 503),
+          ),
+        ]) {
+      test('after a failed renewal $name', () async {
+        server.resolveError = ApiException(503, 'offline');
+        failBatch();
+        await expectLater(url(_original, _fullRenewal), throwsA(expected));
+        expect(server.batched, hasLength(1));
+      });
+    }
+
+    test('empty URLs count as missing', () async {
+      server
+        ..photos['pin'] = (servedPhoto('pin')
+          ..image = ''
+          ..imageThumbnail = '')
+        ..photos['update'] = (servedPhoto('update')..image = '')
+        ..batchUrls['pinImage:pin'] = 'https://images.test/original'
+        ..batchUrls['pinImageThumbnail:pin'] = '';
+      expect(await url(_update('update'), _fullRenewal), isNull);
+      expect(server.batched, isEmpty);
+      expect(
+        await url(_original, _fullRenewal),
+        'https://images.test/original',
+      );
+      expect(await url(_original, _thumbnailRenewal), isNull);
+      server.resolveError = ApiException(503, 'offline');
+      expect(await url(_original, _thumbnailRenewal), isNull);
+    });
+
     test('a later renewal recovers from a transient failure', () async {
       server
         ..photos['update'] = servedPhoto('update')
@@ -338,16 +383,81 @@ void main() {
       final library = container.read(photoLibraryProvider);
       await library.accept(servedPin('pin'), servedPhoto('pin'));
       server.photos['pin'] = servedPhoto('pin');
+      server.batchUrls['pinImage:pin'] = 'https://images.test/original';
       final history = library.refreshHistory('pin');
       final renewal = url(_original, _fullRenewal);
       final removal = library.changes.first.then((_) async {
         await Future<void>.microtask(() {});
         await library.removePins(['pin']);
       });
-      await Future.wait([history, renewal, removal]);
+      await Future.wait([history, removal]);
+      expect(await renewal, isNull);
+      expect(server.batched, isEmpty);
       final registry = container.read(suppliedImageUrlRegistryProvider);
       expect(registry.lookup(BatchReadKind.pinImage, 'pin'), isNull);
     });
+
+    test('a joined history returns the photo accepted meanwhile', () async {
+      final library = container.read(photoLibraryProvider);
+      await library.accept(servedPin('pin'), servedPhoto('update'));
+      server.photos['update'] = servedPhoto('update');
+      final history = library.refreshHistory('pin');
+      final renewal = url(_update('update'), _fullRenewal);
+      final accepted = library.changes.first.then((_) async {
+        await Future<void>.microtask(() {});
+        await library.accept(
+          servedPin('pin'),
+          servedPhoto('update', signature: 'accepted'),
+        );
+      });
+      await Future.wait([history, accepted]);
+      expect(
+        await renewal,
+        'https://images.test/update.png?signature=accepted',
+      );
+    });
+
+    test('a denied history never asks the batch for the pin', () async {
+      final library = container.read(photoLibraryProvider);
+      await library.accept(servedPin('pin'), servedPhoto('pin'));
+      server
+        ..historyError = ApiException(403, 'denied')
+        ..batchUrls['pinImage:pin'] = 'https://images.test/original';
+      final history = expectLater(
+        library.refreshHistory('pin'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(await url(_original, _fullRenewal), isNull);
+      await history;
+      expect(server.batched, isEmpty);
+    });
+
+    for (final (answer, prepare) in <(String, void Function())>[
+      ('photo', () => server.photos['pin'] = servedPhoto('pin')),
+      ('missing', () {}),
+      ('failed', () => server.resolveError = ApiException(503, 'offline')),
+    ]) {
+      test('a $answer answer after removal never asks the batch', () async {
+        final library = container.read(photoLibraryProvider);
+        await library.accept(servedPin('pin'), servedPhoto('pin'));
+        prepare();
+        server
+          ..batchUrls['pinImage:pin'] = 'https://images.test/original'
+          ..resolveGate = Completer();
+        final renewal = url(_original, _fullRenewal);
+        await Future<void>.delayed(Duration.zero);
+        await library.removePins(['pin']);
+        server.resolveGate!.complete();
+        expect(await renewal, isNull);
+        expect(server.batched, isEmpty);
+        expect(
+          container
+              .read(suppliedImageUrlRegistryProvider)
+              .lookup(BatchReadKind.pinImage, 'pin'),
+          isNull,
+        );
+      });
+    }
 
     test('a renewal finishing after removal publishes nothing', () async {
       final library = container.read(photoLibraryProvider);

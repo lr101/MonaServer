@@ -73,6 +73,10 @@ class _GalleryWalk {
   bool get complete => cursor == null;
 }
 
+class PhotoRevokedException implements Exception {
+  const PhotoRevokedException();
+}
+
 class PhotoLibrary {
   PhotoLibrary({
     required this.histories,
@@ -921,13 +925,8 @@ class PhotoLibrary {
     if (_closed) return Future.value();
     final pinId = _photos[photoId]?.pinId;
     final historyRequest = _historyRequests[pinId];
-    if (historyRequest != null) {
-      return historyRequest.then((photos) {
-        if (_photos[photoId] case final current?) {
-          publishRenewed(current.pinId, [current]);
-        }
-        return photos.where((p) => p.id == photoId).firstOrNull;
-      });
+    if (pinId != null && historyRequest != null) {
+      return _renewFromHistory(photoId, pinId, historyRequest);
     }
     final existing = _urlRequests[photoId];
     if (existing != null) return existing.future;
@@ -940,6 +939,31 @@ class PhotoLibrary {
       scheduleMicrotask(_flushUrls);
     }
     return pending.future;
+  }
+
+  bool _revokedSince(int started, String photoId, String pinId) =>
+      !_photos.containsKey(photoId) && (_deletedPins[pinId] ?? 0) > started;
+
+  Future<PinPhotoDto?> _renewFromHistory(
+    String photoId,
+    String pinId,
+    Future<List<PinPhotoDto>> request,
+  ) async {
+    final started = _revision;
+    try {
+      await request;
+    } catch (_) {
+      if (_revokedSince(started, photoId, pinId)) {
+        throw const PhotoRevokedException();
+      }
+      rethrow;
+    }
+    if (_revokedSince(started, photoId, pinId)) {
+      throw const PhotoRevokedException();
+    }
+    final current = _photos[photoId];
+    if (current != null) publishRenewed(current.pinId, [current]);
+    return current;
   }
 
   Future<void> _flushUrls() async {
@@ -964,6 +988,12 @@ class PhotoLibrary {
         final resolvedByPin = <String, List<PinPhotoDto>>{};
         final changedPhotos = <PinPhotoDto>[];
         for (final id in batch) {
+          if (_revokedSince(started, id, results[id]?.pinId ?? id)) {
+            requests[id]!.completeError(const PhotoRevokedException());
+            _urlRequests.remove(id);
+            _urlsInFlight.remove(id);
+            continue;
+          }
           if (!results.containsKey(id)) {
             requests[id]!.completeError(
               StateError('Photo resolution unavailable'),
@@ -1009,7 +1039,13 @@ class PhotoLibrary {
         await _persist({for (final id in affected) id: history(id)});
       } catch (e, s) {
         for (final id in batch) {
-          if (!requests[id]!.isCompleted) requests[id]!.completeError(e, s);
+          if (!requests[id]!.isCompleted) {
+            final revoked = _revokedSince(started, id, id);
+            requests[id]!.completeError(
+              revoked ? const PhotoRevokedException() : e,
+              s,
+            );
+          }
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }

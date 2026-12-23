@@ -22,6 +22,8 @@ class ImageUrlServer extends ApiClient {
   final histories = <String>[];
   Object? resolveError;
   Object? batchError;
+  Object? historyError;
+  int missingBatchStatus = 404;
   Completer<void>? resolveGate;
   Completer<void>? historyGate;
 
@@ -65,7 +67,7 @@ class ImageUrlServer extends ApiClient {
               'id': i.id,
               'status': batchUrls.containsKey('${i.kind.value}:${i.id}')
                   ? 200
-                  : 404,
+                  : missingBatchStatus,
               'imageUrl': batchUrls['${i.kind.value}:${i.id}'],
             },
         ],
@@ -75,6 +77,7 @@ class ImageUrlServer extends ApiClient {
       final pinId = path.split('/').reversed.elementAt(1);
       histories.add(pinId);
       await historyGate?.future;
+      if (historyError case final error?) throw error;
       return _json([
         for (final photo in photos.values)
           if (photo.pinId == pinId) photo.toJson(),

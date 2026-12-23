@@ -6,6 +6,8 @@ import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart'
     show ImageDownloadException;
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/photo_library.dart'
+    show PhotoRevokedException;
 import 'package:drift/drift.dart' show DriftWrappedException;
 import 'package:flutter/painting.dart' show NetworkImageLoadException;
 import 'package:flutter/services.dart';
@@ -27,6 +29,7 @@ FailureCategory? classifyFailure(Object error) => switch (error) {
   ImageDownloadException(statusCode: 404) => null,
   ImageDownloadException(:final statusCode) => _classifyStatus(statusCode),
   BatchReadDisposedException() ||
+  PhotoRevokedException() ||
   InvalidRefreshCredentialsException() ||
   NetworkImageLoadException() ||
   TimeoutException() ||
