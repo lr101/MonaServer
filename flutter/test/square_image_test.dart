@@ -15,7 +15,7 @@ void main() {
   late SuppliedImageUrlRegistry registry;
   late BatchReadCoalescer batch;
   late PinImageSources sources;
-  var historyRequests = 0;
+  var renewals = 0;
   setUp(() {
     PaintingBinding.instance.imageCache.clear();
     cache = PinImageTestCache()..install();
@@ -31,24 +31,23 @@ void main() {
           ),
       ],
     );
-    historyRequests = 0;
+    renewals = 0;
     sources = PinImageSources(
       registry: registry,
       batch: batch,
       namespace: 'session',
-      getPhotos: (id) async {
-        historyRequests++;
-        return [
-          PinPhotoDto(
-            id: 'photo',
-            pinId: id,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            imageThumbnail: 'https://example.test/renewed.png',
-            image: 'https://example.test/full.png',
-            isOriginal: false,
-          ),
-        ];
+      renewPhoto: (id) async {
+        renewals++;
+        if (id != 'photo') return null;
+        return PinPhotoDto(
+          id: id,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          imageThumbnail: 'https://example.test/renewed.png',
+          image: 'https://example.test/full.png',
+          isOriginal: false,
+        );
       },
     );
   });
@@ -135,7 +134,7 @@ void main() {
       full: 'https://example.test/full.png',
     );
     expect(cache.urls, ['https://example.test/thumb.png']);
-    expect(historyRequests, 0);
+    expect(renewals, 0);
   });
   testWidgets('falls back from a failed thumbnail to the full photo', (
     tester,
@@ -152,7 +151,7 @@ void main() {
       'https://example.test/full.png',
     ]);
     expect(find.byType(RawImage), findsOneWidget);
-    expect(historyRequests, 0);
+    expect(renewals, 0);
   });
   testWidgets('renews expired photo metadata and displays the new image', (
     tester,
@@ -170,7 +169,7 @@ void main() {
       'https://example.test/expired-full.png',
       'https://example.test/renewed.png',
     ]);
-    expect(historyRequests, 1);
+    expect(renewals, 1);
     expect(find.byType(RawImage), findsOneWidget);
   });
   testWidgets('stops automatic retries and keeps a missing tile tappable', (
@@ -211,7 +210,7 @@ void main() {
       registry: registry,
       batch: batch,
       namespace: 'new-session',
-      getPhotos: (_) async => [],
+      renewPhoto: (_) async => null,
     );
     await mount(
       tester,
@@ -233,17 +232,15 @@ void main() {
         registry: registry,
         batch: batch,
         namespace: 'session',
-        getPhotos: (id) async => [
-          PinPhotoDto(
-            id: 'photo',
-            pinId: id,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            image: renewed,
-            imageThumbnail: renewed,
-            isOriginal: false,
-          ),
-        ],
+        renewPhoto: (id) async => PinPhotoDto(
+          id: id,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          image: renewed,
+          imageThumbnail: renewed,
+          isOriginal: false,
+        ),
       );
       await mount(tester, photoId: 'photo', thumb: expired, full: expired);
       expect(cache.urls, contains(renewed));

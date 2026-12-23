@@ -70,7 +70,7 @@ PinImageSources createTestImageSources() {
     registry: registry,
     batch: batch,
     namespace: 'widget-test',
-    getPhotos: (_) async => [],
+    renewPhoto: (_) async => null,
   );
 }
 

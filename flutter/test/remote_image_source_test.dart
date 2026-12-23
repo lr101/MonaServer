@@ -49,7 +49,7 @@ void main() {
         pins: PinImageSources(
           registry: registry,
           batch: batch,
-          getPhotos: (_) async => [],
+          renewPhoto: (_) async => null,
           namespace: 'login',
         ),
         registry: registry,
@@ -86,7 +86,7 @@ void main() {
       final pins = PinImageSources(
         registry: registry,
         batch: batch,
-        getPhotos: (_) async => [],
+        renewPhoto: (_) async => null,
         namespace: 'login',
       );
       final sources = RemoteImageSources(

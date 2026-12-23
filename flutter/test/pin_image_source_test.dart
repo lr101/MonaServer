@@ -9,11 +9,11 @@ void main() {
   late SuppliedImageUrlRegistry registry;
   late BatchReadCoalescer batch;
   final reads = <BatchReadKind>[];
-  var histories = 0;
+  var renewals = 0;
   late PinImageSources sources;
   setUp(() {
     reads.clear();
-    histories = 0;
+    renewals = 0;
     registry = SuppliedImageUrlRegistry();
     batch = BatchReadCoalescer(
       window: Duration.zero,
@@ -34,19 +34,18 @@ void main() {
       registry: registry,
       batch: batch,
       namespace: 'session-1',
-      getPhotos: (pinId) async {
-        histories++;
-        return [
-          PinPhotoDto(
-            id: 'update',
-            pinId: pinId,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            image: 'https://storage.test/full',
-            imageThumbnail: 'https://storage.test/thumb',
-            isOriginal: false,
-          ),
-        ];
+      renewPhoto: (photoId) async {
+        renewals++;
+        if (photoId != 'update') return null;
+        return PinPhotoDto(
+          id: photoId,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          image: 'https://storage.test/full',
+          imageThumbnail: 'https://storage.test/thumb',
+          isOriginal: false,
+        );
       },
     );
   });
@@ -56,7 +55,7 @@ void main() {
   });
 
   test(
-    'uses existing thumbnail metadata without a batch or history request',
+    'uses existing thumbnail metadata without a batch or renewal request',
     () async {
       registry.register(
         BatchReadKind.pinImageThumbnail,
@@ -72,7 +71,7 @@ void main() {
       ));
       expect(image?.url, 'https://storage.test/thumb?signature=old');
       expect(reads, isEmpty);
-      expect(histories, 0);
+      expect(renewals, 0);
     },
   );
   for (final attempt in [0, 1]) {
@@ -93,7 +92,7 @@ void main() {
         attempt: attempt,
       ));
       expect(image?.url, 'https://storage.test/fresh?signature=new');
-      expect(histories, 0);
+      expect(renewals, 0);
       expect(reads, isEmpty);
     });
   }
@@ -114,7 +113,7 @@ void main() {
       attempt: 3,
     ));
     expect((await sources.resolve(stale))?.url, 'https://storage.test/thumb');
-    expect(histories, 1);
+    expect(renewals, 1);
     expect(reads, isEmpty);
   });
 
@@ -153,7 +152,7 @@ void main() {
         )))?.url,
         'https://storage.test/full',
       );
-      expect(histories, 1);
+      expect(renewals, 1);
       expect(reads, isEmpty);
     },
   );
@@ -204,26 +203,24 @@ void main() {
       attempt: 2,
     ));
     expect(image?.url, 'https://storage.test/thumb');
-    expect(histories, 1);
+    expect(renewals, 1);
   });
-  test('failed history renewal can recover on a later request', () async {
+  test('failed photo renewal can recover on a later request', () async {
     var calls = 0;
     final recovering = PinImageSources(
       registry: registry,
       batch: batch,
       namespace: 'session',
-      getPhotos: (id) async {
+      renewPhoto: (id) async {
         if (++calls == 1) throw StateError('offline');
-        return [
-          PinPhotoDto(
-            id: 'update',
-            pinId: id,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            image: 'https://storage.test/recovered',
-            isOriginal: false,
-          ),
-        ];
+        return PinPhotoDto(
+          id: id,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          image: 'https://storage.test/recovered',
+          isOriginal: false,
+        );
       },
     );
     const request = (
@@ -256,7 +253,6 @@ void main() {
         registry: registry,
         batch: batch,
         namespace: 'session-1',
-        getPhotos: (_) async => const [],
         renewPhoto: (id) async {
           if (id == 'pin-missing') return null;
           if (id == 'pin-err') throw StateError('resolve failed');

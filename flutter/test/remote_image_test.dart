@@ -631,17 +631,15 @@ void main() {
       registry: pins.registry,
       batch: pins.batch,
       namespace: pins.namespace,
-      getPhotos: (id) async => [
-        PinPhotoDto(
-          id: 'photo',
-          pinId: id,
-          contributorUsername: 'a',
-          observedAt: DateTime(2026),
-          isOriginal: false,
-          image: 'https://test/renewed',
-          imageThumbnail: 'https://test/thumb',
-        ),
-      ],
+      renewPhoto: (id) async => PinPhotoDto(
+        id: id,
+        pinId: 'pin',
+        contributorUsername: 'a',
+        observedAt: DateTime(2026),
+        isOriginal: false,
+        image: 'https://test/renewed',
+        imageThumbnail: 'https://test/thumb',
+      ),
     );
     await mount(tester);
     await frames(tester);
@@ -945,7 +943,6 @@ void main() {
           registry: pins.registry,
           batch: pins.batch,
           namespace: pins.namespace,
-          getPhotos: (_) async => const [],
           renewPhoto: (id) async => PinPhotoDto(
             id: id,
             pinId: 'pin-same-path',
@@ -1000,7 +997,6 @@ void main() {
         registry: pins.registry,
         batch: pins.batch,
         namespace: pins.namespace,
-        getPhotos: (_) async => const [],
         renewPhoto: (id) async {
           renewCalls++;
           final photo = PinPhotoDto(
@@ -1092,7 +1088,7 @@ void main() {
                 },
               ),
               namespace: pins.namespace,
-              getPhotos: (_) async => const [],
+              renewPhoto: (_) async => null,
             ),
           ),
         ],
