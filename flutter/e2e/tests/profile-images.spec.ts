@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 test.describe.configure({ mode: 'serial' });
 let pinId: string;
@@ -231,6 +232,7 @@ test('expired photo URLs renew and load instead of leaving placeholders', async 
   const data = JSON.parse(readFileSync(dataPath(), 'utf8'));
   let galleryPages = 0;
   let resolveCalls = 0;
+  const renewed: string[] = [];
   let expired = 0;
   const loaded = new Set<string>();
   await page.route('**/api/v2/gallery/photos**', async (route) => {
@@ -250,6 +252,7 @@ test('expired photo URLs renew and load instead of leaving placeholders', async 
   });
   await page.route('**/api/v2/photos/resolve', async (route) => {
     resolveCalls++;
+    renewed.push(...route.request().postDataJSON().photoIds);
     await route.continue();
   });
   await page.route('**/*browser_expired=1', async (route) => {
@@ -263,8 +266,9 @@ test('expired photo URLs renew and load instead of leaving placeholders', async 
   await expect.poll(() => loaded.size, { timeout: 20_000 }).toBeGreaterThanOrEqual(12);
   expect(expired).toBeGreaterThan(0);
   expect(galleryPages).toBeGreaterThan(0);
-  expect(resolveCalls, 'nearby URL renewals should share bounded batches').toBeLessThan(6);
   expect(resolveCalls).toBeGreaterThan(0);
+  expect(new Set(renewed).size, 'each photo renews once').toBe(renewed.length);
+  expect(resolveCalls, 'nearby URL renewals should share batches').toBeLessThanOrEqual(renewed.length / 2);
   await expect(page.getByRole('tabpanel').getByRole('button').first()).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: info.outputPath('profile-renewed.png') });
 });

@@ -1,9 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 type E2eData = {
   username: string;

@@ -1,7 +1,8 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 test.skip(process.env.E2E_VISUAL_CAPTURE !== '1', 'Set E2E_VISUAL_CAPTURE=1 for the debug screenshot workflow');
 

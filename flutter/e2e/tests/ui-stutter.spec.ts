@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { cpus, hostname } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { startTrace, finishTrace } from '../performance/trace-capture';
 import { dataPath } from '../test-data-path.js';
 import { startFrameMonitor, summarizeFrames } from '../performance/frame-monitor.js';
+import { test } from '../local-test.js';
 
 declare global {
   interface Window {

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { devices, expect, test, type Page } from '@playwright/test';
+import { devices, expect, type Page } from '@playwright/test';
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 test.use({
   ...devices['Pixel 7'],
