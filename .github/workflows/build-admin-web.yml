@@ -43,11 +43,8 @@ jobs:
         with:
           install_args: node
 
-      - name: Test admin web app
-        working-directory: admin-web
-        run: |
-          npm ci --no-audit --no-fund
-          npm test
+      - name: Test and build admin web app
+        run: mise run admin-web-check
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

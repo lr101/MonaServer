@@ -123,10 +123,14 @@ run = "node scripts/checks/comments.mjs"
 description = "Remove comments that explain our own code"
 run = "node scripts/checks/comments.mjs --fix"
 
+[tasks.check-docs]
+description = "Fail when a document names a file, task or script that does not exist"
+run = "node scripts/checks/docs.mjs"
+
 [tasks.check-scripts]
 description = "Test the fixture seeder and the browser test helpers"
 run = ["node --test testdata/seed.test.mjs", "node --test flutter/e2e/test-data-path.test.js flutter/e2e/test-config.test.js flutter/e2e/static_server.test.mjs"]
 
 [tasks.check-repo]
 description = "Run the repository-wide checks that CI runs on every pull request"
-depends = ["check-unused", "check-versions", "check-comments", "check-scripts"]
+depends = ["check-unused", "check-versions", "check-comments", "check-docs", "check-scripts"]
