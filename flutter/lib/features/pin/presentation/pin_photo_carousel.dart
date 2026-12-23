@@ -78,22 +78,28 @@ class _PinPhotoCarouselState extends State<PinPhotoCarousel> {
       final target = _targetIndex();
       if (widget.initialPhotoId == null || target > 0) {
         _initialPhotoResolved = true;
-        _index = target;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || !_controller.hasClients) return;
-          _controller.jumpToPage(target);
-          widget.onPageChanged?.call(target);
-        });
+        _showPage(target);
       }
+    } else if (_index > 0) {
+      // Older photos can arrive after a gallery cached only the newest ones,
+      // so follow the visible photo to its new position.
+      final previous = oldWidget.photos.where((photo) => !photo.isOriginal);
+      final visibleId = previous.elementAtOrNull(_index - 1)?.id;
+      final target = _updates.indexWhere((photo) => photo.id == visibleId) + 1;
+      if (target > 0 && target != _index) _showPage(target);
     }
     if (_index >= _updates.length + 1) {
-      _index = 0;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (_controller.hasClients) _controller.jumpToPage(0);
-        widget.onPageChanged?.call(0);
-      });
+      _showPage(0);
     }
+  }
+
+  void _showPage(int target) {
+    _index = target;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      _controller.jumpToPage(target);
+      widget.onPageChanged?.call(target);
+    });
   }
 
   @override
