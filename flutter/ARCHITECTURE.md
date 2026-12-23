@@ -346,9 +346,8 @@ release compilation in independent jobs. Web compiles once, and its packaged
 image passes artifact/serving checks before that same image is published.
 Dependency and compiler caches reduce repeat setup/build work; see
 [BUILD_SPEED.md](../docs/BUILD_SPEED.md).
-Browser flow tests run locally through
-`mise run flutter-verify-web`; follow [AGENTS.md](AGENTS.md) and the local stack
-guide first. The [browser image probe](test/browser/README.md) covers browser
+Browser flow tests run in CI and locally
+through `mise run e2e`. The [browser image probe](test/browser/README.md) covers browser
 image-processing behavior. Report what actually ran and any unavailable services
 or device capabilities; test-file presence is not release evidence.
 

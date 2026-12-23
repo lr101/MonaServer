@@ -371,11 +371,7 @@ test('loads pins for a public group opened through group search', async ({ page 
   const groupName = data.publicUnjoinedGroupName;
   const groupId = data.publicUnjoinedGroupId;
   if (!groupName || !groupId) {
-    test.skip(
-      true,
-      'requires the reusable testdata fixture; source testdata/.env.test before running E2E',
-    );
-    return;
+    throw new Error('The fixture has no public group the viewer has not joined; run the tests with mise run e2e');
   }
 
   await login(page, data);

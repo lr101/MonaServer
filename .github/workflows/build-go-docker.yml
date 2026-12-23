@@ -19,6 +19,9 @@ concurrency:
   group: go-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  MISE_AUTO_INSTALL: "false"
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest

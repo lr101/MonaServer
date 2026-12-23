@@ -2,9 +2,8 @@
 
 ## Local development
 
-Use the pinned tools in `mise.toml`. For Go, start the database and object store
-once using [AGENT_LOCAL_STACK.md](AGENT_LOCAL_STACK.md), then run `mise run run`
-with the local runtime environment. `mise run build` reuses Go's compiler and
+Use the pinned tools in `mise.toml`. For Go, `mise run stack` starts the server with a
+seeded database and object store. `mise run build` reuses Go's compiler and
 module caches. Do not routinely clear them.
 
 For Flutter, use `mise run flutter-run -- -d chrome` or a connected device ID
@@ -43,8 +42,7 @@ The Dart regeneration check runs when API sources, the generated client, or its
 workflow change (and on manual dispatch). It uses checksum-verified OpenAPI
 Generator 7.9.0, matching `flutter/api/.openapi-generator/VERSION`.
 
-Go host tests use setup-go's cache, keyed by dependencies and the validation
-workflow so the old publish-only job's empty cache cannot remain an exact hit.
+Go host tests cache modules and build output, keyed by `mise.toml` and `go.sum`.
 Docker has a separate compiled-package cache at `/root/.cache/go-build`; the composite cache action injects/extracts it because
 BuildKit's `gha` layer exporter does not export cache mounts. Cache keys include
 OS, architecture, build inputs, and commit, with restore prefixes for reuse

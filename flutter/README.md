@@ -87,45 +87,10 @@ smoke-tests the image, and publishes the same image without rebuilding it.
 `docker/Dockerfile` remains the standalone source-to-image build. See
 [`../docs/BUILD_SPEED.md`](../docs/BUILD_SPEED.md) for cache and timing details.
 
-### Browser verification and Playwright MCP
+### Browser tests
 
-For changes that affect the web UI or startup path, first start the disposable
-PostGIS, RustFS, and Go API stack and seed its reusable scenarios from the
-repository root:
-
-```bash
-test -f .env.test || cp .env.test.example .env.test
-# Replace the placeholder values in .env.test with local-only values.
-# Follow docs/AGENT_LOCAL_STACK.md to start the native test services.
-TEST_API_URL=http://127.0.0.1:8081 mise run testdata-seed
-```
-
-The check builds `flutter/build/web`, starts a static file server on port 4173,
-and verifies login and the Groups screen against the configured API origin.
-The reusable accounts, groups, pins,
-likes, and scenario IDs are documented in [`../testdata/README.md`](../testdata/README.md)
-and generated under ignored `testdata/` files. The default test API is
-loopback-only; set `TESTDATA_ALLOW_REMOTE_API=1` only when intentionally using
-a disposable remote test API. The Playwright fallback setup has its separate
-`E2E_ALLOW_REMOTE_API=1` opt-in.
-
-The root `.mcp.json` registers Playwright MCP. For an interactive agent
-session, build and serve the app, then navigate the MCP browser to
-`http://localhost:4173/`:
-
-```bash
-E2E_API_URL=http://127.0.0.1:8081 mise run flutter-build-web
-cd flutter/e2e && npm ci && npm run install:browsers
-node static_server.mjs
-```
-
-Enable Flutter web accessibility by activating the `Enable accessibility`
-control before using DOM locators. Log in as `stickitviewer` and use the
-scenario groups from `testdata/scenarios.json` to inspect joined, public
-unjoined, private, and empty states. GitHub Actions performs the build and
-artifact checks but does not run this browser E2E suite; agents run it locally
-when UI behavior needs verification. See `flutter/AGENTS.md` for the
-agent-specific workflow.
+`mise run e2e` builds the web app, starts a disposable server and runs the
+Playwright tests. See [the local stack guide](../docs/AGENT_LOCAL_STACK.md).
 
 ### Optional: API generator setup
 The shared OpenAPI contract lives at `../api/openapi.yaml` when these commands run from `flutter/`.

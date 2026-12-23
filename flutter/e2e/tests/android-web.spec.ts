@@ -2,7 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { devices, expect, test, type Page } from '@playwright/test';
 import { dataPath } from '../test-data-path.js';
 
-test.skip(process.env.E2E_ANDROID_WEB !== '1', 'Browser checks of Android-facing shared UI; opt in with E2E_ANDROID_WEB=1');
 test.use({
   ...devices['Pixel 7'],
   actionTimeout: 15_000,
@@ -87,7 +86,10 @@ test('touch capture, draft rotation and save reach the local API', async ({ page
   const selectAll = page.getByRole('button', { name: 'Select all', exact: true });
   const done = page.getByRole('button', { name: 'Done', exact: true });
   await expect(done).toBeVisible();
-  if (await selectAll.isVisible()) await selectAll.tap();
+  await expect(async () => {
+    if (await selectAll.isVisible()) await selectAll.tap({ timeout: 2_000 });
+    await expect(page.getByRole('button', { name: 'All active', exact: true })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await done.tap();
   await page.getByRole('tab', { name: 'Camera', exact: true }).tap();
   await expect(page.locator('video')).toBeVisible({ timeout: 30_000 });

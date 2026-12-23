@@ -25,7 +25,7 @@ mise run build
 The Go module and its detailed setup instructions are in [`go-server/`](go-server/README.md).
 The OpenAPI contract is in [`api/openapi.yaml`](api/openapi.yaml).
 For disposable database, object storage, API, and browser testing, use the
-native services in [`docs/AGENT_LOCAL_STACK.md`](docs/AGENT_LOCAL_STACK.md).
+script described in [`docs/AGENT_LOCAL_STACK.md`](docs/AGENT_LOCAL_STACK.md).
 
 To work on the Flutter app, install the pinned toolchain and Flutter packages
 from the repository root:
@@ -47,23 +47,11 @@ Build the app with:
 ```bash
 mise run flutter-build-web
 mise run flutter-build-apk
-E2E_API_URL=http://127.0.0.1:8081 mise run flutter-verify-web
 ```
 
-For local checks:
-
-```bash
-cd flutter
-dart run build_runner build
-flutter analyze --no-fatal-infos --no-fatal-warnings
-```
-
-[`mise.toml`](mise.toml) pins Go, Flutter, Node.js and the API tooling. The same checks are available from the
-repository root as `mise run flutter-analyze`, `mise run flutter-test`, and
-`mise run flutter-api-test`; use `mise run flutter-build-web` for a release web
-build. Use `mise run flutter-verify-web` when a web UI or startup change needs
-browser-level validation; the complete workflow is documented in
-[`flutter/AGENTS.md`](flutter/AGENTS.md).
+[`mise.toml`](mise.toml) pins Go, Flutter, Node.js and the API tooling, and
+defines every check. `mise tasks` lists them. Browser tests run with
+`mise run e2e`; see [`docs/AGENT_LOCAL_STACK.md`](docs/AGENT_LOCAL_STACK.md).
 
 The web build uses Flutter's `--wasm` mode. Flutter emits a Wasm build and a
 JavaScript fallback into the same `build/web` directory, and the generated
@@ -89,8 +77,8 @@ and the `app_config` environment group before enabling the workflow.
 
 - `flutter/`: Flutter app, platform projects, assets, and generated Dart API client
 - `flutter/e2e/`: Playwright tests and MCP browser configuration for Flutter web
-- `testdata/`: disposable integration stack, fixture scenarios, and seed command
-- `docs/AGENT_LOCAL_STACK.md`: agent runbook for Compose and Dockerless local services
+- `testdata/`: fixture accounts, scenarios, and seed command
+- `docs/AGENT_LOCAL_STACK.md`: how to run the browser tests and a local test stack
 - `docs/KNOWLEDGEBASE.md`: cross-component implementation notes and documentation index
 - `go-server/`: server module, database migrations, tests, and container image
 - `api/`: OpenAPI sources and bundled contract

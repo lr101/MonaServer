@@ -4,8 +4,6 @@ import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { dataPath } from '../test-data-path.js';
 
-// Opt in: this creates 100 real photo objects in the disposable API fixture.
-test.skip(process.env.E2E_PROFILE_IMAGES !== '1', 'Set E2E_PROFILE_IMAGES=1 for the image stress suite');
 test.describe.configure({ mode: 'serial' });
 let pinId: string;
 let api: string;
