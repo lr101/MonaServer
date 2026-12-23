@@ -292,6 +292,50 @@ func (q *Queries) GetGroupXP(ctx context.Context, id pgtype.UUID) (int32, error)
 	return group_xp, err
 }
 
+const getVisibleGroupsByIDs = `-- name: GetVisibleGroupsByIDs :many
+SELECT g.id,
+       (g.visibility = 0 OR EXISTS (
+           SELECT 1
+           FROM members m
+           WHERE m.group_id = g.id
+             AND m.user_id = $1
+             AND m.is_deleted = FALSE
+       )) AS visible
+FROM groups g
+WHERE g.is_deleted = FALSE
+  AND g.id = ANY($2::uuid[])
+`
+
+type GetVisibleGroupsByIDsParams struct {
+	ViewerID pgtype.UUID   `json:"viewer_id"`
+	Ids      []pgtype.UUID `json:"ids"`
+}
+
+type GetVisibleGroupsByIDsRow struct {
+	ID      pgtype.UUID `json:"id"`
+	Visible pgtype.Bool `json:"visible"`
+}
+
+func (q *Queries) GetVisibleGroupsByIDs(ctx context.Context, arg GetVisibleGroupsByIDsParams) ([]GetVisibleGroupsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getVisibleGroupsByIDs, arg.ViewerID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetVisibleGroupsByIDsRow
+	for rows.Next() {
+		var i GetVisibleGroupsByIDsRow
+		if err := rows.Scan(&i.ID, &i.Visible); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const groupExistsByName = `-- name: GroupExistsByName :one
 SELECT EXISTS (SELECT 1 FROM groups WHERE name = $1 AND is_deleted = FALSE)
 `

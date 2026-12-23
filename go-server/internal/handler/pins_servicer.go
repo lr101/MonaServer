@@ -107,9 +107,13 @@ func (s *PinsServicer) GetPinImagesByIds(ctx context.Context, ids []string, grou
 	for _, p := range pins {
 		dto := pinToDto(p)
 		if withImage {
-			imgURL, _ := s.pin.ImageURL(ctx, p.ID)
-			if imgURL != nil {
+			if imgURL, _ := s.pin.ImageURL(ctx, p.ID); imgURL != nil {
 				dto.Image = *imgURL
+			}
+			if p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+				if thumbURL, _ := s.pin.ThumbnailImageURLFast(ctx, p.ID, true); thumbURL != nil {
+					dto.ImageThumbnail = *thumbURL
+				}
 			}
 		}
 		items = append(items, dto)
@@ -202,6 +206,7 @@ func (s *PinsServicer) GetPin(ctx context.Context, pinID string, withImage bool)
 	result := pinDTOtoDto(dto)
 	if !withImage {
 		result.Image = ""
+		result.ImageThumbnail = ""
 	} else {
 		imgURL, _ := s.pin.ImageURL(ctx, id)
 		if imgURL != nil {
@@ -398,6 +403,11 @@ func (s *PinsServicer) Sync(ctx context.Context, since time.Time) (genserver.Imp
 		if imgURL, _ := s.pin.ImageURL(ctx, p.ID); imgURL != nil {
 			dto.Image = *imgURL
 		}
+		if p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+			if thumbURL, _ := s.pin.ThumbnailImageURLFast(ctx, p.ID, true); thumbURL != nil {
+				dto.ImageThumbnail = *thumbURL
+			}
+		}
 		pinsByGroup[p.GroupID] = append(pinsByGroup[p.GroupID], dto)
 	}
 	groupUpdates := make([]genserver.SyncDtoGroupUpdatesInner, 0, len(groups.Groups))
@@ -451,23 +461,28 @@ func pinDTOtoDto(p *service.PinDTO) genserver.PinWithOptionalImageDto {
 	if p.Image != nil {
 		img = *p.Image
 	}
+	imgThumb := ""
+	if p.ImageThumbnail != nil {
+		imgThumb = *p.ImageThumbnail
+	}
 	imageBlurhash := ""
 	if p.ImageBlurhash != nil {
 		imageBlurhash = *p.ImageBlurhash
 	}
 	isGone := p.IsGone
 	return genserver.PinWithOptionalImageDto{
-		Id:            p.ID.String(),
-		CreationDate:  creationDate,
-		Latitude:      float32(p.Latitude),
-		Longitude:     float32(p.Longitude),
-		CreationUser:  p.UserID.String(),
-		GroupId:       p.GroupID.String(),
-		Title:         p.Title,
-		Description:   p.Description,
-		IsGone:        &isGone,
-		Image:         img,
-		ImageBlurhash: imageBlurhash,
+		Id:             p.ID.String(),
+		CreationDate:   creationDate,
+		Latitude:       float32(p.Latitude),
+		Longitude:      float32(p.Longitude),
+		CreationUser:   p.UserID.String(),
+		GroupId:        p.GroupID.String(),
+		Title:          p.Title,
+		Description:    p.Description,
+		IsGone:         &isGone,
+		Image:          img,
+		ImageThumbnail: imgThumb,
+		ImageBlurhash:  imageBlurhash,
 	}
 }
 

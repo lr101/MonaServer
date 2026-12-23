@@ -301,3 +301,21 @@ WHERE id = $1;
 UPDATE pins
 SET image_blurhash = $2, update_date = NOW()
 WHERE id = $1 AND is_deleted = FALSE;
+
+-- name: GetVisiblePinsForBatch :many
+SELECT p.id, p.image_blurhash
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND p.id = ANY(sqlc.arg('ids')::uuid[])
+  AND (
+      g.visibility = 0
+      OR EXISTS (
+          SELECT 1
+          FROM members m
+          WHERE m.group_id = g.id
+            AND m.user_id = sqlc.arg('caller_id')::uuid
+            AND m.is_deleted = FALSE
+      )
+  );

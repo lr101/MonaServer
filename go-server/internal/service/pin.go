@@ -46,18 +46,19 @@ func NewPin(q *db.Queries, obj PinObjectStore) *Pin {
 }
 
 type PinDTO struct {
-	ID            uuid.UUID  `json:"id"`
-	Latitude      float64    `json:"latitude"`
-	Longitude     float64    `json:"longitude"`
-	CreationDate  *time.Time `json:"creationDate,omitempty"`
-	UpdateDate    *time.Time `json:"updateDate,omitempty"`
-	Title         *string    `json:"title,omitempty"`
-	Description   *string    `json:"description,omitempty"`
-	UserID        uuid.UUID  `json:"userId"`
-	GroupID       uuid.UUID  `json:"groupId"`
-	IsGone        bool       `json:"isGone"`
-	Image         *string    `json:"image,omitempty"`
-	ImageBlurhash *string    `json:"imageBlurhash,omitempty"`
+	ID             uuid.UUID  `json:"id"`
+	Latitude       float64    `json:"latitude"`
+	Longitude      float64    `json:"longitude"`
+	CreationDate   *time.Time `json:"creationDate,omitempty"`
+	UpdateDate     *time.Time `json:"updateDate,omitempty"`
+	Title          *string    `json:"title,omitempty"`
+	Description    *string    `json:"description,omitempty"`
+	UserID         uuid.UUID  `json:"userId"`
+	GroupID        uuid.UUID  `json:"groupId"`
+	IsGone         bool       `json:"isGone"`
+	Image          *string    `json:"image,omitempty"`
+	ImageThumbnail *string    `json:"imageThumbnail,omitempty"`
+	ImageBlurhash  *string    `json:"imageBlurhash,omitempty"`
 }
 
 func (s *Pin) toDTO(ctx context.Context, p *db.Pin, withImage bool) *PinDTO {
@@ -70,6 +71,11 @@ func (s *Pin) toDTO(ctx context.Context, p *db.Pin, withImage bool) *PinDTO {
 	if withImage && s.obj != nil {
 		if u, _ := s.obj.PresignedGet(ctx, PinKey(p.ID)); u != "" {
 			out.Image = &u
+		}
+		if p.ImageBlurhash != nil {
+			if u, _ := s.obj.PresignedGet(ctx, PinThumbnailKey(PinKey(p.ID))); u != "" {
+				out.ImageThumbnail = &u
+			}
 		}
 	}
 	return out
@@ -347,6 +353,11 @@ func (s *Pin) ThumbnailImageURL(ctx context.Context, id uuid.UUID) (*string, err
 	}
 	imageKey := PinKey(id)
 	thumbnailKey := PinThumbnailKey(imageKey)
+	if s.q != nil {
+		if p, err := s.q.GetPinByID(ctx, id); err == nil && p != nil && p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+			return s.imageURLForKey(ctx, thumbnailKey)
+		}
+	}
 	thumbnail, available, _, err := s.ensurePinThumbnail(ctx, id, imageKey, false)
 	if err != nil {
 		return nil, err
@@ -356,6 +367,16 @@ func (s *Pin) ThumbnailImageURL(ctx context.Context, id uuid.UUID) (*string, err
 	}
 	s.ensureImageBlurhash(ctx, id, thumbnail)
 	return s.imageURLForKey(ctx, thumbnailKey)
+}
+
+func (s *Pin) ThumbnailImageURLFast(ctx context.Context, id uuid.UUID, hasBlurhash bool) (*string, error) {
+	if s.obj == nil {
+		return nil, nil
+	}
+	if hasBlurhash {
+		return s.imageURLForKey(ctx, PinThumbnailKey(PinKey(id)))
+	}
+	return s.ThumbnailImageURL(ctx, id)
 }
 
 func (s *Pin) BackfillThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string) (created, available bool, err error) {

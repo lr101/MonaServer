@@ -37,7 +37,7 @@ RUN flutter build web --wasm --release --no-pub --dart-define=API_HOST_FROM_PAGE
     test -s build/web/main.dart.js && test -s build/web/main.dart.mjs && test -s build/web/main.dart.wasm
 
 FROM nginx:1.31-alpine
-RUN mkdir -p /tmp/nginx/client /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi && \
+RUN mkdir -p /tmp/nginx/client /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi /tmp/nginx/cache && \
     chown -R nginx:nginx /tmp/nginx
 COPY --from=api-build /out/monaserver /app/monaserver
 COPY --from=api-build /out/backfill-thumbnails /app/backfill-thumbnails

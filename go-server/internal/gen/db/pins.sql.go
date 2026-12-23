@@ -396,6 +396,55 @@ func (q *Queries) GetPinPhotoByIdempotencyKey(ctx context.Context, arg GetPinPho
 	return i, err
 }
 
+const getVisiblePinsForBatch = `-- name: GetVisiblePinsForBatch :many
+SELECT p.id, p.image_blurhash
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND p.id = ANY($1::uuid[])
+  AND (
+      g.visibility = 0
+      OR EXISTS (
+          SELECT 1
+          FROM members m
+          WHERE m.group_id = g.id
+            AND m.user_id = $2::uuid
+            AND m.is_deleted = FALSE
+      )
+  )
+`
+
+type GetVisiblePinsForBatchParams struct {
+	Ids      []pgtype.UUID `json:"ids"`
+	CallerID pgtype.UUID   `json:"caller_id"`
+}
+
+type GetVisiblePinsForBatchRow struct {
+	ID            pgtype.UUID `json:"id"`
+	ImageBlurhash pgtype.Text `json:"image_blurhash"`
+}
+
+func (q *Queries) GetVisiblePinsForBatch(ctx context.Context, arg GetVisiblePinsForBatchParams) ([]GetVisiblePinsForBatchRow, error) {
+	rows, err := q.db.Query(ctx, getVisiblePinsForBatch, arg.Ids, arg.CallerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetVisiblePinsForBatchRow
+	for rows.Next() {
+		var i GetVisiblePinsForBatchRow
+		if err := rows.Scan(&i.ID, &i.ImageBlurhash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hardDeletePin = `-- name: HardDeletePin :exec
 DELETE FROM pins WHERE id = $1
 `

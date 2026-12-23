@@ -18,21 +18,17 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'image_repository.g.dart';
 
-Future<http.Response> _defaultImageHttpGet(
+Future<http.Response> _sendAbortableGet(
+  http.Client client,
   Uri uri,
   ImageRequestCancellation? cancellation,
 ) async {
-  final client = http.Client();
-  try {
-    final request = http.AbortableRequest(
-      'GET',
-      uri,
-      abortTrigger: cancellation?.whenCancelled,
-    );
-    return await http.Response.fromStream(await client.send(request));
-  } finally {
-    client.close();
-  }
+  final request = http.AbortableRequest(
+    'GET',
+    uri,
+    abortTrigger: cancellation?.whenCancelled,
+  );
+  return await http.Response.fromStream(await client.send(request));
 }
 
 class ImageRequestCancellation {
@@ -82,8 +78,22 @@ class ImageDownloadScheduler {
     : _maxConcurrent = maxConcurrent < 1 ? 1 : maxConcurrent;
 
   final int _maxConcurrent;
+  http.Client? _httpClient;
+  bool _closed = false;
   final Queue<Completer<void>> _waiting = Queue();
   int _active = 0;
+
+  http.Client get httpClient {
+    if (_closed) return http.Client();
+    return _httpClient ??= http.Client();
+  }
+
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    _httpClient?.close();
+    _httpClient = null;
+  }
 
   Future<T> run<T>(
     Future<T> Function() operation, {
@@ -198,11 +208,12 @@ class ImageRepository extends CacheImpl<ImageEntity>
   final String? Function(String)? getSuppliedImageUrl;
   final void Function(String, String)? invalidateSuppliedImageUrl;
   final bool Function()? isSessionCurrent;
-  final Future<http.Response> Function(Uri, ImageRequestCancellation?) _httpGet;
+  final Future<http.Response> Function(Uri)? _customHttpGet;
   final Duration httpTimeout;
   final Duration negativeTtlDuration;
   final int _maxMemoryCacheItems;
   final ImageDownloadScheduler _downloadScheduler;
+  final bool _ownsDownloadScheduler;
   @override
   final ImageType type;
 
@@ -217,6 +228,9 @@ class ImageRepository extends CacheImpl<ImageEntity>
   void dispose() {
     _disposed = true;
     db.session?.removeListener(dispose);
+    if (_ownsDownloadScheduler) {
+      _downloadScheduler.dispose();
+    }
     for (final request in _activeRequests.values) {
       request.abort.cancel();
       request.clearConsumers();
@@ -257,13 +271,12 @@ class ImageRepository extends CacheImpl<ImageEntity>
     ImageDownloadScheduler? downloadScheduler,
     super.maxItems,
     super.ttlDuration,
-  }) : _httpGet = httpGet == null
-           ? _defaultImageHttpGet
-           : ((uri, _) => httpGet(uri)),
-       _maxMemoryCacheItems = maxMemoryCacheItems < 1 ? 1 : maxMemoryCacheItems,
+  }) : _maxMemoryCacheItems = maxMemoryCacheItems < 1 ? 1 : maxMemoryCacheItems,
+       _ownsDownloadScheduler = downloadScheduler == null,
        _downloadScheduler =
            downloadScheduler ??
-           ImageDownloadScheduler(maxConcurrent: maxConcurrentDownloads) {
+           ImageDownloadScheduler(maxConcurrent: maxConcurrentDownloads),
+       _customHttpGet = httpGet {
     db.session?.onRevoke(dispose);
   }
 
@@ -281,7 +294,9 @@ class ImageRepository extends CacheImpl<ImageEntity>
     });
     try {
       if (attempt.isCancelled) throw const _ImageRequestCancelled();
-      final response = await _httpGet(uri, attempt);
+      final response = _customHttpGet != null
+          ? await _customHttpGet(uri)
+          : await _sendAbortableGet(_downloadScheduler.httpClient, uri, attempt);
       if (attempt.isCancelled) throw const _ImageRequestCancelled();
       return response;
     } catch (_) {
@@ -1205,7 +1220,9 @@ class ImageRepository extends CacheImpl<ImageEntity>
 
 final imageDownloadSchedulerProvider = Provider<ImageDownloadScheduler>((ref) {
   watchSession(ref);
-  return ImageDownloadScheduler();
+  final scheduler = ImageDownloadScheduler();
+  ref.onDispose(scheduler.dispose);
+  return scheduler;
 });
 
 @Riverpod(keepAlive: true)

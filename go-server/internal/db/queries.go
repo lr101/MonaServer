@@ -182,6 +182,22 @@ func (q *Queries) GetUserXPByIDs(ctx context.Context, ids []uuid.UUID) ([]UserXP
 	return records, nil
 }
 
+func (q *Queries) GetUsersProfilePictureByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	pgIDs := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.GetUsersProfilePictureByIDs(ctx, pgIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]bool, len(rows))
+	for _, row := range rows {
+		out[goUUID(row.ID)] = row.ProfilePictureExists
+	}
+	return out, nil
+}
+
 func userFromIDRow(r dbgen.GetUserByIDRow) *User {
 	var sb *uuid.UUID
 	if r.SelectedBatch.Valid {
@@ -531,6 +547,44 @@ func (q *Queries) GetGroupAvatarProgressionsByIDs(ctx context.Context, viewerID 
 		})
 	}
 	return records, nil
+}
+
+func (q *Queries) GetVisibleGroupsByIDs(ctx context.Context, viewerID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	pgIDs := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.GetVisibleGroupsByIDs(ctx, dbgen.GetVisibleGroupsByIDsParams{
+		ViewerID: pgUUID(viewerID),
+		Ids:      pgIDs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]bool, len(rows))
+	for _, row := range rows {
+		out[goUUID(row.ID)] = row.Visible.Valid && row.Visible.Bool
+	}
+	return out, nil
+}
+
+func (q *Queries) GetVisiblePinsForBatch(ctx context.Context, callerID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	pgIDs := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.GetVisiblePinsForBatch(ctx, dbgen.GetVisiblePinsForBatchParams{
+		Ids:      pgIDs,
+		CallerID: pgUUID(callerID),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]bool, len(rows))
+	for _, row := range rows {
+		out[goUUID(row.ID)] = row.ImageBlurhash.Valid && row.ImageBlurhash.String != ""
+	}
+	return out, nil
 }
 
 func (q *Queries) LockGroupForDelete(ctx context.Context, id uuid.UUID) (bool, error) {

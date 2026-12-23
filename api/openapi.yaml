@@ -3696,6 +3696,10 @@ components:
           example: https://storage.example.com/stick-it/1/1.png
           format: url
           type: string
+        imageThumbnail:
+          description: Signed URL for the small server-generated pin preview.
+          format: url
+          type: string
         imageBlurhash:
           description: Compact BlurHash placeholder for the pin image.
           maxLength: 16
