@@ -12,7 +12,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// GroupsServicer implements genserver.GroupsAPIServicer.
 type GroupsServicer struct {
 	group *service.Group
 	guard *service.Guard
@@ -85,8 +84,6 @@ func (s *GroupsServicer) AddGroup(ctx context.Context, dto genserver.CreateGroup
 		}
 		groupAdminID = id
 	}
-	// Authorization mirrors Kotlin GroupController.addGroup:
-	// hasAuthority('ADMIN') || isSameUser(groupAdmin).
 	if !ctxIsAdmin(ctx) && groupAdminID != uid {
 		return genserver.Response(http.StatusForbidden, nil), nil
 	}
@@ -336,7 +333,6 @@ func (s *GroupsServicer) GetGroupPinImage(ctx context.Context, groupID string) (
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-// strNilable returns nil for empty string, otherwise a pointer to the string.
 func strNilable(s string) *string {
 	if s == "" {
 		return nil

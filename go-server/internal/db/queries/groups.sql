@@ -1,5 +1,3 @@
--- Group + member queries.
-
 -- name: CreateGroup :exec
 INSERT INTO groups (id, name, description, link, visibility, admin_id, invite_url, creation_date, update_date)
 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW());
@@ -108,8 +106,6 @@ WHERE g.is_deleted = FALSE
 ORDER BY g.name
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
--- Members --
-
 -- name: AddMember :exec
 INSERT INTO members (group_id, user_id, creation_date, update_date)
 VALUES ($1, $2, NOW(), NOW())
@@ -151,8 +147,6 @@ ORDER BY points DESC, m.user_id;
 
 -- name: IsMember :one
 SELECT EXISTS (SELECT 1 FROM members WHERE group_id = $1 AND user_id = $2);
-
--- Delete log --
 
 -- name: ListDeletedGroupsAfter :many
 SELECT deleted_entity_id FROM delete_log

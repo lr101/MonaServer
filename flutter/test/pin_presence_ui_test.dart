@@ -1,5 +1,5 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
-import 'package:buff_lisa/features/pin/presentation/pin_presence_control.dart';
+import 'package:buff_lisa/features/pin/presentation/pin_presence_range.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -12,51 +12,6 @@ void main() {
     expect(isPinWithinPresenceRange(_position(50, 8), pin), isTrue);
     expect(isPinWithinPresenceRange(_position(50.001, 8), pin), isFalse);
     expect(isPinWithinPresenceRange(null, pin), isFalse);
-  });
-
-  testWidgets('presence action is enabled nearby and disabled when far away', (
-    tester,
-  ) async {
-    var toggled = false;
-    final pin = _pin();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: PinPresenceControl(
-            pin: pin,
-            userPosition: _position(50, 8),
-            isSaving: false,
-            onToggle: () => toggled = true,
-          ),
-        ),
-      ),
-    );
-
-    final nearbyButton = tester.widget<OutlinedButton>(
-      find.byType(OutlinedButton),
-    );
-    expect(nearbyButton.onPressed, isNotNull);
-    await tester.tap(find.text('Mark as gone'));
-    expect(toggled, isTrue);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: PinPresenceControl(
-            pin: pin,
-            userPosition: _position(50.001, 8),
-            isSaving: false,
-            onToggle: () => toggled = true,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Get within 50 m to update this pin'), findsOneWidget);
-    expect(
-      tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
-      isNull,
-    );
   });
 
   testWidgets('gone pin markers are grey and labeled for accessibility', (

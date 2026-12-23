@@ -12,8 +12,6 @@ import 'package:transparent_image/transparent_image.dart';
 
 import 'batch_read.dart';
 
-/// Keep the real package download, cache and decode pipeline; replace only HTTP
-/// and platform storage, which are unavailable in a VM widget test.
 class PinImageTestCache extends FileService {
   final urls = <String>[];
   final Map<String, int> statuses = {};
@@ -53,7 +51,6 @@ class PinImageTestCache extends FileService {
   }
 }
 
-/// Real resolver/cache with a local transport; no application bootstrap needed.
 PinImageSources createTestImageSources() {
   final registry = SuppliedImageUrlRegistry();
   final batch = BatchReadCoalescer(

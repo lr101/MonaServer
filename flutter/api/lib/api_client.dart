@@ -357,8 +357,6 @@ class ApiClient {
           return PinsSyncDto.fromJson(value);
         case 'ProfileProgressionDto':
           return ProfileProgressionDto.fromJson(value);
-        case 'RankingSearchDtoInner':
-          return RankingSearchDtoInner.fromJson(value);
         case 'RecoveryCompleteRequestDto':
           return RecoveryCompleteRequestDto.fromJson(value);
         case 'RefreshTokenRequestDto':

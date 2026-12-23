@@ -9,7 +9,6 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_map_tile_caching/flutter_map_tile_caching.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Platform caches are separate from the account's Drift rows.
 final clearPlatformCachesProvider = Provider<Future<void> Function()>((ref) {
   return () async {
     clearPinnedRemoteImages();
@@ -22,8 +21,7 @@ final clearPlatformCachesProvider = Provider<Future<void> Function()>((ref) {
   };
 });
 
-/// Resetting a store that was never created throws. There is nothing to erase
-/// then, and the error must not block logout or cache cleanup.
+// External: flutter_map_tile_caching throws when it resets a store that was never created.
 Future<void> _resetTileStore() async {
   final store = const FMTCStore('tileStore').manage;
   if (await store.ready) await store.reset();
@@ -48,8 +46,6 @@ class AccountCleanup {
     this.onCachesCleared,
   });
 
-  /// Forgets which remote changes were already downloaded. Without this, the
-  /// next incremental sync would skip everything the cleanup erased.
   final Future<void> Function()? resetSyncState;
   final void Function()? onCachesCleared;
 
@@ -57,8 +53,6 @@ class AccountCleanup {
   final Future<void> Function() clearPlatformCaches;
 
   Future<void> clearCaches() async {
-    // Include every table, including pin likes and retained offline pictures.
-    // A single transaction also waits for already-started local transactions.
     try {
       await Future.wait([
         ?resetSyncState?.call(),

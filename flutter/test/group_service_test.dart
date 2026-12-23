@@ -19,7 +19,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
-/// Exposes only the group entity of the details state.
 final groupDetailsReadyProvider = StreamProvider.autoDispose
     .family<GroupEntity?, String>((ref, groupId) {
       final controller = StreamController<GroupEntity?>();
@@ -193,33 +192,6 @@ void main() {
 
       expect(details.group?.groupId, 'group-id');
       expect(pendingProfile.hasListener, isFalse);
-    },
-  );
-
-  test(
-    'watching group metadata does not start an untracked network request',
-    () async {
-      final groupsApi = _FakeGroupsApi(_groupWithImages());
-      final container = ProviderContainer(
-        overrides: [
-          accountSessionProvider.overrideWithValue(AccountSession(true)),
-          userIdProvider.overrideWithValue('user-id'),
-          userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
-          groupRepositoryProvider.overrideWithValue(_FakeGroupRepository()),
-          groupApiProvider.overrideWithValue(groupsApi),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      final subscription = container.listen(
-        groupServiceProvider('group-id'),
-        (_, _) {},
-        fireImmediately: true,
-      );
-      addTearDown(subscription.close);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-
-      expect(groupsApi.getRequests, 0);
     },
   );
 
@@ -804,13 +776,6 @@ void main() {
     addTearDown(userGroupsSubscription.close);
     await container.read(userGroupServiceProvider.future);
 
-    final groupServiceSubscription = container.listen(
-      groupServiceProvider('group-id'),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(groupServiceSubscription.close);
-
     final readyProvider = groupDetailsReadyProvider('group-id');
     final firstRouteSubscription = container.listen(
       readyProvider,
@@ -946,13 +911,6 @@ void main() {
     addTearDown(userGroupsSubscription.close);
     await container.read(userGroupServiceProvider.future);
 
-    final groupSubscription = container.listen(
-      groupServiceProvider('group-id'),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(groupSubscription.close);
-
     final readyProvider = groupDetailsReadyProvider('group-id');
     final firstRouteSubscription = container.listen(
       readyProvider,
@@ -1019,7 +977,7 @@ Future<UserGroupService> _createService({
   final subscription = container.listen(userGroupServiceProvider, (_, _) {});
   addTearDown(subscription.close);
   await container.read(userGroupServiceProvider.future);
-  return container.read(userGroupServiceProvider.notifier);
+  return await container.read(userGroupServiceProvider.notifier);
 }
 
 Future<void> _nextEventLoop() => Future<void>.delayed(Duration.zero);
@@ -1072,7 +1030,7 @@ class _FakeGroupsApi extends GroupsApi {
   @override
   Future<GroupDto?> getGroup(String groupId) async {
     getRequests++;
-    return getGroupOverride == null ? group : getGroupOverride!();
+    return getGroupOverride == null ? group : await getGroupOverride!();
   }
 
   @override
@@ -1107,8 +1065,8 @@ class _FakePinsApi extends PinsApi {
   }) async {
     requests++;
     requestedPages.add(page);
-    if (getPinsPageOverride != null) return getPinsPageOverride!(page);
-    return getPinsOverride == null ? null : getPinsOverride!();
+    if (getPinsPageOverride != null) return await getPinsPageOverride!(page);
+    return getPinsOverride == null ? null : await getPinsOverride!();
   }
 }
 
@@ -1271,7 +1229,7 @@ class _FakeImageRepository implements IImageRepository {
     ImageRequestCancellation? cancellation,
   }) async {
     fetchIds.add(id);
-    return _completion?.future;
+    return await _completion?.future;
   }
 
   @override
@@ -1287,7 +1245,7 @@ class _FakeImageRepository implements IImageRepository {
   Future<Uint8List> overrideUrl(String id, String url, bool keepAlive) async {
     overrideIds.add(id);
     overrideUrls.add(url);
-    return _completion?.future ?? Uint8List(0);
+    return await _completion?.future ?? Uint8List(0);
   }
 
   @override

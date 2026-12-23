@@ -31,7 +31,6 @@ func (e *routerLoginLinkEnqueuer) EnqueueLoginLink(_ context.Context, _ *db.Quer
 	return &id, nil
 }
 
-// adminRoutePaths covers one route of every admin controller.
 var adminRoutePaths = []struct{ method, path string }{
 	{http.MethodGet, "/api/v3/admin/metrics"},
 	{http.MethodGet, "/api/v3/admin/users"},
@@ -85,7 +84,6 @@ func TestAdminRouterRejectsMutationsFromOtherWebsites(t *testing.T) {
 			t.Errorf("%s response allowed a cross-origin reader", name)
 		}
 	}
-	// Only the handler rejects the empty campaign.
 	if recorder := send(map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://admin.example"}); recorder.Code != http.StatusBadRequest {
 		t.Errorf("same-origin mutation = %d, want it to reach the handler", recorder.Code)
 	}
@@ -160,7 +158,6 @@ func TestAdminRouterManagesUsersWithoutLogin(t *testing.T) {
 		t.Fatalf("verified user = %#v", details)
 	}
 
-	// An explicit false filter differs from an omitted one.
 	var unverified, everyone genserver.AdminUserPageDto
 	f.send(http.MethodGet, "/api/v3/admin/users?verifiedEmail=false", "", http.StatusOK, &unverified)
 	f.send(http.MethodGet, "/api/v3/admin/users", "", http.StatusOK, &everyone)
@@ -217,7 +214,7 @@ func TestAdminRouterManagesCampaignsAndReports(t *testing.T) {
 	f.send(http.MethodPost, "/api/v3/admin/campaigns", `{}`, http.StatusBadRequest, nil)
 	f.send(http.MethodDelete, "/api/v3/admin/campaigns/"+campaign.Id, `{"expectedRevision":1}`, http.StatusNoContent, nil)
 
-	report, err := service.NewReportService(f.q).Submit(context.Background(), service.ReportSubmission{ReporterID: reporter, Body: "router report"})
+	report, err := service.NewReportService(f.q, service.ReportServiceConfig{}).Submit(context.Background(), service.ReportSubmission{ReporterID: reporter, Body: "router report"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
 	}

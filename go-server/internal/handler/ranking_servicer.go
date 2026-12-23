@@ -9,7 +9,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// RankingServicer implements genserver.RankingAPIServicer.
 type RankingServicer struct {
 	svc *service.Ranking
 }
@@ -64,22 +63,6 @@ func (s *RankingServicer) UserRanking(ctx context.Context, gid0, gid1, gid2 stri
 			},
 			RankNr: int32(r.RankNr),
 			Points: r.Points,
-		})
-	}
-	return genserver.Response(http.StatusOK, items), nil
-}
-
-func (s *RankingServicer) SearchRanking(ctx context.Context, search string, page, size int32) (genserver.ImplResponse, error) {
-	out, err := s.svc.SearchBoundaries(ctx, optStr(search), page, size)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	items := make([]genserver.RankingSearchDtoInner, 0, len(out))
-	for _, r := range out {
-		items = append(items, genserver.RankingSearchDtoInner{
-			AdminLevel: r.Level,
-			Name:       r.Name,
-			Gid:        r.Gid,
 		})
 	}
 	return genserver.Response(http.StatusOK, items), nil

@@ -17,9 +17,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// ReportServicer implements the legacy authenticated consumer report endpoint.
-// Persistence is completed before the optional SMTP notification and the
-// notification failure is intentionally ignored.
 type ReportServicer struct {
 	email   *service.Email
 	q       *db.Queries
@@ -42,16 +39,10 @@ func reportResponseWriter(ctx context.Context) (http.ResponseWriter, bool) {
 	return w, ok && w != nil
 }
 
-func NewReportServicer(email *service.Email, q *db.Queries, configs ...service.ReportServiceConfig) *ReportServicer {
-	return &ReportServicer{email: email, q: q, reports: service.NewReportService(q, configs...)}
+func NewReportServicer(email *service.Email, q *db.Queries, config service.ReportServiceConfig) *ReportServicer {
+	return &ReportServicer{email: email, q: q, reports: service.NewReportService(q, config)}
 }
 
-// CaptureReportRequest carries the normalized client address through the
-// generated consumer-servicer signature and retains the response writer for
-// quota headers. Mount it around the legacy report route after the
-// trusted-real-IP middleware. The generated controller passes Idempotency-Key
-// explicitly; the context value remains a compatibility fallback for direct
-// callers.
 func CaptureReportRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil && r.Body != http.NoBody {
@@ -76,9 +67,6 @@ func (s *ReportServicer) CreateReport(ctx context.Context, dto genserver.ReportD
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
-	// Keep the old direct, mail-only adapter behavior for deployments and unit
-	// callers that have not wired the additive report repository yet. Routed
-	// production calls always have q and an authenticated user context.
 	if s == nil || s.q == nil {
 		if caller, ok := ctxUserID(ctx); ok {
 			dtoUserID, err := uuid.Parse(strings.TrimSpace(dto.UserId))
@@ -88,8 +76,6 @@ func (s *ReportServicer) CreateReport(ctx context.Context, dto genserver.ReportD
 			if dtoUserID != caller {
 				return genserver.Response(http.StatusForbidden, nil), nil
 			}
-			// An authenticated request must never fall back to mail-only
-			// delivery when the report repository is unavailable.
 			return genserver.Response(http.StatusServiceUnavailable, nil), nil
 		}
 		if s == nil || s.email == nil {
@@ -111,9 +97,6 @@ func (s *ReportServicer) CreateReport(ctx context.Context, dto genserver.ReportD
 			return genserver.Response(http.StatusForbidden, nil), nil
 		}
 	} else {
-		// Preserve the old unknown-user response for direct generated-servicer
-		// callers, but require an authenticated identity before accepting a valid
-		// report. The routed endpoint always takes the authenticated branch.
 		candidate, lookupErr := s.q.GetUserByID(ctx, dtoUserID)
 		if lookupErr != nil {
 			return serviceErrResp(ctx, lookupErr), nil
@@ -150,17 +133,12 @@ func (s *ReportServicer) CreateReport(ctx context.Context, dto genserver.ReportD
 		return reportErrorResponse(ctx, err), nil
 	}
 	if s.email != nil {
-		// The report is already durable. SMTP availability must not change the
-		// successful persistence result or cause a retry to duplicate it.
 		_ = s.email.SendReport(ctx, user.Username, dto.Report, dto.Message)
 	}
 	_ = stored
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-// reportTargetFromDTO parses only client-supplied target identity. The report
-// service owns the target snapshot and deletion state once the submission is
-// persisted.
 func reportTargetFromDTO(dto genserver.ReportDto) (*uuid.UUID, *string, error) {
 	if dto.TargetId == nil {
 		if dto.TargetKind != nil {
@@ -198,21 +176,13 @@ func validLegacyReportFields(report, message string) bool {
 		strings.IndexByte(message, 0) < 0 && utf8.ValidString(message)
 }
 
-// AdminReportsServicer implements the v3 report inbox and review workflow.
 type AdminReportsServicer struct {
 	q       *db.Queries
 	reports *service.ReportService
 }
 
-func NewAdminReportsServicer(q *db.Queries, reports ...*service.ReportService) *AdminReportsServicer {
-	var reportService *service.ReportService
-	if len(reports) > 0 {
-		reportService = reports[0]
-	}
-	if reportService == nil {
-		reportService = service.NewReportService(q)
-	}
-	return &AdminReportsServicer{q: q, reports: reportService}
+func NewAdminReportsServicer(q *db.Queries, reports *service.ReportService) *AdminReportsServicer {
+	return &AdminReportsServicer{q: q, reports: reports}
 }
 
 func (s *AdminReportsServicer) ListAdminReports(ctx context.Context, cursor string, limit int32, status genserver.AdminReportStatus, search string) (genserver.ImplResponse, error) {

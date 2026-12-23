@@ -33,7 +33,7 @@ func RunMigrations(dsn string) error {
 	if err != nil {
 		return err
 	}
-	// golang-migrate uses scheme "pgx5://" — rewrite a normal postgres URL.
+	// External: golang-migrate selects its pgx driver by the pgx5:// scheme.
 	if len(dsn) > 11 && dsn[:11] == "postgres://" {
 		dsn = "pgx5://" + dsn[11:]
 	} else if len(dsn) > 14 && dsn[:14] == "postgresql://" {
@@ -47,6 +47,6 @@ func RunMigrations(dsn string) error {
 	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
 		return err
 	}
-	_ = pgx.ErrNilConfig // keep import
+	_ = pgx.ErrNilConfig
 	return nil
 }

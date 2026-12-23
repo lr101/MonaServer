@@ -10,9 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// SessionAuthServicer revokes only the submitted credential owned by the
-// authenticated consumer. This is used when an exchanged link cannot be
-// admitted into the current Flutter session.
 type SessionAuthServicer struct{ security *service.AccountSecurity }
 
 func NewSessionAuthServicer(security *service.AccountSecurity) *SessionAuthServicer {

@@ -1034,6 +1034,6 @@ class _PauseImageTouch extends QueryInterceptor {
       if (!started.isCompleted) started.complete();
       await release.future;
     }
-    return executor.runUpdate(statement, args);
+    return await executor.runUpdate(statement, args);
   }
 }

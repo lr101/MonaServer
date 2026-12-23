@@ -7,15 +7,13 @@ import (
 	"github.com/lrprojects/monaserver/internal/config"
 )
 
-// TestViewLinkNoDoubleDomain verifies email links are built directly from the
-// canonical public web host, without a wrapper or duplicate domain.
 func TestViewLinkNoDoubleDomain(t *testing.T) {
 	cases := []struct {
 		host, route, token, want string
 	}{
 		{"https://app.example.com", "/public/recover/", "abc123",
 			"https://app.example.com/public/recover/abc123"},
-		{"https://app.example.com/", "/public/delete-account/", "tok", // trailing slash trimmed
+		{"https://app.example.com/", "/public/delete-account/", "tok",
 			"https://app.example.com/public/delete-account/tok"},
 		{"https://app.example.com", "/public/email-confirmation/", "xyz",
 			"https://app.example.com/public/email-confirmation/xyz"},
@@ -60,8 +58,6 @@ func TestViewLinkAddsHTTPSForBareWebHost(t *testing.T) {
 	}
 }
 
-// TestActionEmailRendersDirectLink verifies the layout embeds the direct link
-// (button + fallback) and greets the user, with no ?c= wrapper.
 func TestActionEmailRendersDirectLink(t *testing.T) {
 	const url = "https://app.example.com/public/recover/tok"
 	document := actionEmail(actionEmailData{
@@ -84,8 +80,6 @@ func TestActionEmailRendersDirectLink(t *testing.T) {
 	}
 }
 
-// TestActionEmailUsesAppOrange checks destructive emails use the shared app
-// accent and can surface an optional code.
 func TestActionEmailUsesAppOrange(t *testing.T) {
 	document := actionEmail(actionEmailData{
 		Heading: "Delete your account", Name: "bob",

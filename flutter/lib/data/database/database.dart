@@ -10,7 +10,6 @@ import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
 
-// Drift type converters
 class SeasonConverter extends TypeConverter<SeasonEntity, String> {
   const SeasonConverter();
   @override
@@ -127,7 +126,6 @@ class PinEntities extends Table with CacheTable {
   DateTimeColumn get lastSynced => dateTime().nullable()();
 }
 
-// Durable work is independent of the bounded display and image caches.
 @DataClassName('PendingPinCreateDb')
 class PendingPinCreates extends Table {
   TextColumn get pinId => text()();
@@ -211,11 +209,10 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => 11;
 
   static Future<void> _createPerformanceIndexes(Migrator m) async {
-    final pinCols = (await m.database
-            .customSelect('PRAGMA table_info(pin_entities)')
-            .get())
-        .map((row) => row.read<String>('name'))
-        .toSet();
+    final pinCols =
+        (await m.database.customSelect('PRAGMA table_info(pin_entities)').get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
     if (pinCols.contains('group_id')) {
       await m.database.customStatement(
         'CREATE INDEX IF NOT EXISTS idx_pin_entities_group_id ON pin_entities (group_id)',
@@ -226,11 +223,12 @@ class AppDatabase extends _$AppDatabase {
         'CREATE INDEX IF NOT EXISTS idx_pin_entities_creator ON pin_entities (creator)',
       );
     }
-    final groupCols = (await m.database
-            .customSelect('PRAGMA table_info(group_entities)')
-            .get())
-        .map((row) => row.read<String>('name'))
-        .toSet();
+    final groupCols =
+        (await m.database
+                .customSelect('PRAGMA table_info(group_entities)')
+                .get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
     if (groupCols.contains('user_is_member')) {
       await m.database.customStatement(
         'CREATE INDEX IF NOT EXISTS idx_group_entities_user_is_member ON group_entities (user_is_member)',

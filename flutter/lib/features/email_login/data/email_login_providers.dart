@@ -8,14 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:openapi/api.dart';
 
-/// Filled by composition before normal routing begins. A scrubbed reload has
-/// no callback token to replay.
 final emailLinkLaunchDataProvider = Provider<EmailLinkLaunchData?>(
   (ref) => null,
 );
 
-/// Populated when a login link is opened while the native app is already
-/// running. The initial-link provider above remains the cold-start payload.
 final runtimeEmailLinkLaunchDataProvider = StateProvider<EmailLinkLaunchData?>(
   (ref) => null,
 );
@@ -34,10 +30,6 @@ final emailLinkExchangePortProvider = Provider<EmailLinkExchangePort>(
 );
 
 final emailLoginCodeExchangePortProvider = Provider<EmailLoginCodeExchangePort>(
-  (ref) => ref.watch(publicAuthEmailLoginAdapterProvider),
-);
-
-final emailRecoveryPortProvider = Provider<EmailRecoveryPort>(
   (ref) => ref.watch(publicAuthEmailLoginAdapterProvider),
 );
 

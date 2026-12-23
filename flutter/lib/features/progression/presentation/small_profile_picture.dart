@@ -11,7 +11,6 @@ import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A compact, consistently sized user or group avatar.
 class SmallProfilePicture extends ConsumerWidget {
   const SmallProfilePicture.user({
     super.key,
@@ -91,8 +90,6 @@ class SmallProfilePicture extends ConsumerWidget {
 
   Widget _buildAvatar(AsyncValue<Uint8List?> image) {
     if (!loadImage && placeholderAvatar != null) return placeholderAvatar!;
-    // Keep compact avatars at the same outside size as the top-bar progress
-    // indicator, which reserves a 3 px margin around its image.
     final imageRadius = radius + 3;
     if (cachedImageOnly) {
       return RoundCachedImage(image: image.value, size: imageRadius);
@@ -101,15 +98,13 @@ class SmallProfilePicture extends ConsumerWidget {
   }
 }
 
-/// The XP ring and level badge reserved for the signed-in user's top bar.
 class UserXpAvatarIndicator extends StatelessWidget {
   const UserXpAvatarIndicator({
     super.key,
-    required XpLevelProgress progress,
+    required XpLevelProgress this.progress,
     required this.avatar,
     this.radius = 17,
-  }) : progress = progress,
-       level = null,
+  }) : level = null,
        fraction = null;
 
   const UserXpAvatarIndicator.public({

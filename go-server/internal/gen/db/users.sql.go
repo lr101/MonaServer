@@ -56,7 +56,6 @@ func (q *Queries) ConfirmUserEmail(ctx context.Context, id pgtype.UUID) error {
 }
 
 const createRefreshToken = `-- name: CreateRefreshToken :exec
-
 INSERT INTO refresh_token (id, token, user_id, creation_date, update_date, last_active_date)
 VALUES ($1, $2, $3, NOW(), NOW(), NOW())
 `
@@ -67,7 +66,6 @@ type CreateRefreshTokenParams struct {
 	UserID pgtype.UUID `json:"user_id"`
 }
 
-// Refresh tokens --
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, createRefreshToken, arg.ID, arg.Token, arg.UserID)
 	return err
@@ -179,7 +177,6 @@ func (q *Queries) GetUserByEmailConfirmationUrl(ctx context.Context, emailConfir
 }
 
 const getUserByID = `-- name: GetUserByID :one
-
 SELECT id, username, email, password, xp, description, profile_picture_exists,
        email_confirmed, failed_login_attempts, firebase_token,
        code, code_expiration, reset_password_url, reset_password_expiration,
@@ -218,7 +215,6 @@ type GetUserByIDRow struct {
 	AccountActivated        bool               `json:"account_activated"`
 }
 
-// User and refresh-token queries.
 func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error) {
 	row := q.db.QueryRow(ctx, getUserByID, id)
 	var i GetUserByIDRow

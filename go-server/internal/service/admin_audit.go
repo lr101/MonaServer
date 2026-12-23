@@ -17,8 +17,6 @@ var (
 	ErrInvalidAuditQuery = apperrors.New(http.StatusBadRequest, "invalid audit query")
 )
 
-// AdminAuditEvent is the secret-free audit projection. Details are always
-// copied and redacted before crossing this service boundary.
 type AdminAuditEvent struct {
 	ID         uuid.UUID
 	ActorID    *uuid.UUID

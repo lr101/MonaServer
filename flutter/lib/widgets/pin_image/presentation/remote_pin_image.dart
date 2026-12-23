@@ -7,10 +7,6 @@ import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pin-specific convenience adapter; all display and caching policy is shared.
-///
-/// A post saved on this device has no server URL until its upload finishes.
-/// Until then its original photo is shown from the durable upload outbox.
 class RemotePinImage extends ConsumerWidget {
   const RemotePinImage({
     super.key,
@@ -66,7 +62,6 @@ class RemotePinImage extends ConsumerWidget {
     );
   }
 
-  // Server URLs or photo updates belong to an uploaded pin.
   bool get _mayBeLocalDraft =>
       (photoId == null || photoId == pinId) &&
       (thumbnailUrl?.isEmpty ?? true) &&

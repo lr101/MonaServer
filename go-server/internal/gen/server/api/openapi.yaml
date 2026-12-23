@@ -1600,44 +1600,6 @@ paths:
       - token: []
       tags:
       - ranking
-  /api/v2/ranking/search:
-    get:
-      operationId: searchRanking
-      parameters:
-      - explode: true
-        in: query
-        name: search
-        required: false
-        schema:
-          type: string
-        style: form
-      - description: page number
-        explode: true
-        in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-        style: form
-      - description: page size. Defaults to 20
-        explode: true
-        in: query
-        name: size
-        required: false
-        schema:
-          default: 20
-          type: integer
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/rankingSearchDto"
-          description: "List of countries, states and counties"
-      summary: Search for a location
-      tags:
-      - ranking
   /api/v2/map:
     get:
       operationId: getMapInfo
@@ -5581,10 +5543,6 @@ components:
       items:
         $ref: "#/components/schemas/userRankingDto_inner"
       type: array
-    rankingSearchDto:
-      items:
-        $ref: "#/components/schemas/rankingSearchDto_inner"
-      type: array
     latitude:
       maximum: 90
       minimum: -90
@@ -6135,31 +6093,6 @@ components:
         points:
           minimum: 0
           type: integer
-      type: object
-    rankingSearchDto_inner:
-      example:
-        gid: DE
-        adminLevel: 0
-        name: Germany
-      properties:
-        adminLevel:
-          description: "0: Country, 1: State, 2: County/City"
-          example: 0
-          maximum: 2
-          minimum: 0
-          type: integer
-        name:
-          description: "Name of the country, state or county"
-          example: Germany
-          type: string
-        gid:
-          description: "ID of the country, state or county"
-          example: DE
-          type: string
-      required:
-      - adminLevel
-      - gid
-      - name
       type: object
     syncDto_groupUpdates_inner:
       description: A group and its respective pin changes

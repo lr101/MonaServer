@@ -14,8 +14,6 @@ import { createStaticServer } from './static_server.mjs';
 const flutterRoot = fileURLToPath(new URL('../', import.meta.url));
 const run = promisify(execFile);
 
-// A synthetic release bundle: the real generator and worker, with a bootstrap
-// that only records which build is running.
 async function writeBuild(root, build, { firstFrame = true } = {}) {
   const files = {
     'index.html': '<!doctype html><html><head><title>update probe</title></head>' +
@@ -36,7 +34,6 @@ async function writeBuild(root, build, { firstFrame = true } = {}) {
   await run('dart', ['run', 'tool/generate_offline_web.dart', root], { cwd: flutterRoot });
 }
 
-// Stands in for an HTTP cache or CDN that keeps answering with old bytes.
 function createServer(staticRoot, stale, staleHits) {
   const files = createStaticServer({ staticRoot });
   const handler = files.listeners('request')[0];
@@ -66,14 +63,12 @@ async function waitFor(condition) {
   }
 }
 
-// Polls across the reloads that an activated update performs.
 async function waitForBuild(page, build) {
   const deadline = Date.now() + 20_000;
   for (;;) {
     try {
       if (await page.evaluate(() => window.BUILD) === build) return;
     } catch {
-      // The page navigated between polls.
     }
     if (Date.now() > deadline) throw new Error(`Build ${build} did not load`);
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -104,7 +99,6 @@ test('an open app moves to a new deployment without mixing builds', { timeout: 1
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 20_000 });
     assert.equal(await page.evaluate(() => window.BUILD), 'A');
 
-    // A running app keeps its build while visible, then switches once hidden.
     await writeBuild(root, 'B', { firstFrame: false });
     await page.reload();
     assert.equal(await page.evaluate(() => window.BUILD), 'A');
@@ -114,8 +108,6 @@ test('an open app moves to a new deployment without mixing builds', { timeout: 1
     await hide(page);
     await waitForBuild(page, 'B');
 
-    // A cache that serves another build's file fails verification: the app
-    // stays on its complete current build instead of mixing files.
     await writeBuild(root, 'C');
     stale.set('/flutter_bootstrap.js', "window.BUILD = 'B';");
     await page.reload();
@@ -126,13 +118,10 @@ test('an open app moves to a new deployment without mixing builds', { timeout: 1
     assert.equal(await hasWaitingWorker(page), false);
     assert.equal(await page.evaluate(() => window.BUILD), 'B');
 
-    // Once the cache recovers, a page that has not drawn its first frame
-    // switches immediately.
     stale.clear();
     await page.reload();
     await waitForBuild(page, 'C');
 
-    // A visible running app offers the update and reloads only on request.
     await page.evaluate(() => {
       window.offers = 0;
       window.__stickItAppUpdate.subscribe(() => { window.offers += 1; });

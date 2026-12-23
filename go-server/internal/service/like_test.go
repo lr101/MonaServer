@@ -188,7 +188,6 @@ func TestLikeCreateOrUpdateAndCount(t *testing.T) {
 	})
 
 	t.Run("user likes aggregation", func(t *testing.T) {
-		// Re-enable a like so aggregation has data.
 		on := true
 		if _, err := like.CreateOrUpdate(ctx, pid, CreateLikeInput{
 			UserID: uid, Like: &on,

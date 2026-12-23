@@ -67,7 +67,6 @@ void main() {
                 body: DefaultTabController(
                   length: 1,
                   child: CustomAvatarScaffold(
-                    avatar: const AsyncData(null),
                     title: const Text('Profile'),
                     avatarBuilder: (avatar) => UserXpAvatarIndicator(
                       progress: progress,

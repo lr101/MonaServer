@@ -6,11 +6,9 @@ export const plural = (count, word) => `${full.format(count)} ${word}${count ===
 export const percent = (part, whole) => (whole ? `${Math.round((part / whole) * 100)}%` : '0%');
 export const date = (value) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '');
 export const dateTime = (value) => (value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '');
-// Daily metrics are UTC days.
 export const day = (value) => new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 export const words = (value) => { const text = String(value).replaceAll('_', ' '); return text[0].toUpperCase() + text.slice(1); };
 
-/** A round axis maximum with an even midpoint, never below 4. */
 export function axisMaximum(values) {
   const highest = Math.max(4, ...values);
   const step = 10 ** Math.floor(Math.log10(highest));

@@ -5,14 +5,13 @@ import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'user_repository.g.dart';
 
-abstract class IUserRepository implements CacheApi<UserEntity> {}
+abstract class IUserRepository implements CacheApi<UserEntity>;
 
-abstract class IUserLikeRepository implements CacheApi<UserLikeEntity> {}
+abstract class IUserLikeRepository implements CacheApi<UserLikeEntity>;
 
 class UserRepository extends CacheImpl<UserEntity> implements IUserRepository {
   final AppDatabase db;
@@ -99,7 +98,7 @@ class UserRepository extends CacheImpl<UserEntity> implements IUserRepository {
     final countExp = db.userEntities.isarId.count();
     final query = db.selectOnly(db.userEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override
@@ -211,7 +210,7 @@ class UserLikeRepository extends CacheImpl<UserLikeEntity>
     final countExp = db.userLikeEntities.isarId.count();
     final query = db.selectOnly(db.userLikeEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override

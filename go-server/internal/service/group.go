@@ -15,10 +15,8 @@ import (
 	"github.com/lrprojects/monaserver/internal/image"
 )
 
-// XP awarded for creating a group — mirrors XpType.CREATE_GROUP_XP.
 const CreateGroupXP = 10
 
-// Group service — mirrors GroupServiceImpl.
 type Group struct {
 	q    *db.Queries
 	obj  groupObjectStore
@@ -40,7 +38,6 @@ func NewGroup(q *db.Queries, obj *Object, user *User) *Group {
 	return group
 }
 
-// GroupDTO is the shape returned by group endpoints.
 type GroupDTO struct {
 	ID           uuid.UUID      `json:"id"`
 	Name         string         `json:"name"`
@@ -97,7 +94,6 @@ func (s *Group) toDTO(ctx context.Context, g *db.Group, withImages bool) (*Group
 	return out, nil
 }
 
-// CreateGroupInput mirrors CreateGroupDto.
 type CreateGroupInput struct {
 	Name         string    `json:"name"`
 	Description  *string   `json:"description,omitempty"`
@@ -287,7 +283,6 @@ func (s *Group) GetAdminUsername(ctx context.Context, id uuid.UUID) (string, err
 	return s.q.GetGroupAdminUsername(ctx, id)
 }
 
-// UpdateGroupInput mirrors UpdateGroupDto.
 type UpdateGroupInput struct {
 	Name         *string    `json:"name,omitempty"`
 	Description  *string    `json:"description,omitempty"`
@@ -409,7 +404,6 @@ func (s *Group) Delete(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// GroupsSync mirrors GroupsSyncDto.
 type GroupsSync struct {
 	Groups  []*GroupDTO `json:"groups"`
 	Deleted []uuid.UUID `json:"deleted"`
@@ -437,7 +431,6 @@ func (s *Group) toDTOWithPreloaded(ctx context.Context, g *db.Group, memberCount
 	return out
 }
 
-// Search mirrors getGroupsByIds.
 func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, withUser *bool, withImages bool, page int32, size int32, updatedAfter *time.Time, ids ...uuid.UUID) (*GroupsSync, error) {
 	if (withUser != nil && userID == nil) || (withUser == nil && userID != nil) {
 		return nil, apperrors.ErrBadRequest
@@ -476,7 +469,6 @@ func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, w
 	return &GroupsSync{Groups: out, Deleted: deleted}, nil
 }
 
-// ProfileImageURL / PinImageURL return presigned URLs.
 func (s *Group) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
 	if _, err := s.Get(ctx, id); err != nil {
 		return nil, err
@@ -504,8 +496,6 @@ func (s *Group) PinImageURL(ctx context.Context, id uuid.UUID) (*string, error) 
 	}
 	return &u, nil
 }
-
-// helpers
 
 func randomAlpha(n int) string {
 	b := make([]byte, n)

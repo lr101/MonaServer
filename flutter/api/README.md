@@ -119,7 +119,6 @@ Class | Method | HTTP request | Description
 *PublicAuthApi* | [**requestEmailLink**](doc//PublicAuthApi.md#requestemaillink) | **POST** /api/v3/public/auth/email-link/request | Request a one-time email sign-in link
 *RankingApi* | [**getMapInfo**](doc//RankingApi.md#getmapinfo) | **GET** /api/v2/map |
 *RankingApi* | [**groupRanking**](doc//RankingApi.md#groupranking) | **GET** /api/v2/ranking/group |
-*RankingApi* | [**searchRanking**](doc//RankingApi.md#searchranking) | **GET** /api/v2/ranking/search | Search for a location
 *RankingApi* | [**userRanking**](doc//RankingApi.md#userranking) | **GET** /api/v2/ranking/user |
 *ReportApi* | [**createReport**](doc//ReportApi.md#createreport) | **POST** /api/v2/report | Report content
 *SessionAuthApi* | [**revokeOwnSession**](doc//SessionAuthApi.md#revokeownsession) | **POST** /api/v3/auth/session/revoke | Revoke the caller's submitted refresh credential
@@ -197,7 +196,6 @@ Class | Method | HTTP request | Description
  - [PinWithOptionalImageDto](doc//PinWithOptionalImageDto.md)
  - [PinsSyncDto](doc//PinsSyncDto.md)
  - [ProfileProgressionDto](doc//ProfileProgressionDto.md)
- - [RankingSearchDtoInner](doc//RankingSearchDtoInner.md)
  - [RecoveryCompleteRequestDto](doc//RecoveryCompleteRequestDto.md)
  - [RefreshTokenRequestDto](doc//RefreshTokenRequestDto.md)
  - [ReportDto](doc//ReportDto.md)

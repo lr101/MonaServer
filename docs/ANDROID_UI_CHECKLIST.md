@@ -12,7 +12,7 @@ outside this requested verification method.
 
 ### Android-facing browser checks
 
-`E2E_ANDROID_WEB=1` runs `flutter/e2e/tests/android-web.spec.ts` with a Pixel 7
+`mise run e2e -- android-web` runs `flutter/e2e/tests/android-web.spec.ts` with a Pixel 7
 browser profile, touch input, synthetic camera and browser geolocation. The
 latest complete run passed both journeys:
 

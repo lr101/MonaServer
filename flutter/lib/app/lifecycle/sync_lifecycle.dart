@@ -24,9 +24,6 @@ final syncCoordinatorProvider = Provider<SyncCoordinator>((ref) {
   return coordinator;
 });
 
-/// Owns app lifecycle, network connectivity, and pending-outbox observation;
-/// the provider owns the coordinator for this application scope. Detaching the
-/// widget pauses work without leaking listeners or timers.
 class AppSyncLifecycle extends ConsumerStatefulWidget {
   const AppSyncLifecycle({required this.child, super.key});
   final Widget child;
@@ -49,9 +46,6 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
     _coordinator = ref.read(syncCoordinatorProvider);
     _session = ref.listenManual(accountSessionProvider, (_, session) {
       if (session.isActive) {
-        // Arm the bootstrap barrier synchronously before child routes (such as
-        // MapTopBar) mount and issue duplicate per-resource REST requests.
-        // Isolated lifecycle tests may omit OpenAPI bootstrap overrides.
         try {
           if (ref.read(bootstrapSyncApiProvider) != null) {
             ref.read(bootstrapSeedCacheProvider).beginBootstrap();
@@ -68,9 +62,7 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
         final hasPending = next.value?.isNotEmpty == true;
         _coordinator.setHasPendingUploads(hasPending);
       }, fireImmediately: true);
-    } catch (_) {
-      // Isolated lifecycle tests may omit database/outbox overrides.
-    }
+    } catch (_) {}
 
     _attachConnectivity();
 
@@ -125,8 +117,6 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
   }
 
   void _automatically(Future<void> operation) {
-    // SyncState exposes failures to UI. Do not leak background Future errors or
-    // log request payloads, account identifiers or raw transport errors.
     unawaited(operation.catchError((Object _) {}));
   }
 

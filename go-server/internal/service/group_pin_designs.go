@@ -52,8 +52,6 @@ func (s *GroupPinDesignCatalogService) Get(ctx context.Context, groupID uuid.UUI
 	return mergeGroupPinDesignCatalog(stored, progress), nil
 }
 
-// GetMany loads pin design catalogs for a batch of groups in two indexed
-// queries instead of running per-group achievement metric aggregations.
 func (s *GroupPinDesignCatalogService) GetMany(ctx context.Context, groupIDs []uuid.UUID) (map[uuid.UUID]db.GroupPinDesignCatalog, error) {
 	out := make(map[uuid.UUID]db.GroupPinDesignCatalog, len(groupIDs))
 	if len(groupIDs) == 0 {
@@ -191,7 +189,6 @@ func (s *GroupPinDesignCatalogService) Update(ctx context.Context, groupID uuid.
 	return mergeGroupPinDesignCatalog(updatedCatalog, progress), nil
 }
 
-// Keep the earned style's emblem and normalize older catalog rows.
 func normalizeGroupPinDesign(design db.GroupPinDesign) db.GroupPinDesign {
 	design.Badge = db.DefaultGroupPinDesign(design.Style).Badge
 	design.Shadow = true

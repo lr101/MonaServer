@@ -169,8 +169,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(usersApi.claimedId, 3);
 
-    // Claiming the first milestone advances this track to its next unclaimed
-    // tier without moving through other achievement categories.
     expect(find.text('Collector'), findsOneWidget);
     expect(find.textContaining('Pins · 3 / 40'), findsOneWidget);
     expect(find.text('Keep going to unlock this reward'), findsNothing);

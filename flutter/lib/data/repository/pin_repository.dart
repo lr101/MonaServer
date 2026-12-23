@@ -8,7 +8,6 @@ import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:buff_lisa/util/core/fast_hash.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'pin_repository.g.dart';
@@ -123,7 +122,7 @@ class PinRepository extends CacheImpl<PinEntity> implements IPinRepository {
     final countExp = db.pinEntities.isarId.count();
     final query = db.selectOnly(db.pinEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override
@@ -454,7 +453,7 @@ class PinLikeRepository extends CacheImpl<PinLikeEntity>
     final countExp = db.pinLikeEntities.isarId.count();
     final query = db.selectOnly(db.pinLikeEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override

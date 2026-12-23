@@ -26,8 +26,6 @@ class _LogoutScreenState extends ConsumerState<LogoutScreen> {
     setState(() => _failed = false);
     try {
       if (widget.isCacheOnly) {
-        // The replacement session starts its own sync. Do not wait for it:
-        // being offline must not look like a failed cleanup.
         await ref.read(globalDataServiceProvider.notifier).clearCaches();
       } else {
         await ref.read(globalDataServiceProvider.notifier).logout();

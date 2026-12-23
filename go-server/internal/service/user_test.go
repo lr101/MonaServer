@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 )
@@ -138,7 +139,6 @@ func TestUserDelete(t *testing.T) {
 		if err := user.Delete(ctx, uid, 42); err != nil {
 			t.Fatalf("delete: %v", err)
 		}
-		// After deletion, user.Get should return not-found.
 		if _, err := user.Get(ctx, uid); err == nil {
 			t.Fatal("expected not-found after deletion")
 		}
@@ -614,7 +614,6 @@ func TestPublicRankingsHideSelectedBadgesWhenRequirementsNoLongerHold(t *testing
 		WHERE creator_id = $1 AND group_id <> $2`, likerID, groupID); err != nil {
 		t.Fatalf("remove group contributions: %v", err)
 	}
-	// Keep membership while revoking the selected badge's contribution requirement.
 	assertSelected(false)
 }
 

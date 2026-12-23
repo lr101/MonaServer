@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 
-/// Starts listening as soon as the app asks for its cold-start link, retaining
-/// links received while storage and the rest of the app are bootstrapping.
 final class NativeAppLinkSource {
   NativeAppLinkSource._() {
     _appLinks.uriLinkStream.listen(_receive, onError: (Object _) {});

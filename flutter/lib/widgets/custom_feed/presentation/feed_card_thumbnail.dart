@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Image-only profile-list card, with a thumbnail preview and full-size upgrade.
 class FeedCardThumbnail extends ConsumerWidget {
   const FeedCardThumbnail({
     super.key,
@@ -35,7 +34,7 @@ class FeedCardThumbnail extends ConsumerWidget {
                 'viewImage',
                 pathParameters: {'id': item.pinId},
                 queryParameters: {
-                  if (item.photoId != null) 'photo': item.photoId!,
+                  if (item.photoId != null) 'photo': item.photoId,
                 },
               ),
               child: RemotePinImage(

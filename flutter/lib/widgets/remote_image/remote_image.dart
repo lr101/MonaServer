@@ -22,11 +22,6 @@ class _PinnedImageStream {
   void release() => stream.removeListener(listener);
 }
 
-// cached_network_image 3.4.1's MultiImageStreamCompleter.addListener() omits a
-// frameCount > 1 guard and re-decodes cached static images whenever listener
-// count drops to 0 and rises back to 1 (e.g. tab remounts or scroll recycle).
-// Keeping one bounded listener per recently decoded image while it remains in
-// ImageCache avoids repeated full-image decodes without retaining evicted frames.
 final LinkedHashMap<Object, _PinnedImageStream> _pinnedImageStreams =
     LinkedHashMap<Object, _PinnedImageStream>();
 
@@ -96,7 +91,6 @@ void _pinDecodedImageStream(ImageProvider<Object> provider) {
   }
 }
 
-/// Releases listener pins held for recently decoded remote images.
 void clearPinnedRemoteImages() {
   final entries = _pinnedImageStreams.values.toList(growable: false);
   _pinnedImageStreams.clear();
@@ -128,7 +122,6 @@ bool _isSmallKind(BatchReadKind kind) =>
     kind == BatchReadKind.userImageSmall ||
     kind == BatchReadKind.groupImageSmall;
 
-/// One package cache for grids, full photographs and mutable avatars.
 class RemoteImage extends ConsumerWidget {
   const RemoteImage({
     super.key,
@@ -251,8 +244,6 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
         final nextObject = _urlObjectPath(nextUrl);
         final isSmall = _isSmallKind(key.kind);
 
-        // Signature-only rotations do not change decoded pixels. Skip
-        // provider invalidation and rebuilds when this stage is already ready.
         if (image.policy == RemoteImagePolicy.thumbnail) {
           if (_previewReady &&
               !_previewFailed &&
@@ -277,16 +268,12 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
           }
         }
 
-        // Sync may replace an ID-only avatar's URL after a successful load.
-        // Invalidate metadata, keeping the decoded package subtree in place.
         final invalidatePreview =
             image.policy == RemoteImagePolicy.thumbnail || isSmall;
         final invalidateFull =
             image.policy == RemoteImagePolicy.thumbnail || !isSmall;
         _invalidateAttempts(preview: invalidatePreview, full: invalidateFull);
         setState(() {
-          // Cancel a pending fallback as well as a terminal failure. Metadata
-          // can arrive between an error frame and its post-frame retry.
           if (invalidatePreview) {
             _previewGeneration++;
             _previewFailed = false;
@@ -357,8 +344,6 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
             },
             onFailed: () => setState(() => _previewFailed = true),
           ),
-        // Keep the decoded preview underneath until the full image is opaque.
-        // Own this fade here so the package cannot fade from an empty layer.
         AnimatedOpacity(
           opacity: _fullReady ? 1 : 0,
           duration: MediaQuery.disableAnimationsOf(context)
@@ -367,7 +352,6 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
           curve: Curves.easeOutCubic,
           onEnd: () {
             if (!_fullReady || _previewReleased) return;
-            // A zero-duration transition can finish during the widget build.
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted && _fullReady && !_previewReleased) {
                 setState(() => _previewReleased = true);
@@ -380,8 +364,6 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
             image: image,
             initialAttempt: 1,
             step: 2,
-            // Outer AnimatedOpacity already owns the cross-fade; disable the
-            // inner fade to avoid nesting two Opacity saveLayer FBOs.
             fadeInDuration: Duration.zero,
             placeholder: const SizedBox.expand(),
             errorWidget: const SizedBox.expand(),
@@ -484,7 +466,6 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     final provider = remoteImageProvider(source, cacheWidth: cacheWidth);
     final cache = PaintingBinding.instance.imageCache;
     void evictForKey(Object key) {
-      // Never evict an entry that already decoded successfully elsewhere.
       if (cache.statusForKey(key).keepAlive) return;
       _pinnedImageStreams.remove(key)?.release();
       cache.evict(key);
@@ -517,9 +498,6 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
           setState(() {
             _attempt += widget.step;
             _scheduled = false;
-            // CachedNetworkImageProvider equality compares cacheKey rather than
-            // url; remount so a renewed presigned URL for the same object path
-            // actually starts a fresh download.
             _loadGeneration++;
             _activeCacheKey = null;
           });
@@ -562,8 +540,6 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     final state = ref.watch(
       remoteImageSourceProvider((image: image.image, attempt: _attempt)),
     );
-    // Keep the package subtree mounted while metadata resolves. Replacing it
-    // with a plain Image here restarts its fade when the same URL returns.
     return LayoutBuilder(
       builder: (context, constraints) => state.when(
         loading: () => _displayedSource == null
@@ -589,8 +565,6 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
       _transitionBackdrop = _retainedProvider;
       _activeCacheKey = source.cacheKey;
     }
-    // Capture the preceding frame, never the newly decoded frame. Using the
-    // latter as the placeholder paints it above its own fade and makes it pop.
     final backdrop = _transitionBackdrop == null
         ? widget.placeholder
         : _providerImage(_transitionBackdrop!);

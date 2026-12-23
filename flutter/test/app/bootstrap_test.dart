@@ -16,8 +16,9 @@ void main() {
 
   test('accepts the configured backend when no override is supplied', () {
     expect(
-      AppConfiguration.fromEnvironment({'API_HOST': 'https://api.example/'})
-          .apiHost,
+      AppConfiguration.fromEnvironment({
+        'API_HOST': 'https://api.example/',
+      }, apiHostOverride: '').apiHost,
       'https://api.example',
     );
   });
@@ -44,8 +45,8 @@ void main() {
     test('rejects invalid API origin ${host ?? "missing"}', () {
       expect(
         () => AppConfiguration.fromEnvironment({
-          if (host != null) 'API_HOST': host,
-        }),
+          'API_HOST': ?host,
+        }, apiHostOverride: ''),
         throwsA(isA<AppConfigurationException>()),
       );
     });
@@ -56,6 +57,7 @@ void main() {
     (tester) async {
       var initialized = false;
       final app = await bootstrapApplication(
+        apiHostOverride: '',
         loadConfiguration: () async => {
           'API_HOST': 'https://user:secret@api.example',
         },
@@ -75,6 +77,7 @@ void main() {
     'initialization failure renders an error without exposing details',
     (tester) async {
       final app = await bootstrapApplication(
+        apiHostOverride: '',
         loadConfiguration: () async => {'API_HOST': 'https://api.example'},
         initialize: (_) async => throw StateError('secret refresh credential'),
       );
@@ -88,6 +91,7 @@ void main() {
     tester,
   ) async {
     final app = await bootstrapApplication(
+      apiHostOverride: '',
       loadConfiguration: () async => throw StateError('secret asset content'),
       initialize: (_) async => const Text('ready'),
     );
@@ -104,6 +108,7 @@ void main() {
       String? host;
       final pending =
           bootstrapApplication(
+            apiHostOverride: '',
             loadConfiguration: () async => {'API_HOST': 'https://api.example/'},
             initialize: (config) {
               host = config.apiHost;
@@ -130,6 +135,7 @@ void main() {
     );
     EmailLinkLaunchData? received;
     final app = await bootstrapApplication(
+      apiHostOverride: '',
       loadConfiguration: () async => {'API_HOST': 'https://api.example'},
       captureLaunchData: () async => launch,
       initializeWithLaunchData: (config, launchData) async {

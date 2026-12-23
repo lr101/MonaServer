@@ -35,7 +35,6 @@ class SeasonTile extends StatelessWidget {
       trailing: IconButton(
         icon: const Icon(Icons.info_outline),
         onPressed: () {
-          // Show more details about the season
           showDialog(
             context: context,
             builder: (context) {

@@ -35,7 +35,7 @@ func setupServices(t *testing.T) (*db.Queries, *Auth, *User, *Like, *Pin, *Group
 	_, q := setupPool(t)
 	tok := token.NewHelper("test-secret", time.Minute)
 	cfg := &config.Config{MaxLoginAttempts: 5, RefreshTokenExpiry: time.Hour}
-	authSvc := NewAuth(q, tok, cfg)
+	authSvc := NewAuth(q, tok, cfg, nil)
 	userSvc := NewUser(q, nil, tok, authSvc, nil)
 	likeSvc := NewLike(q)
 	pinSvc := NewPin(q, nil)
@@ -46,7 +46,6 @@ func setupServices(t *testing.T) (*db.Queries, *Auth, *User, *Like, *Pin, *Group
 	return q, authSvc, userSvc, likeSvc, pinSvc, groupSvc, memberSvc, rankSvc, guardSvc
 }
 
-// createTestUser signs up and returns the user ID.
 func createTestUser(t *testing.T, auth *Auth, username string) uuid.UUID {
 	t.Helper()
 	pair, err := auth.Signup(context.Background(), username, "password123", nil)
@@ -56,7 +55,6 @@ func createTestUser(t *testing.T, auth *Auth, username string) uuid.UUID {
 	return pair.UserID
 }
 
-// createTestGroup creates a public group and returns its ID.
 func createTestGroup(t *testing.T, group *Group, adminID uuid.UUID, name string) uuid.UUID {
 	t.Helper()
 	g, err := group.Create(context.Background(), CreateGroupInput{
@@ -70,7 +68,6 @@ func createTestGroup(t *testing.T, group *Group, adminID uuid.UUID, name string)
 	return g.ID
 }
 
-// createTestPin creates a pin and returns its ID.
 func createTestPin(t *testing.T, pin *Pin, userID, groupID uuid.UUID) uuid.UUID {
 	t.Helper()
 	dto, err := pin.Create(context.Background(), CreatePinInput{

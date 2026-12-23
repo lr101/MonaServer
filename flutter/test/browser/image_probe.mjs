@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../../build/image-probe', import.meta.url)));
-// Independently encoded 1x1 red PNG.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const mime = { '.js': 'application/javascript', '.mjs': 'application/javascript', '.wasm': 'application/wasm', '.html': 'text/html', '.png': 'image/png', '.json': 'application/json' };
 let target;
@@ -32,7 +31,6 @@ const app = createServer(async (req, res) => {
       return;
     }
     if (pathname === '/seed.png') { res.writeHead(200, { 'Content-Type': 'image/png' }).end(png); return; }
-    // The diagnostic entry point needs no third-party page scripts or config.
     if (pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end('<!doctype html><html><head><base href="/"></head><body><script src="flutter_bootstrap.js" async></script></body></html>');
@@ -97,7 +95,6 @@ try {
         assert.equal(apiRequests, expectedDownloads, 'Image URL requests');
         assert.equal(imageRequests, expectedDownloads, 'Cross-origin PNG downloads');
         if (mode === 'fresh') {
-          // Reopen the browser database and verify the images survive reload.
           await page.reload();
           await page.waitForFunction(() => document.body.hasAttribute('data-image-probe'), null, { timeout: 60000 });
           assert.equal(await page.getAttribute('body', 'data-image-probe'), 'passed');

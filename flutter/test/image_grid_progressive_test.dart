@@ -280,5 +280,6 @@ class _Library extends Fake implements PhotoLibrary {
   _Library({this.onRefresh});
   final Future<void> Function()? onRefresh;
   @override
-  Future<void> refreshGallery(PhotoScope scope) async => onRefresh?.call();
+  Future<void> refreshGallery(PhotoScope scope) async =>
+      await onRefresh?.call();
 }

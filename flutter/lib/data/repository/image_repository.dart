@@ -33,7 +33,6 @@ Future<http.Response> _defaultImageHttpGet(
   }
 }
 
-/// An owner cancels this when its image is no longer needed.
 class ImageRequestCancellation {
   final Completer<void> _completion = Completer<void>();
   final Set<void Function()> _listeners = {};
@@ -70,7 +69,6 @@ class _ImageWriteQueue {
   int pending = 0;
 }
 
-/// Bounds object downloads shared by every image repository in one session.
 class ImageDownloadScheduler {
   ImageDownloadScheduler({int maxConcurrent = 6})
     : _maxConcurrent = maxConcurrent < 1 ? 1 : maxConcurrent;
@@ -187,12 +185,6 @@ abstract class IImageRepository implements CacheApi<ImageEntity> {
 
 class ImageRepository extends CacheImpl<ImageEntity>
     implements IImageRepository {
-  /// A bounded stale-while-revalidate cache for remote image bytes.
-  ///
-  /// Missing images are represented by a TTL-bound empty row, transient
-  /// failures keep serving stale bytes, and only non-keep-alive rows count
-  /// toward the bounded eviction set. The database row is the source of
-  /// truth; Flutter's image cache is populated by the presentation layer.
   final AppDatabase db;
   final Future<String?> Function(String) getImageUrl;
   final String? Function(String)? getSuppliedImageUrl;
@@ -271,8 +263,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     Uri uri,
     ImageRequestCancellation? cancellation,
   ) async {
-    // Abort the transport on either owner cancellation or timeout. Awaiting
-    // transport completion keeps the scheduler permit occupied until it stops.
     final attempt = ImageRequestCancellation();
     void cancelAttempt() => attempt.cancel();
     cancellation?.addListener(cancelAttempt);
@@ -419,8 +409,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     });
   }
 
-  // --- DRIFT DB MAPPERS ---
-
   ImageEntitiesCompanion _toCompanion(ImageEntity entity) {
     return ImageEntitiesCompanion(
       cacheKey: Value(entity.cacheKey),
@@ -448,8 +436,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
       lastAccessedAt: data.lastAccessedAt,
     );
   }
-
-  // --- CACHE API ---
 
   @override
   Future<void> put(ImageEntity item) async {
@@ -534,8 +520,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     await _enqueuePrune();
   }
 
-  // --- DRIFT CACHE OPERATIONS ---
-
   @override
   Future<void> doDelete(int isarId) async {
     await (db.delete(db.imageEntities)..where(
@@ -598,7 +582,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
       ..where(db.imageEntities.type.equalsValue(type))
       ..addColumns([count]);
     final result = await query.getSingleOrNull();
-    return result?.read(count) ?? 0;
+    return await result?.read(count) ?? 0;
   }
 
   @override
@@ -713,8 +697,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
         .distinct();
   }
 
-  // --- NETWORK AND DB CACHE OPERATIONS ---
-
   @override
   Future<Uint8List?> fetchImage(
     String id,
@@ -729,7 +711,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (activeRequest != null &&
         !activeRequest.isCancelled &&
         activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
+      return await _joinActiveRequest(
         id,
         cacheKey,
         activeRequest,
@@ -749,7 +731,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
         if (_disposed) return null;
         final bytes = _readMemoryBytes(id)!;
         if (cachedImage.ttl.isAfter(now)) return bytes;
-        return _fetchWithDedup(
+        return await _fetchWithDedup(
           id,
           keepAlive,
           fallback: bytes,
@@ -764,7 +746,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
         await _touch(cachedImage, keepAlive: keepAlive);
         final suppliedUrl = getSuppliedImageUrl?.call(id);
         if (suppliedUrl == null || suppliedUrl.isEmpty) return null;
-        return _fetchWithDedup(
+        return await _fetchWithDedup(
           id,
           keepAlive,
           imageUrl: suppliedUrl,
@@ -775,7 +757,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
       }
     }
 
-    return _fetchWithDedup(
+    return await _fetchWithDedup(
       id,
       keepAlive,
       imageUrl: getSuppliedImageUrl?.call(id),
@@ -800,7 +782,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (activeRequest != null &&
         !activeRequest.isCancelled &&
         activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
+      return await _joinActiveRequest(
         id,
         cacheKey,
         activeRequest,
@@ -857,7 +839,11 @@ class ImageRepository extends CacheImpl<ImageEntity>
       if (image != null) return image;
     }
 
-    return _fetchAndCacheFromEndpoint(id, requestState, fallback: fallback);
+    return await _fetchAndCacheFromEndpoint(
+      id,
+      requestState,
+      fallback: fallback,
+    );
   }
 
   Future<Uint8List?> _fetchAndCacheFromUrl(
@@ -901,9 +887,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
   void _invalidateSuppliedImageUrl(String id, String url) {
     try {
       invalidateSuppliedImageUrl?.call(id, url);
-    } catch (_) {
-      // Invalidating a cached URL is best-effort; repository fallback continues.
-    }
+    } catch (_) {}
   }
 
   Future<Uint8List?> _fetchAndCacheFromEndpoint(
@@ -1016,8 +1000,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
         if (scheduled == null) return Uint8List(0);
         response = scheduled;
       } catch (_) {
-        // The exception can include the full presigned URI. Some callers do
-        // not await this cache refresh, so only propagate a sanitized error.
         throw Exception('Failed to override image.');
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -1054,8 +1036,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
   }
 
-  // --- ACCESS TRACKING AND PRUNING ---
-
   Future<void> _touch(ImageEntity entity, {bool? keepAlive}) async {
     final nextKeepAlive = keepAlive == true
         ? const Value<bool>(true)
@@ -1084,9 +1064,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     final cacheKey = _cacheKey(id);
     assert((contentVersion == null) != (replacementVersion == null));
     return _enqueueWrite(cacheKey, () async {
-      // A request can outlive logout or an account switch. Return the
-      // downloaded bytes to its caller, but never let an old session repopulate
-      // the shared byte/database cache after the session has changed.
       if (_disposed ||
           cancellation?.isCancelled == true ||
           (isSessionCurrent != null && !isSessionCurrent!())) {
@@ -1104,9 +1081,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
       if (!keepAlive) {
         final cachedImage = await _getByCacheKey(cacheKey);
         if (cachedImage?.keepAlive == true) {
-          // A refresh may replace the retained row it read, but not a newer
-          // retained image saved while its download was in flight. Access-only
-          // updates do not change image bytes or the expiry time.
           if (retainedImage == null ||
               retainedImage.ttl != cachedImage!.ttl ||
               !listEquals(retainedImage.image, cachedImage.image)) {
@@ -1215,8 +1189,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     return left.cacheKey.compareTo(right.cacheKey);
   }
 }
-
-// --- PROVIDERS ---
 
 final imageDownloadSchedulerProvider = Provider<ImageDownloadScheduler>((ref) {
   watchSession(ref);

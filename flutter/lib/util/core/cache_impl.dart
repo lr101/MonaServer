@@ -29,7 +29,6 @@ abstract class CacheImpl<T extends CacheEntity> implements CacheApi<T> {
   Future<List<T>> doGetSortedByHits();
 
   Future<void> _initialize() async {
-    // Let subclass fields finish initializing before touching the data source.
     await Future<void>.value();
     await startup();
   }

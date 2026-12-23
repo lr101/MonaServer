@@ -15,10 +15,8 @@ import (
 	"github.com/lrprojects/monaserver/internal/token"
 )
 
-// UsernameChangeTimeout mirrors UserServiceImpl.USERNAME_CHANGE_TIMEOUT.
 const UsernameChangeTimeout = 14 * 24 * time.Hour
 
-// UserUpdateInput captures the writable fields of UserUpdateDto.
 type UserUpdateInput struct {
 	Description        *string
 	Email              *string
@@ -30,7 +28,6 @@ type UserUpdateInput struct {
 	Username           *string
 }
 
-// UserUpdateResult mirrors UserUpdateResponseDto.
 type UserUpdateResult struct {
 	UserTokenDto      *TokenPair `json:"userTokenDto,omitempty"`
 	UserInfoDto       *UserInfo  `json:"userInfoDto"`
@@ -38,7 +35,6 @@ type UserUpdateResult struct {
 	ProfileImageSmall *string    `json:"profileImageSmall,omitempty"`
 }
 
-// UserInfo mirrors UserInfoDto.
 type UserInfo struct {
 	ID                    uuid.UUID      `json:"id"`
 	Username              string         `json:"username"`
@@ -53,7 +49,6 @@ type UserInfo struct {
 	IsMessagingRegistered *bool          `json:"isMessagingRegistered,omitempty"`
 }
 
-// ToPublicUserInfo hides sensitive fields for the public GET /users/{id} response.
 func ToPublicUserInfo(u *db.User) *UserInfo {
 	return &UserInfo{
 		ID:                   u.ID,
@@ -78,7 +73,6 @@ func toUserInfo(u *db.User) *UserInfo {
 	}
 }
 
-// User service — ports UserServiceImpl.
 type User struct {
 	q        *db.Queries
 	obj      userObjectStore
@@ -129,7 +123,6 @@ func (s *User) AvatarProgressions(ctx context.Context, ids []uuid.UUID) (map[uui
 	return progressions, nil
 }
 
-// Delete mirrors UserServiceImpl.deleteUser: verifies code + expiration and physically deletes the account.
 func (s *User) Delete(ctx context.Context, id uuid.UUID, code int) error {
 	var groupIDs, pinIDs []uuid.UUID
 	var objectKeys []string
@@ -216,7 +209,6 @@ func (s *User) Delete(ctx context.Context, id uuid.UUID, code int) error {
 	return nil
 }
 
-// ProfileImageURL returns a presigned URL or nil if no image / no object store.
 func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
 	u, err := s.q.GetUserByID(ctx, id)
 	if err != nil {
@@ -238,7 +230,6 @@ func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*
 	return &url, nil
 }
 
-// Update mirrors UserServiceImpl.updateUser.
 func (s *User) Update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*UserUpdateResult, error) {
 	var result *UserUpdateResult
 	err := s.q.InTxRetry(ctx, func(q *db.Queries) error {
@@ -320,9 +311,6 @@ func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 			return nil, ErrEmailDeliveryUnavailable
 		}
 		confirmUrl := randomURL()
-		// Keep the claim-aware mutation inside the caller-owned transaction.
-		// This also revokes capabilities bound to the previous address before
-		// the new confirmation URL is delivered.
 		if err := s.q.ChangeUserEmail(ctx, id, in.Email, &confirmUrl); err != nil {
 			return nil, err
 		}
@@ -443,22 +431,17 @@ func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 	}, nil
 }
 
-// Achievements returns the user's achievement progress.
 func (s *User) Achievements(ctx context.Context, id uuid.UUID) ([]db.UserAchievement, error) {
 	return s.q.ListUserAchievements(ctx, id)
 }
 
-// ClaimAchievement marks a user achievement as claimed.
 func (s *User) ClaimAchievement(ctx context.Context, id uuid.UUID, achievementID int32) error {
 	return s.q.ClaimUserAchievement(ctx, id, achievementID)
 }
 
-// LikedPins lists pins the user has liked.
 func (s *User) LikedPins(ctx context.Context, id uuid.UUID) ([]db.UserLikedPin, error) {
 	return s.q.ListUserLikedPins(ctx, id)
 }
-
-// ---- helpers ----
 
 func strPtr(s string) *string {
 	if s == "" {
@@ -471,7 +454,6 @@ func itoaCode(n int) string {
 	if n < 0 {
 		n = -n
 	}
-	// 6-digit zero-padded code like the Kotlin impl.
 	b := [6]byte{'0', '0', '0', '0', '0', '0'}
 	i := len(b) - 1
 	for n > 0 && i >= 0 {
@@ -482,9 +464,8 @@ func itoaCode(n int) string {
 	return string(b[:])
 }
 
-// randomURL is a short opaque slug used for recovery/confirmation URLs.
 func randomURL() string {
 	return uuid.NewString()
 }
 
-var _ = errors.New // keep errors import for future wrapping
+var _ = errors.New

@@ -13,7 +13,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mutex/mutex.dart';
@@ -27,7 +26,6 @@ class Camera extends ConsumerStatefulWidget {
     this.isActive = true,
   });
 
-  /// Kept for compatibility with older callers. It no longer changes the UI.
   @Deprecated('Photo updates now use the regular camera approval flow.')
   final bool pinPhotoMode;
   final bool isActive;
@@ -37,7 +35,6 @@ class Camera extends ConsumerStatefulWidget {
 }
 
 class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
-  // Keep these dimensions aligned with the compact row and the web app shell.
   static const double _compactPreviewWidthFraction = .4;
   static const double _compactPreviewPanelGap = 12;
   static const double _minimumPortraitPreviewHeight = 180;
@@ -175,7 +172,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
-    final galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
+    const galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
     final retryButton = onRetry == null
         ? null
         : SizedBox(
@@ -202,7 +199,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
           ? FilledButton.icon(
               onPressed: uploadFileImage,
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(galleryLabel),
+              label: const Text(galleryLabel),
             )
           : OutlinedButton.icon(
               onPressed: uploadFileImage,
@@ -211,7 +208,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                 side: BorderSide(color: colors.outline),
               ),
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(galleryLabel),
+              label: const Text(galleryLabel),
             ),
     );
     return _cameraDiscoveryStatus(
@@ -474,11 +471,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                                 child: Center(
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      controlRail,
-                                      if (groupSelector case final selector?)
-                                        selector,
-                                    ],
+                                    children: [controlRail, ?groupSelector],
                                   ),
                                 ),
                               ),
@@ -494,7 +487,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                 Expanded(child: previewLayer),
                 const SizedBox(height: 12),
                 controlRail,
-                if (groupSelector case final selector?) selector,
+                ?groupSelector,
                 const SizedBox(height: 5),
               ],
             );
@@ -761,9 +754,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
       }
 
       if (!mounted) return;
-      // Browser history can remove a pushed route without completing its
-      // Future. End capture when review opens; didChangeDependencies resumes
-      // the preview when the camera route becomes current again.
+      // External: browser history can remove a route without completing its Future.
       if (coords != null && !fromGallery) {
         unawaited(
           context.pushNamed<void>(
@@ -820,17 +811,14 @@ Widget cameraPreviewViewport(CameraController controller, {bool? isWeb}) {
             Size(constraints.maxWidth, constraints.maxHeight),
           );
           if (frameSize == Size.zero) return const SizedBox.shrink();
-          // Browser video is already upright. Keep its orientation and crop
-          // both platforms to the same centered 3:4 frame used on capture.
+          // External: browsers deliver camera video already upright.
           final sourceAspectRatio = useWebPreview
               ? previewSize!.width / previewSize.height
               : cameraPreviewAspectRatio(
                   sensorAspectRatio: value.aspectRatio,
                   orientation: value.deviceOrientation,
                 );
-          // The browser video already uses object-fit: cover. Keep its
-          // platform view at the visible frame's actual size instead of
-          // scaling the HTML view with a FittedBox.
+          // External: camera_web renders its video with object-fit: cover.
           final preview = useWebPreview
               ? KeyedSubtree(
                   key: const ValueKey('camera-platform-preview'),

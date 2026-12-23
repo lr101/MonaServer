@@ -1,8 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Lightweight GPU-composited route transition that avoids Flutter's default
-/// [ZoomPageTransitionsBuilder] full-screen `saveLayer` and secondary-route
-/// scaling over heavy layers like `FlutterMap`.
 class FastPageTransitionsBuilder extends PageTransitionsBuilder {
   const FastPageTransitionsBuilder();
 
@@ -27,9 +24,6 @@ class FastPageTransitionsBuilder extends PageTransitionsBuilder {
   @override
   Duration get reverseTransitionDuration => kReverseTransitionDuration;
 
-  /// Explicitly disables secondary-route transitions so underlying routes
-  /// (such as the live map) are never re-rasterized or `saveLayer`-scaled
-  /// while another route pushes on top.
   @override
   DelegatedTransitionBuilder? get delegatedTransition => null;
 

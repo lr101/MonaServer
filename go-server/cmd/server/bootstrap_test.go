@@ -24,7 +24,6 @@ func (presignMockStore) GetIfExists(context.Context, string) ([]byte, bool, erro
 	return nil, false, nil
 }
 func (presignMockStore) PresignedGet(_ context.Context, key string) (string, error) {
-	// Realistic S3 SigV4 presigned URL length (~420 bytes).
 	return "https://objects.example.com/monaserver/" + key +
 		"?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAEXAMPLE%2F20261222%2Fus-east-1%2Fs3%2Faws4_request" +
 		"&X-Amz-Date=20261222T110000Z&X-Amz-Expires=3600&X-Amz-SignedHeaders=host" +
@@ -35,7 +34,6 @@ func seedBootstrapFixture(t *testing.T, srvURL string, q *db.Queries) (userID uu
 	t.Helper()
 	ctx := context.Background()
 
-	// Signup & login via API to get a real JWT token.
 	signupBody := `{"name":"bench_user","password":"password123","email":"bench@example.test"}`
 	resp, err := http.Post(srvURL+"/api/v2/public/signup", "application/json", strings.NewReader(signupBody))
 	if err != nil {
@@ -43,7 +41,6 @@ func seedBootstrapFixture(t *testing.T, srvURL string, q *db.Queries) (userID uu
 	}
 	resp.Body.Close()
 
-	// Activate user directly in DB.
 	var uid uuid.UUID
 	if err := q.Pool().QueryRow(ctx,
 		`UPDATE users SET email_confirmed = TRUE, account_activated = TRUE WHERE username = 'bench_user' RETURNING id`,
@@ -63,7 +60,6 @@ func seedBootstrapFixture(t *testing.T, srvURL string, q *db.Queries) (userID uu
 		t.Fatalf("decode login: %v", err)
 	}
 
-	// Create 2 other users for noise + likes.
 	otherUsers := make([]uuid.UUID, 2)
 	for i := range otherUsers {
 		otherUsers[i] = uuid.New()
@@ -76,7 +72,6 @@ func seedBootstrapFixture(t *testing.T, srvURL string, q *db.Queries) (userID uu
 		}
 	}
 
-	// Create 10 joined groups + 10 unjoined noise groups.
 	joinedGroupIDs = make([]uuid.UUID, 10)
 	for i := range joinedGroupIDs {
 		gid := uuid.New()
@@ -110,7 +105,6 @@ func seedBootstrapFixture(t *testing.T, srvURL string, q *db.Queries) (userID uu
 		}
 	}
 
-	// Seed 50 pins per joined group (500 joined pins, 100 authored by bench_user) + 1500 noise pins in one tx.
 	tx, err := q.Pool().Begin(ctx)
 	if err != nil {
 		t.Fatalf("begin seed tx: %v", err)
@@ -166,7 +160,6 @@ func seedBootstrapFixture(t *testing.T, srvURL string, q *db.Queries) (userID uu
 		}
 	}
 
-	// Seed 300 historical deleted pins in delete_log.
 	for i := range 300 {
 		_, err := tx.Exec(ctx,
 			`INSERT INTO delete_log (deleted_entity_type, deleted_entity_id, creation_date) VALUES (1, $1, $2)`,
@@ -188,13 +181,11 @@ func TestBootstrapInitialLoad(t *testing.T) {
 
 	uid, tok, groupIDs := seedBootstrapFixture(t, srv.URL, q)
 
-	// DisableCompression keeps the gzip response visible to the assertions below.
 	rawClient := &http.Client{
 		Timeout:   30 * time.Second,
 		Transport: &http.Transport{DisableCompression: true},
 	}
 
-	// 1. Unauthenticated must return 401.
 	unauthResp, err := rawClient.Get(srv.URL + "/api/v3/sync/bootstrap")
 	if err != nil {
 		t.Fatalf("unauth request: %v", err)
@@ -204,7 +195,6 @@ func TestBootstrapInitialLoad(t *testing.T) {
 		t.Fatalf("unauthenticated status = %d, want 401", unauthResp.StatusCode)
 	}
 
-	// 2. Cold full bootstrap.
 	req, err := http.NewRequest("GET", srv.URL+"/api/v3/sync/bootstrap", nil)
 	if err != nil {
 		t.Fatalf("new req: %v", err)
@@ -228,7 +218,6 @@ func TestBootstrapInitialLoad(t *testing.T) {
 		t.Fatalf("Content-Encoding = %q, want gzip", resp.Header.Get("Content-Encoding"))
 	}
 
-	// Also decode with standard auto-decompressing client to assert complete payload correctness.
 	stdClient := &http.Client{Timeout: 30 * time.Second}
 	verifyReq, _ := http.NewRequest("GET", srv.URL+"/api/v3/sync/bootstrap", nil)
 	verifyReq.Header.Set("Authorization", "Bearer "+tok)
@@ -275,7 +264,6 @@ func TestBootstrapInitialLoad(t *testing.T) {
 		t.Fatalf("achievements is empty")
 	}
 
-	// 3. Incremental delta bootstrap (passing syncCursor as since).
 	deltaReq, _ := http.NewRequest("GET", srv.URL+"/api/v3/sync/bootstrap?since="+dto.SyncCursor.Format(time.RFC3339Nano), nil)
 	deltaReq.Header.Set("Authorization", "Bearer "+tok)
 	deltaReq.Header.Set("Accept-Encoding", "gzip")

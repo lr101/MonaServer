@@ -15,7 +15,7 @@ const (
 )
 
 const (
-	maxLoginLinkTemplateUsernameBytes = 255 * 4 // users.username is varchar(255), and PostgreSQL permits 4-byte UTF-8 runes.
+	maxLoginLinkTemplateUsernameBytes = 255 * 4 // External: users.username is varchar(255) and PostgreSQL allows 4-byte characters.
 	maxLoginLinkTemplateEmailBytes    = 320
 	maxLoginLinkTemplateURLBytes      = MaxEmailLoginCallbackURLBytes + len("?token=") + 43
 	loginCodeBytes                    = 6
@@ -26,8 +26,6 @@ var (
 	loginLinkPlaceholder        = regexp.MustCompile(`{{\s*([a-z_]+)\s*}}`)
 )
 
-// LoginLinkEmailTemplate contains plain-text content. It is laid out as an
-// EmailDocument, so campaign editors cannot inject markup into security emails.
 type LoginLinkEmailTemplate struct {
 	Subject string
 	Body    string
@@ -104,7 +102,7 @@ func loginLinkTemplateValueWorstCaseBytes(name string, htmlMode bool) int {
 		maximum = len(LoginLinkAppName)
 	}
 	if htmlMode {
-		return maximum * 6 // html.EscapeString expands one byte to at most six.
+		return maximum * 6
 	}
 	return maximum
 }
@@ -172,10 +170,6 @@ func renderLoginLinkText(source string, values loginLinkTemplateValues) string {
 	return output.String()
 }
 
-// loginLinkDocument turns blank lines into paragraphs. A line that holds only
-// the code or only the link becomes a code panel or a button; anywhere else
-// they stay part of the sentence. admin-web/src/template.js does the same for
-// the preview.
 func loginLinkDocument(heading, body string, values loginLinkTemplateValues) EmailDocument {
 	document := EmailDocument{Heading: heading}
 	for _, paragraph := range splitParagraphs(body) {

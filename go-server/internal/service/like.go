@@ -9,7 +9,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-// Like service — mirrors LikeServiceImpl.
 type Like struct{ q *db.Queries }
 
 func NewLike(q *db.Queries) *Like { return &Like{q: q} }
@@ -18,19 +17,16 @@ func (s *Like) ParentPinID(ctx context.Context, photoID uuid.UUID) (uuid.UUID, e
 	return s.q.PinIDForLikeTarget(ctx, photoID)
 }
 
-// CreateLikeInput mirrors CreateLikeDto.
 type CreateLikeInput struct {
 	UserID uuid.UUID `json:"userId"`
 	Like   *bool     `json:"like,omitempty"`
 }
 
-// PinLikeDTO mirrors PinLikeDto.
 type PinLikeDTO struct {
 	LikeCount   int64 `json:"likeCount"`
 	LikedByUser bool  `json:"likedByUser"`
 }
 
-// UserLikesDTO mirrors UserLikesDto — aggregates likes received on user's pins.
 type UserLikesDTO struct {
 	LikeCount int64 `json:"likeCount"`
 }

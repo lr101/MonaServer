@@ -12,8 +12,8 @@ import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
-import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/account_cleanup_service.dart';
+import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
@@ -313,7 +313,6 @@ void main() {
     expect(restored.sessionStatus, SessionStatus.expired);
     expect(restored.refreshToken, isNull);
     expect(restored.userId, 'alice');
-    // Successful reauthentication clears the marker and restores normally.
     f.storage.failingDeleteKey = null;
     await f.global.updateData(
       TokenResponseDto(
@@ -635,7 +634,7 @@ void main() {
               if (first) {
                 first = false;
                 started.complete();
-                return oldResponse.future;
+                return await oldResponse.future;
               }
               return http.Response(
                 jsonEncode(
@@ -676,7 +675,6 @@ void main() {
               200,
             ),
           );
-          // Drain the response and its local database continuation.
           await Future<void>.delayed(const Duration(milliseconds: 100));
           expect((await repo.get('alice'))?.username, 'Current');
         },

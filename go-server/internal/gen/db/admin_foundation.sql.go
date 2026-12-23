@@ -53,8 +53,6 @@ func (q *Queries) AdvanceUserAuthGeneration(ctx context.Context, id pgtype.UUID)
 }
 
 const backfillEmailLoginClaims = `-- name: BackfillEmailLoginClaims :exec
-
-
 INSERT INTO email_login_claims
     (canonical_email, owner_user_id, state, is_ambiguous, blocked_reason)
 SELECT
@@ -77,10 +75,6 @@ SET owner_user_id = EXCLUDED.owner_user_id,
     updated_at = now()
 `
 
-// Additive storage queries for web administration and email-link auth.
-// Callers use the db.Queries facade below these generated methods so service
-// code does not duplicate SQL or accidentally escape a caller transaction.
-// Canonical email claims -----------------------------------------------------
 func (q *Queries) BackfillEmailLoginClaims(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, backfillEmailLoginClaims)
 	return err
@@ -137,8 +131,6 @@ type ClaimDurableJobsRow struct {
 	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
 }
 
-// Expired running leases are made claimable in the same statement that claims
-// work.  A fresh lease token makes an old worker's acknowledgement harmless.
 func (q *Queries) ClaimDurableJobs(ctx context.Context, arg ClaimDurableJobsParams) ([]ClaimDurableJobsRow, error) {
 	rows, err := q.db.Query(ctx, claimDurableJobs, arg.Limit, arg.LeaseOwner, arg.Column3)
 	if err != nil {
@@ -230,10 +222,6 @@ type ClaimDurableJobsByKindsRow struct {
 	CompletedAt    pgtype.Timestamptz `json:"completed_at"`
 }
 
-// Claiming with a kind allowlist keeps queue-family isolation in the same
-// SELECT ... FOR UPDATE SKIP LOCKED statement as the lease transition.  A
-// worker therefore never claims a row it will later release because it does
-// not own that kind.
 func (q *Queries) ClaimDurableJobsByKinds(ctx context.Context, arg ClaimDurableJobsByKindsParams) ([]ClaimDurableJobsByKindsRow, error) {
 	rows, err := q.db.Query(ctx, claimDurableJobsByKinds,
 		arg.Limit,
@@ -332,10 +320,6 @@ type ClearDeliveryAttemptPayloadParams struct {
 	PayloadExpiresAt pgtype.Timestamptz `json:"payload_expires_at"`
 }
 
-// Clear the short-lived delivery secret only once the attempt is terminal or
-// its encrypted payload has expired.  The status/expiry predicate is part of
-// the same UPDATE, so a retryable outcome cannot clear its payload by racing
-// a cleanup call.
 func (q *Queries) ClearDeliveryAttemptPayload(ctx context.Context, arg ClearDeliveryAttemptPayloadParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, clearDeliveryAttemptPayload, arg.ID, arg.PayloadExpiresAt)
 	var id pgtype.UUID
@@ -377,9 +361,6 @@ type ConsumeAccountActionTokenParams struct {
 	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
 }
 
-// The update is the single-use boundary.  Concurrent redemptions can both
-// read a token, but only one can satisfy consumed_at/revoked_at being NULL.
-// Purpose and expiry are checked here as well as in the service.
 func (q *Queries) ConsumeAccountActionToken(ctx context.Context, arg ConsumeAccountActionTokenParams) (AccountActionToken, error) {
 	row := q.db.QueryRow(ctx, consumeAccountActionToken, arg.TokenHash, arg.Purpose, arg.ExpiresAt)
 	var i AccountActionToken
@@ -419,9 +400,6 @@ WHERE id = $1 AND is_deleted = FALSE
 RETURNING auth_generation
 `
 
-// Soft deletion is a containment boundary.  It advances the generation only
-// once, clears legacy action URLs/codes, and disables password use while the
-// caller holds the user row lock.
 func (q *Queries) ContainUser(ctx context.Context, id pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, containUser, id)
 	var auth_generation int64
@@ -430,7 +408,6 @@ func (q *Queries) ContainUser(ctx context.Context, id pgtype.UUID) (int64, error
 }
 
 const createAccountActionToken = `-- name: CreateAccountActionToken :exec
-
 INSERT INTO account_action_tokens
     (id, token_hash, purpose, account_id, email_binding, auth_generation, expires_at,
      delivery_attempt_id, created_at, updated_at)
@@ -448,7 +425,6 @@ type CreateAccountActionTokenParams struct {
 	DeliveryAttemptID pgtype.UUID        `json:"delivery_attempt_id"`
 }
 
-// Action tokens -------------------------------------------------------------
 func (q *Queries) CreateAccountActionToken(ctx context.Context, arg CreateAccountActionTokenParams) error {
 	_, err := q.db.Exec(ctx, createAccountActionToken,
 		arg.ID,
@@ -513,7 +489,6 @@ type CreateDeliveryAttemptParams struct {
 	PayloadExpiresAt pgtype.Timestamptz `json:"payload_expires_at"`
 }
 
-// Delivery attempts ---------------------------------------------------------
 func (q *Queries) CreateDeliveryAttempt(ctx context.Context, arg CreateDeliveryAttemptParams) error {
 	_, err := q.db.Exec(ctx, createDeliveryAttempt,
 		arg.ID,
@@ -549,23 +524,6 @@ type CreateDurableJobParams struct {
 	MaxAttempts    int32              `json:"max_attempts"`
 }
 
-// Append members under the snapshot row lock so separate materializer batches
-// cannot reuse ordinals.  The caller order is retained via WITH ORDINALITY;
-// duplicate IDs in one batch are ignored without changing existing members.
-// Admin jobs and recipient items --------------------------------------------
-// Claim one requested item for the T07 action boundary.  The candidate row
-// lock and lease transition are one statement.  A targeted claim waits for an
-// in-flight row transition, then rechecks eligibility, so a concurrent worker
-// either observes no claimable row or receives a fresh owner/token pair.  The
-// token returned here is the acknowledgement fence for this lease attempt.
-// Finish, heartbeat, and retry acknowledgement all carry the worker and the
-// exact token returned by ClaimJobItem.  A reclaimed row has a different
-// token, so an old worker's rows-affected result is zero even if it races the
-// current owner.
-// Retry acceptance returns the item to the retryable outcome only for the
-// current lease owner.  The token check fences a stale worker from changing
-// the outcome after another worker has reclaimed the item.
-// Durable jobs and outbox leases -------------------------------------------
 func (q *Queries) CreateDurableJob(ctx context.Context, arg CreateDurableJobParams) error {
 	_, err := q.db.Exec(ctx, createDurableJob,
 		arg.ID,
@@ -684,9 +642,6 @@ type CreateSecurityIncidentParams struct {
 	Metadata       []byte      `json:"metadata"`
 }
 
-// The replay scope is membership/user enrollment scoped and therefore shared
-// by all authenticated browser sessions for the operator.
-// Security incidents and append-only audit ---------------------------------
 func (q *Queries) CreateSecurityIncident(ctx context.Context, arg CreateSecurityIncidentParams) error {
 	_, err := q.db.Exec(ctx, createSecurityIncident,
 		arg.ID,
@@ -844,8 +799,6 @@ FROM admin_memberships
 WHERE user_id = $1
 `
 
-// The singleton claim serializes competing environment bootstraps. A prior
-// explicit operator enrollment marks the deployment claimed too.
 func (q *Queries) GetAdminMembership(ctx context.Context, userID pgtype.UUID) (AdminMembership, error) {
 	row := q.db.QueryRow(ctx, getAdminMembership, userID)
 	var i AdminMembership
@@ -870,7 +823,6 @@ FROM communication_preferences
 WHERE user_id = $1
 `
 
-// Devices and communication preferences -----------------------------------
 func (q *Queries) GetCommunicationPreferences(ctx context.Context, userID pgtype.UUID) (CommunicationPreference, error) {
 	row := q.db.QueryRow(ctx, getCommunicationPreferences, userID)
 	var i CommunicationPreference
@@ -1078,7 +1030,6 @@ type GetUserSecurityStateRow struct {
 	CompromisedAt         pgtype.Timestamptz `json:"compromised_at"`
 }
 
-// User security state --------------------------------------------------------
 func (q *Queries) GetUserSecurityState(ctx context.Context, id pgtype.UUID) (GetUserSecurityStateRow, error) {
 	row := q.db.QueryRow(ctx, getUserSecurityState, id)
 	var i GetUserSecurityStateRow
@@ -1120,9 +1071,6 @@ type InsertReportParams struct {
 	RequestID      pgtype.Text `json:"request_id"`
 }
 
-// InsertReport reports whether this transaction won a request-key race. A
-// losing insert returns no row, allowing the caller to replay the committed
-// row without consuming quota or writing another audit event.
 func (q *Queries) InsertReport(ctx context.Context, arg InsertReportParams) (Report, error) {
 	row := q.db.QueryRow(ctx, insertReport,
 		arg.ID,
@@ -1452,17 +1400,13 @@ func (q *Queries) LockAccountActionTokenByHash(ctx context.Context, tokenHash []
 }
 
 const lockAudienceSnapshot = `-- name: LockAudienceSnapshot :one
-
 SELECT id
 FROM audience_snapshots
 WHERE id = $1
 FOR UPDATE
 `
 
-// Audience snapshots --------------------------------------------------------
-// Acquire this lock in a statement before reading the current ordinal.  A
-// separate statement is required under PostgreSQL READ COMMITTED: a waiting
-// SELECT FOR UPDATE does not refresh the aggregate's statement snapshot.
+// External: under READ COMMITTED a waiting FOR UPDATE does not refresh the aggregate's snapshot, so lock in an earlier statement.
 func (q *Queries) LockAudienceSnapshot(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, lockAudienceSnapshot, id)
 	var id_2 pgtype.UUID
@@ -1502,22 +1446,15 @@ type LockRateLimitWindowParams struct {
 	Column2 string      `json:"column_2"`
 }
 
-// Advisory locking is scoped to the logical scope/window, so current and
-// previous HMAC key rows cannot bypass one another during key rotation.
 func (q *Queries) LockRateLimitWindow(ctx context.Context, arg LockRateLimitWindowParams) error {
 	_, err := q.db.Exec(ctx, lockRateLimitWindow, arg.Column1, arg.Column2)
 	return err
 }
 
 const lockReportTarget = `-- name: LockReportTarget :exec
-
 SELECT pg_advisory_xact_lock(hashtextextended('report-target:' || $1::text, 0))
 `
 
-// Reports -------------------------------------------------------------------
-// Report submissions and account deletion use the same transaction-scoped
-// advisory lock. This keeps the target row and report insert in one ordered
-// critical section even when a hard delete removes the user row.
 func (q *Queries) LockReportTarget(ctx context.Context, dollar_1 string) error {
 	_, err := q.db.Exec(ctx, lockReportTarget, dollar_1)
 	return err
@@ -1563,7 +1500,6 @@ func (q *Queries) LockUserSecurityState(ctx context.Context, id pgtype.UUID) (Lo
 }
 
 const purgeDeletedAccountData = `-- name: PurgeDeletedAccountData :exec
-
 WITH deleted AS (
     SELECT u.id FROM users u WHERE u.id = $1 AND u.is_deleted = TRUE
 ), clear_claims AS (
@@ -1587,10 +1523,6 @@ WITH deleted AS (
 SELECT 1
 `
 
-// Retention and account cleanup --------------------------------------------
-// Keep incident and audit rows (their IDs and operational summaries are not
-// account-owned secrets), while removing credentials, delivery payloads,
-// sessions, devices and preferences for a physically deleted account.
 func (q *Queries) PurgeDeletedAccountData(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeDeletedAccountData, id)
 	return err
@@ -1659,7 +1591,6 @@ SET revoked_at = COALESCE(revoked_at, now())
 WHERE user_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL
 `
 
-// Login challenges are one-use and account-generation bound.
 func (q *Queries) RevokeAdminLoginChallengesForUser(ctx context.Context, userID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAdminLoginChallengesForUser, userID)
 	return err

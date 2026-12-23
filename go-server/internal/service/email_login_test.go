@@ -404,8 +404,6 @@ func TestEmailLoginExchangeRejectsExpiredAndWrongPurposeTokens(t *testing.T) {
 		t.Fatalf("expired exchange error = %v, want generic 400", err)
 	}
 
-	// A valid hash with a different purpose must be indistinguishable from an
-	// unknown token at the public exchange boundary.
 	wrongRaw := "wrong-purpose-token"
 	wrongHash := sha256.Sum256([]byte(wrongRaw))
 	state, err := q.GetUserSecurityState(ctx, issued.AccountID)
@@ -949,6 +947,4 @@ func TestEmailLoginExchangeRollsBackConsumptionWhenRefreshInsertionFails(t *test
 	}
 }
 
-// authTokenHelper keeps the test coupled to the same helper used by Auth
-// without requiring any production accessor on Auth.
 func authTokenHelper(_ *Auth) *token.Helper { return token.NewHelper("test-secret", time.Minute) }

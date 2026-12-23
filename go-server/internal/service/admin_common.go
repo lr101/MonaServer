@@ -9,10 +9,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/apperrors"
 )
 
-// The admin services carry no actor or permission checks. They are reachable
-// only through the private admin listener, which the deployment exposes to the
-// VPN alone.
-
 const (
 	defaultPageLimit = 25
 	maxPageLimit     = 100
@@ -47,8 +43,6 @@ func validSecurityState(value string) bool {
 	}
 }
 
-// safeOptionalReason keeps short single-line classifications and drops
-// anything else.
 func safeOptionalReason(value string) string {
 	value = strings.TrimSpace(value)
 	if len(value) > 64 || !utf8.ValidString(value) || strings.ContainsAny(value, "\r\n\x00") {

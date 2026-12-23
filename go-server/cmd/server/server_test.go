@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,15 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
-	"github.com/lrprojects/monaserver/internal/handler"
-	"github.com/lrprojects/monaserver/internal/middleware"
 	"github.com/lrprojects/monaserver/internal/service"
 	"github.com/lrprojects/monaserver/internal/token"
 )
@@ -202,75 +199,14 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 	tok := token.NewHelper("test-secret", cfg.AccessTokenExpiry)
 	mailSvc := service.NewEmail(cfg, nil)
 	authSvc := service.NewAuth(q, tok, cfg, mailSvc)
-	guardSvc := service.NewGuard(q)
-	userSvc := service.NewUser(q, nil, tok, authSvc, mailSvc)
-	groupSvc := service.NewGroup(q, nil, userSvc)
-	pinSvc := service.NewPin(q, pinStore)
-	memberSvc := service.NewMember(q, nil, groupSvc)
-	likeSvc := service.NewLike(q)
-	rankSvc := service.NewRanking(q)
-
-	authServicer := handler.NewAuthServicer(authSvc, q, mailSvc)
-	groupsServicer := handler.NewGroupsServicer(groupSvc, guardSvc)
-	pinsServicer := handler.NewPinsServicer(pinSvc, groupSvc, guardSvc, q)
-	membersServicer := handler.NewMembersServicer(memberSvc, guardSvc)
-	likesServicer := handler.NewLikesServicer(likeSvc, guardSvc)
-	rankingServicer := handler.NewRankingServicer(rankSvc)
-	reportServicer := handler.NewReportServicer(mailSvc, q, service.ReportServiceConfig{
-		HMACKey:   []byte("server-test-report-quota-key"),
-		HMACKeyID: "server-test-report-v1",
-	})
-	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
-	groupPinDesignCatalog := service.NewGroupPinDesignCatalogService(q)
-	groupPinDesignsServicer := handler.NewGroupPinDesignsServicer(groupPinDesignCatalog, groupSvc, guardSvc)
-	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
-	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
-
-	authCtrl := genserver.NewAuthAPIController(authServicer)
-	groupsCtrl := genserver.NewGroupsAPIController(groupsServicer)
-	groupPinDesignsCtrl := genserver.NewGroupPinDesignsAPIController(groupPinDesignsServicer, genserver.WithGroupPinDesignsAPIErrorHandler(handler.V3ErrorHandler))
-	pinsCtrl := genserver.NewPinsAPIController(pinsServicer)
-	galleryCtrl := genserver.NewGalleryAPIController(pinsServicer)
-	membersCtrl := genserver.NewMembersAPIController(membersServicer)
-	likesCtrl := genserver.NewLikesAPIController(likesServicer)
-	rankingCtrl := genserver.NewRankingAPIController(rankingServicer)
-	reportCtrl := genserver.NewReportAPIController(reportServicer)
-	usersCtrl := genserver.NewUsersAPIController(usersServicer)
-	bootstrapCtrl := genserver.NewBootstrapAPIController(bootstrapServicer)
-	batchCtrl := genserver.NewBatchAPIController(batchServicer, genserver.WithBatchAPIErrorHandler(handler.BatchAPIErrorHandler))
-
-	r := chi.NewRouter()
-	r.Use(middleware.TrustedRealIP(cfg.TrustedProxyCIDRs))
-	r.Use(chimw.Recoverer)
-	r.Use(chimw.Compress(5))
-
-	// Mirror the route wiring in main.go.
-	r.Group(func(r chi.Router) {
-		registerRoutes(r, authCtrl, isPublicRoute)
-		registerRoutes(r, authCtrl, isDeleteCodeRoute)
-	})
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.JWT(tok, authSvc))
-		r.Use(middleware.RequireRole(middleware.RoleUser))
-		r.Use(requireCompatibilityJSONFields)
-		r.Use(validateCoupledQueryParameters)
-		r.Use(unpagedWhenPageMissing)
-		r.Use(validateBatchReadJSON)
-		registerRoutes(r, groupsCtrl, alwaysTrue)
-		registerRoutes(r, groupPinDesignsCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CapturePinCreateIdempotency), pinsCtrl, alwaysTrue)
-		registerRoutes(r, galleryCtrl, alwaysTrue)
-		registerRoutes(r, membersCtrl, alwaysTrue)
-		registerRoutes(r, likesCtrl, alwaysTrue)
-		registerRoutes(r, rankingCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CaptureReportRequest), reportCtrl, alwaysTrue)
-		registerRoutes(r, usersCtrl, alwaysTrue)
-		registerRoutes(r, bootstrapCtrl, alwaysTrue)
-		registerRoutes(r, batchCtrl, alwaysTrue)
-	})
-	registerV3Routes(r, cfg, tok, authSvc, nil, authSvc.Security())
-
-	server := httptest.NewServer(r)
+	server := httptest.NewServer(newPublicRouter(publicRouterDeps{
+		cfg: cfg, log: slog.New(slog.DiscardHandler), q: q, tok: tok, auth: authSvc, mail: mailSvc,
+		pinObjects: pinStore,
+		reportConfig: service.ReportServiceConfig{
+			HMACKey:   []byte("server-test-report-quota-key"),
+			HMACKeyID: "server-test-report-v1",
+		},
+	}))
 	testQueriesByServer.Store(server.URL, q)
 	t.Cleanup(func() { testQueriesByServer.Delete(server.URL) })
 	return server, q
@@ -327,8 +263,6 @@ func TestValidateCoupledQueryParameters(t *testing.T) {
 		})
 	}
 }
-
-// --- helper types ---
 
 type authResp struct {
 	AccessToken  string `json:"accessToken"`
@@ -400,7 +334,6 @@ func (c *apiClient) doWithHeaders(t *testing.T, method, path string, body any, h
 
 func (c *apiClient) signup(t *testing.T, username, password string) authResp {
 	t.Helper()
-	// UserRequestDto uses "name" for username; email is a required non-empty field.
 	resp := c.do(t, "POST", "/api/v2/public/signup", map[string]string{
 		"name":     username,
 		"email":    username + "@test.example",
@@ -440,7 +373,6 @@ func (c *apiClient) login(t *testing.T, username, password string) authResp {
 	return ar
 }
 
-// createGroup creates a group administered by the client's own user and returns its id.
 func (c *apiClient) createGroup(t *testing.T, adminID, name string, visibility int) string {
 	t.Helper()
 	resp := c.do(t, "POST", "/api/v2/groups", map[string]any{
@@ -483,8 +415,6 @@ func decode(t *testing.T, resp *http.Response, v any) {
 		t.Fatalf("decode response: %v", err)
 	}
 }
-
-// --- tests ---
 
 func TestEndpointAuth(t *testing.T) {
 	srv, q := buildTestServerWithQuery(t)
@@ -591,7 +521,6 @@ func TestEndpointAuth(t *testing.T) {
 	})
 
 	t.Run("delete-code is public (no bearer token required)", func(t *testing.T) {
-		// Requesting a delete code is part of the public account workflow.
 		c.signup(t, "delcode_user", "pw123")
 		resp := c.do(t, "GET", "/api/v2/public/delete-code/delcode_user", nil)
 		resp.Body.Close()
@@ -811,9 +740,6 @@ func TestBatchReadResourcesAndPerItemAuthorization(t *testing.T) {
 	}
 }
 
-// TestDeleteAccountWithEmailedCode exercises the full account-deletion flow:
-// request a delete code (which must store a 6-digit code), then delete the
-// account using exactly that code — as both the app and web page do.
 func TestDeleteAccountWithEmailedCode(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -822,15 +748,12 @@ func TestDeleteAccountWithEmailedCode(t *testing.T) {
 	ar := anon.signup(t, "delflow", "pw123")
 	c := &apiClient{base: srv.URL, bearer: ar.AccessToken}
 
-	// Request the delete code (public endpoint, no auth).
 	resp := c.do(t, "GET", "/api/v2/public/delete-code/delflow", nil)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("request delete code: expected 200, got %d", resp.StatusCode)
 	}
 
-	// The code is emailed to the user; read it from the DB to act as the user
-	// typing it into the app/website.
 	pool, err := db.NewPool(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatalf("pool: %v", err)
@@ -852,14 +775,12 @@ func TestDeleteAccountWithEmailedCode(t *testing.T) {
 		t.Fatalf("stored code is not numeric: %q", code)
 	}
 
-	// Wrong code must be rejected.
 	wrong := c.do(t, "DELETE", "/api/v2/users/"+ar.UserID, (codeInt+1)%1000000)
 	wrong.Body.Close()
 	if wrong.StatusCode == http.StatusOK {
 		t.Fatal("deletion succeeded with the wrong code")
 	}
 
-	// Correct emailed code deletes the account.
 	ok := c.do(t, "DELETE", "/api/v2/users/"+ar.UserID, codeInt)
 	ok.Body.Close()
 	if ok.StatusCode != http.StatusOK {
@@ -1029,8 +950,6 @@ func TestEndpointGroups(t *testing.T) {
 	})
 }
 
-// TestGroupCreateAuthorization verifies the AddGroup authorization fix:
-// a non-admin caller may only create a group whose groupAdmin is themselves.
 func TestGroupCreateAuthorization(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -1044,7 +963,7 @@ func TestGroupCreateAuthorization(t *testing.T) {
 		resp := bc.do(t, "POST", "/api/v2/groups", map[string]any{
 			"name": "spoofed_group", "description": "", "profileImage": testImageBase64,
 			"visibility": 0,
-			"groupAdmin": a.UserID, // not the caller
+			"groupAdmin": a.UserID,
 		})
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {
@@ -1537,8 +1456,6 @@ func TestPinPresenceRejectsFormerPrivateGroupMember(t *testing.T) {
 	}
 }
 
-// TestPinCreateAuthorization verifies the CreatePin authorization fix:
-// a caller must be a member of the target group AND the pin's userId.
 func TestPinCreateAuthorization(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -1571,7 +1488,6 @@ func TestPinCreateAuthorization(t *testing.T) {
 	})
 
 	t.Run("spoofing another user's id forbidden", func(t *testing.T) {
-		// stranger is not a member and also tries to post as the owner.
 		resp := sc.do(t, "POST", "/api/v2/pins", pinBody(owner.UserID))
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {

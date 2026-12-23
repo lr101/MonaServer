@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:material_ui/material_ui.dart';
 
-// Like the web plugin, this picker does not implement getLostData.
 class _ImagePickerPlatform extends ImagePickerPlatform {
   _ImagePickerPlatform(this.image);
 
@@ -66,7 +65,6 @@ void main() {
     testWidgets('picker preserves the selected image on $target', (
       tester,
     ) async {
-      // Android here also covers Android browsers when run with --platform chrome.
       debugDefaultTargetPlatformOverride = target;
       final image = XFile.fromData(
         Uint8List.fromList([1, 2, 3]),

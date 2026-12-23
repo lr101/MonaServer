@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
@@ -32,16 +33,10 @@ type Auth struct {
 	security *AccountSecurity
 }
 
-func NewAuth(q *db.Queries, tok *token.Helper, cfg *config.Config, mail ...*Email) *Auth {
-	var email *Email
-	if len(mail) > 0 {
-		email = mail[0]
-	}
-	return &Auth{q: q, tok: tok, cfg: cfg, mail: email, security: NewAccountSecurity(q)}
+func NewAuth(q *db.Queries, tok *token.Helper, cfg *config.Config, mail *Email) *Auth {
+	return &Auth{q: q, tok: tok, cfg: cfg, mail: mail, security: NewAccountSecurity(q)}
 }
 
-// Security exposes the shared account-security coordinator for composition
-// code and services that need to share the same recovery enqueue port.
 func (s *Auth) Security() *AccountSecurity {
 	if s.security == nil {
 		s.security = NewAccountSecurity(s.q)
@@ -49,8 +44,6 @@ func (s *Auth) Security() *AccountSecurity {
 	return s.security
 }
 
-// SetSecurity replaces the coordinator used by all credential flows. It is a
-// composition hook for the durable recovery adapter and test doubles.
 func (s *Auth) SetSecurity(security *AccountSecurity) {
 	if security == nil {
 		security = NewAccountSecurity(s.q)
@@ -100,9 +93,6 @@ func (s *Auth) Signup(ctx context.Context, username, plainPW string, email *stri
 	return pair, nil
 }
 
-// resendPendingSignup lets the account owner resend the confirmation link or
-// correct the address before activation. The existing password is required so
-// this does not become an unauthenticated way to replace another user's email.
 func (s *Auth) resendPendingSignup(ctx context.Context, id uuid.UUID, plainPW string, email *string) (*TokenPair, error) {
 	if s.mail == nil {
 		return nil, ErrEmailDeliveryUnavailable
@@ -197,9 +187,6 @@ func (s *Auth) Login(ctx context.Context, username, plainPW string) (*TokenPair,
 			authErr = apperrors.New(http.StatusBadRequest, "wrong password or user does not exist")
 			return nil
 		}
-		// Read the full row after acquiring the lock. The first username read
-		// may have used a snapshot from before a concurrent password or
-		// containment mutation.
 		u, err := q.GetUserByID(ctx, candidate.ID)
 		if err != nil {
 			return err
@@ -316,9 +303,6 @@ func (s *Auth) Refresh(ctx context.Context, refresh, userID uuid.UUID) (*TokenPa
 	return pair, nil
 }
 
-// classifyRefreshLookupError preserves the v2 compatibility response only for
-// an absent credential. Infrastructure and transaction errors must propagate so
-// callers do not misreport an unavailable database as malformed input.
 func classifyRefreshLookupError(err error) (error, bool) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperrors.ErrBadRequest, true
@@ -334,13 +318,10 @@ func (s *Auth) issueTokensWithQueries(ctx context.Context, q *db.Queries, uid uu
 	return pair, nil
 }
 
-// GetUsername implements middleware.UserLookup.
 func (s *Auth) GetUsername(ctx context.Context, id uuid.UUID) (string, error) {
 	return s.q.GetUsernameByID(ctx, id)
 }
 
-// GetSecurityState implements middleware.SecurityLookup. The conversion keeps
-// the middleware independent of the database facade's internal types.
 func (s *Auth) GetSecurityState(ctx context.Context, id uuid.UUID) (*middleware.PrincipalSecurityState, error) {
 	state, err := s.Security().GetSecurityState(ctx, id)
 	if err != nil || state == nil {
@@ -353,8 +334,6 @@ func (s *Auth) GetSecurityState(ctx context.Context, id uuid.UUID) (*middleware.
 	}, nil
 }
 
-// IsAdmin resolves role membership by stable user ID. A configured username is
-// never an authorization grant; ordinary legacy users remain USER principals.
 func (s *Auth) IsAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
 	membership, err := s.q.GetAdminMembership(ctx, id)
 	if err != nil {

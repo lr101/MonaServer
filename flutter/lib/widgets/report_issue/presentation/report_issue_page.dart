@@ -45,7 +45,6 @@ class _ReportIssuePageState extends ConsumerState<ReportIssuePage> {
     return null;
   }
 
-  // Function to handle the report submission
   Future<void> _submitReport() async {
     if (_formKey.currentState!.validate() && !sending) {
       setState(() {
@@ -106,7 +105,6 @@ class _ReportIssuePageState extends ConsumerState<ReportIssuePage> {
                 ),
                 const SizedBox(height: 16.0),
 
-                // Message TextField
                 const Text('Write your message'),
                 const SizedBox(height: 8.0),
                 TextFormField(
@@ -120,7 +118,6 @@ class _ReportIssuePageState extends ConsumerState<ReportIssuePage> {
                 ),
                 const SizedBox(height: 24.0),
 
-                // Submit Button
                 SubmitButton(onPressed: _submitReport, icon: Icons.send),
               ],
             ),

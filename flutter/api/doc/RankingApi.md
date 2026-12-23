@@ -11,7 +11,6 @@ Method | HTTP request | Description
 ------------- | ------------- | -------------
 [**getMapInfo**](RankingApi.md#getmapinfo) | **GET** /api/v2/map |
 [**groupRanking**](RankingApi.md#groupranking) | **GET** /api/v2/ranking/group |
-[**searchRanking**](RankingApi.md#searchranking) | **GET** /api/v2/ranking/search | Search for a location
 [**userRanking**](RankingApi.md#userranking) | **GET** /api/v2/ranking/user |
 
 
@@ -115,51 +114,6 @@ Name | Type | Description  | Notes
 ### Authorization
 
 [token](../README.md#token)
-
-### HTTP request headers
-
- - **Content-Type**: Not defined
- - **Accept**: application/json
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-
-# **searchRanking**
-> List<RankingSearchDtoInner> searchRanking(search, page, size)
-
-Search for a location
-
-### Example
-```dart
-import 'package:openapi/api.dart';
-
-final api_instance = RankingApi();
-final search = search_example; // String |
-final page = 56; // int | page number
-final size = 56; // int | page size. Defaults to 20
-
-try {
-    final result = api_instance.searchRanking(search, page, size);
-    print(result);
-} catch (e) {
-    print('Exception when calling RankingApi->searchRanking: $e\n');
-}
-```
-
-### Parameters
-
-Name | Type | Description  | Notes
-------------- | ------------- | ------------- | -------------
- **search** | **String**|  | [optional]
- **page** | **int**| page number | [optional]
- **size** | **int**| page size. Defaults to 20 | [optional] [default to 20]
-
-### Return type
-
-[**List<RankingSearchDtoInner>**](RankingSearchDtoInner.md)
-
-### Authorization
-
-No authorization required
 
 ### HTTP request headers
 

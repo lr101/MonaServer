@@ -8,6 +8,7 @@ on:
       - "flutter/**"
       - "api/**"
       - ".github/scripts/**"
+      - "scripts/**"
       - "mise.toml"
       - "codemagic.yaml"
       - ".github/workflows/build-flutter.yml"
@@ -20,6 +21,9 @@ permissions:
 concurrency:
   group: flutter-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_AUTO_INSTALL: "false"
 
 jobs:
   analyze-and-build:
@@ -37,93 +41,34 @@ jobs:
           version="$(bash .github/scripts/read_release_version.sh)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Install Flutter from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
-
-      - name: Detect API generator changes
-        id: generator
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            git fetch --no-tags --depth=1 origin "$BASE_SHA"
-            if git diff --quiet "$BASE_SHA" HEAD -- api/ flutter/api/ flutter/generator-templates/ .github/scripts/normalize-openapi-generated.sh .github/workflows/build-flutter.yml; then
-              echo "changed=false" >> "$GITHUB_OUTPUT"
-            else
-              echo "changed=true" >> "$GITHUB_OUTPUT"
-            fi
-          fi
+          install_args: flutter
 
       - name: Set up Java for API generation
-        if: steps.generator.outputs.changed == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "25"
 
       - name: Cache pinned OpenAPI generator
-        if: steps.generator.outputs.changed == 'true'
         uses: actions/cache@v6
         with:
           path: ~/.cache/openapi-generator
-          key: openapi-generator-7.9.0
+          key: openapi-generator-${{ hashFiles('scripts/generate.sh') }}
 
-      - name: Check generated Dart API client
-        if: steps.generator.outputs.changed == 'true'
-        working-directory: flutter
-        run: |
-          generator="$HOME/.cache/openapi-generator/openapi-generator-cli-7.9.0.jar"
-          mkdir -p "$(dirname "$generator")"
-          if [ ! -f "$generator" ]; then
-            curl --fail --silent --show-error --location \
-              https://repo.maven.apache.org/maven2/org/openapitools/openapi-generator-cli/7.9.0/openapi-generator-cli-7.9.0.jar \
-              --output "$generator"
-          fi
-          echo "f0cb7839a2ead9040b204519b03f1473b39c7725fd1f43134bb550515cb3dbee  $generator" | sha256sum --check
-          generated_api="$(mktemp -d)"
-          trap 'rm -rf "$generated_api"' EXIT
-          java -jar "$generator" generate \
-            -i ../api/openapi.yaml \
-            -g dart \
-            -o "$generated_api" \
-            -t generator-templates \
-            --global-property modelTests=false,apiTests=false \
-            --skip-validate-spec
-          bash ../.github/scripts/normalize-openapi-generated.sh "$generated_api" api
-          # Generated TODO tests are disabled. The retained v2 fixtures and
-          # focused contract tests are source-controlled separately.
-          diff -ru \
-            --exclude=pubspec.yaml \
-            --exclude=pubspec.lock \
-            --exclude=.dart_tool \
-            --exclude=build \
-            --exclude=test \
-            api "$generated_api"
-
-      - name: Install dependencies
-        run: |
-          cd flutter
-          flutter pub get
-          cd api
-          flutter pub get
+      - name: Check generated Dart code
+        run: mise run check-generated flutter
 
       - name: Analyze Dart code
-        working-directory: flutter
-        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+        run: mise run flutter-analyze
 
       - name: Test Flutter app
-        working-directory: flutter
-        run: flutter test --no-pub
+        run: mise run flutter-test
 
       - name: Test generated Dart API client
-        working-directory: flutter/api
-        run: flutter test --no-pub
+        run: mise run flutter-api-test
 
   build-web:
     # Keep Chromium system dependencies on a fixed Ubuntu LTS image.
@@ -132,12 +77,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Install Flutter from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
+          install_args: flutter
 
       - name: Build web release
         working-directory: flutter
@@ -212,12 +155,10 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES" | base64 --decode > flutter/android/app/google-services.json
           fi
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Install Flutter from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
+          install_args: flutter
 
       - name: Set up Java
         uses: actions/setup-java@v6

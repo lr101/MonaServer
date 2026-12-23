@@ -10,7 +10,7 @@ import (
 )
 
 func TestPhotoDTOKeepsFullAndThumbnailURLsDistinct(t *testing.T) {
-	obj, err := NewObject("127.0.0.1:9100", "storage.example.test", "testkey", "testsecret", "photos", false, time.Hour)
+	obj, err := NewObject("127.0.0.1:9100", "storage.example.test", "testkey", "testsecret", "photos", false, false, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

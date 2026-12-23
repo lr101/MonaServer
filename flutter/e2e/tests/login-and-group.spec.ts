@@ -1,9 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 type E2eData = {
   username: string;
@@ -111,13 +112,11 @@ test('logout clears the session and allows a clean login again', async ({ page }
   await login(page, data);
   await logout(page);
 
-  // Reuse this running app to exercise a newly created account scope.
   await submitLogin(page, data);
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
   await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
   await logout(page);
 
-  // A full reload must remain signed out, then still allow a fresh login.
   await login(page, data);
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
   await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
@@ -159,19 +158,18 @@ async function logout(page: Page): Promise<void> {
 test('login survives a month idle and reopening the browser tab', async ({ page, context }) => {
   test.setTimeout(90_000);
   const data = readE2eData();
-  // Wasm captures Date.now when loading its imports, so install the clock first.
+  // External: Wasm captures Date.now when it loads its imports, so install the clock first.
   const signedInAt = new Date();
   await page.clock.setFixedTime(signedInAt);
   await login(page, data);
 
-  // Advance Date without running a month's worth of animation/polling timers.
   await page.clock.setFixedTime(new Date(signedInAt.getTime() + 31 * 24 * 60 * 60 * 1000));
   const renewed = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/v2/public/refresh' && response.ok());
   const searched = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/v2/groups' && response.ok());
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
-  // Flutter can drop a click made while the tab is still settling.
+  // External: Flutter can drop a click made while the tab is still settling.
   await expect(async () => {
     await page.getByRole('button', { name: 'Find groups', exact: true }).click({ timeout: 2_000 });
     await expect(page.getByRole('searchbox')).toBeVisible({ timeout: 3_000 });
@@ -180,8 +178,6 @@ test('login survives a month idle and reopening the browser tab', async ({ page,
   await searched;
   await expect(page).not.toHaveURL(/#\/login/);
 
-  // A new page has no in-memory access token or sessionStorage from this tab.
-  // It must restore the refresh credentials from persistent browser storage.
   const reopened = await context.newPage();
   reopened.on('pageerror', (error) => uiErrors.get(page)!.push(error.message));
   reopened.on('console', (message) => {
@@ -205,8 +201,7 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
   await page.clock.setFixedTime(signedInAt);
   let rejectRefresh = true;
   let rejections = 0;
-  // Changing routes while the app's database worker runs can hang the browser,
-  // so install them before login and switch them with a flag.
+  // External: Changing Playwright routes while the app's database worker runs can hang Chromium, so install them first.
   await page.route('**/api/v2/public/refresh', async (route) => {
     if (!rejectRefresh) {
       await route.continue();
@@ -220,9 +215,7 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
     });
   });
   await login(page, data);
-  // In-flight requests can be rejected after the forced session expiry.
   ignoreExpiredSessionConsoleErrors(page, () => rejections > 0);
-  // The refresh response itself is injected above.
   page.on('console', (message) => {
     if (message.type() === 'error' &&
         message.location().url.endsWith('/api/v2/public/refresh') &&
@@ -232,7 +225,6 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
       if (index >= 0) errors.splice(index, 1);
     }
   });
-  // The stored access token is reused until it expires.
   await page.clock.setFixedTime(new Date(signedInAt.getTime() + 60 * 60 * 1000));
   await page.reload();
   await page.waitForURL(/#\/login/, { timeout: 30_000 });
@@ -371,11 +363,7 @@ test('loads pins for a public group opened through group search', async ({ page 
   const groupName = data.publicUnjoinedGroupName;
   const groupId = data.publicUnjoinedGroupId;
   if (!groupName || !groupId) {
-    test.skip(
-      true,
-      'requires the reusable testdata fixture; source testdata/.env.test before running E2E',
-    );
-    return;
+    throw new Error('The fixture has no public group the viewer has not joined; run the tests with mise run e2e');
   }
 
   await login(page, data);
@@ -392,7 +380,6 @@ test('loads pins for a public group opened through group search', async ({ page 
       response.ok()
     );
   });
-  // Click waits for the Flutter route transition to settle before editing.
   const search = page.getByRole('searchbox', { name: 'Search groups…' });
   await search.click();
   await search.fill(groupName);
@@ -413,8 +400,6 @@ test('loads pins for a public group opened through group search', async ({ page 
     );
   });
 
-  // Metadata and batch reads can supply URLs without per-pin image API calls.
-  // Verify the browser actually downloads every visible thumbnail or image.
   const loadedObjectImages = new Set<string>();
   page.on('response', (response) => {
     const url = new URL(response.url());
@@ -500,8 +485,7 @@ async function enterFlutterText(page: Page, label: string, value: string): Promi
   const input = page.locator(label === 'Username' ? '#stick-it-login-username' : label === 'Password' ? '#stick-it-login-password' : `input[aria-label="${label}"]`);
   await input.click();
   await expect(input).toBeFocused();
-  // Flutter attaches its editing client after DOM focus. Typing in that same
-  // frame can lose the first character, especially after a logout transition.
+  // External: Flutter attaches its text input after DOM focus and loses characters typed in that frame.
   await page.waitForTimeout(150);
   await input.fill('');
   await input.pressSequentially(value, { delay: 30 });
@@ -511,7 +495,6 @@ async function enterFlutterText(page: Page, label: string, value: string): Promi
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-
 
 test.use({
   channel: 'chromium',
@@ -549,7 +532,6 @@ test.describe('web camera access', () => {
     await page.setViewportSize({ width: 900, height: 450 });
     await expect(video).toBeVisible();
     await page.screenshot({ path: 'test-results/camera-landscape.png' });
-    // Mobile browsers may renegotiate stream dimensions after rotation.
     await video.evaluate(async (element: HTMLVideoElement) => {
       const track = (element.srcObject as MediaStream).getVideoTracks()[0];
       await track.applyConstraints({ width: { exact: 640 }, height: { exact: 480 } });

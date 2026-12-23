@@ -14,7 +14,6 @@ import 'package:openapi/api.dart';
 class MapFocusPinNotifier extends Notifier<PinEntity?> {
   @override
   PinEntity? build() {
-    // A selected pin belongs to the account that selected it.
     watchSession(ref);
     return null;
   }
@@ -28,11 +27,6 @@ final mapFocusPinProvider = NotifierProvider<MapFocusPinNotifier, PinEntity?>(
   MapFocusPinNotifier.new,
 );
 
-/// Compact map-side preview card shown when a pin marker is selected.
-///
-/// The pin's artwork photo is displayed on the selected map marker itself so
-/// this card stays uncluttered and uses the full width for title, description,
-/// presence status, location/author metadata, and actions.
 class SelectedPinCard extends ConsumerWidget {
   const SelectedPinCard({
     super.key,

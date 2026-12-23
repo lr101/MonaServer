@@ -330,8 +330,6 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     if (idList.isEmpty) return idList;
     final coalescer = ref.read(batchReadCoalescerProvider);
     for (final pin in idList) {
-      // Hydrate metadata while the page is assembled. Object bytes remain
-      // lazy and are fetched only by the image widget that needs them.
       if (!pin.isPhotoUpdate) {
         if (!widget.thumbnailsOnly) {
           _prefetchKey(coalescer, BatchReadKind.pinImage, pin.pinId);
@@ -378,10 +376,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
           .lookup(kind, id);
       if (suppliedUrl != null) return;
       _ignorePrefetchError(coalescer.readKey(BatchReadKey(kind, id)));
-    } catch (_) {
-      // Prefetch is an optimization; page assembly must remain usable while
-      // the application bootstrap is still being installed.
-    }
+    } catch (_) {}
   }
 }
 

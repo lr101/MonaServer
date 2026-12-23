@@ -851,7 +851,6 @@ void main() {
           registry.lookup(BatchReadKind.pinImage, 'photo:server-pin:update'),
           isNotNull,
         );
-        // No later gallery request can mask a missing purge by clearing metadata.
         f.api.galleryErrors[const PhotoScope(userId: 'alice')] = ApiException(
           503,
           'offline',
@@ -1076,7 +1075,7 @@ class _Pins extends PinsApi {
     calls++;
     if (!started.isCompleted) started.complete();
     if (syncError != null) throw syncError!;
-    if (response != null) return response!.future;
+    if (response != null) return await response!.future;
     return SyncDto(groupUpdates: []);
   }
 }

@@ -8,7 +8,6 @@ import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-/// The original pin picture followed by its later photo updates.
 class PinPhotoCarousel extends StatefulWidget {
   const PinPhotoCarousel({
     super.key,
@@ -81,8 +80,6 @@ class _PinPhotoCarouselState extends State<PinPhotoCarousel> {
         _showPage(target);
       }
     } else if (_index > 0) {
-      // Older photos can arrive after a gallery cached only the newest ones,
-      // so follow the visible photo to its new position.
       final previous = oldWidget.photos.where((photo) => !photo.isOriginal);
       final visibleId = previous.elementAtOrNull(_index - 1)?.id;
       final target = _updates.indexWhere((photo) => photo.id == visibleId) + 1;

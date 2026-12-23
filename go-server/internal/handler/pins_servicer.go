@@ -16,8 +16,6 @@ import (
 
 type pinCreateKeyContextKey struct{}
 
-// CapturePinCreateIdempotency bridges the optional contract header through
-// the preserved legacy controller, whose generated signature has no header.
 func CapturePinCreateIdempotency(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/pins" {
@@ -28,7 +26,6 @@ func CapturePinCreateIdempotency(next http.Handler) http.Handler {
 	})
 }
 
-// PinsServicer implements genserver.PinsAPIServicer.
 type PinsServicer struct {
 	pin   *service.Pin
 	group *service.Group
@@ -95,9 +92,6 @@ func (s *PinsServicer) GetPinImagesByIds(ctx context.Context, ids []string, grou
 		offset = 0
 	}
 	if beforeDate != nil {
-		// Keyset pagination owns the position once a cursor is supplied. The
-		// page field remains accepted for older clients and diagnostics, but an
-		// offset would reintroduce skips when rows are inserted or deleted.
 		offset = 0
 	}
 	syncCursor := time.Now().UTC()
@@ -157,8 +151,6 @@ func (s *PinsServicer) CreatePin(ctx context.Context, dto genserver.PinRequestDt
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
-	// Authorization mirrors Kotlin PinController.createPin:
-	// hasAuthority('ADMIN') || (isGroupMember(groupId) && isSameUser(userId)).
 	caller, ok := ctxUserID(ctx)
 	if !ok {
 		return genserver.Response(http.StatusUnauthorized, nil), nil
@@ -380,8 +372,6 @@ func (s *PinsServicer) Sync(ctx context.Context, since time.Time) (genserver.Imp
 		return genserver.Response(http.StatusUnauthorized, nil), nil
 	}
 	withUser := true
-	// The client uses this membership snapshot to remove groups that are no
-	// longer joined, so it must not be truncated by the paginated group API.
 	groups, err := s.group.Search(ctx, nil, &uid, &withUser, true, 0, 0, nil)
 	if err != nil {
 		return serviceErrResp(ctx, err), nil

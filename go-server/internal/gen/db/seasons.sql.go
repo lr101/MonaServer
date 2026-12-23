@@ -205,11 +205,9 @@ func (q *Queries) GetBestUserSeason(ctx context.Context, userID pgtype.UUID) (Ge
 }
 
 const getMaxSeasonNumber = `-- name: GetMaxSeasonNumber :one
-
 SELECT COALESCE(MAX(season_number), 0)::int FROM seasons
 `
 
-// Season queries.
 func (q *Queries) GetMaxSeasonNumber(ctx context.Context) (int32, error) {
 	row := q.db.QueryRow(ctx, getMaxSeasonNumber)
 	var column_1 int32

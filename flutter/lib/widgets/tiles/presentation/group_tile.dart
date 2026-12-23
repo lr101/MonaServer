@@ -57,35 +57,36 @@ class GroupTile extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 3),
-          groupDto.description == null
-              ? Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.lock_outline_rounded,
-                      size: 13,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Private group',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontSize: inGrid ? 13.5 : 13,
-                      ),
-                    ),
-                  ],
-                )
-              : Text(
-                  groupDto.description!,
-                  overflow: TextOverflow.ellipsis,
-                  maxLines: 2,
+          if (groupDto.description == null)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 13,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Private group',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                     fontSize: inGrid ? 13.5 : 13,
-                    height: 1.3,
                   ),
                 ),
+              ],
+            )
+          else
+            Text(
+              groupDto.description!,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 2,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontSize: inGrid ? 13.5 : 13,
+                height: 1.3,
+              ),
+            ),
         ],
       ),
       leading: SmallProfilePicture.group(

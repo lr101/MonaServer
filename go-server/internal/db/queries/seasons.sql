@@ -1,5 +1,3 @@
--- Season queries.
-
 -- name: GetMaxSeasonNumber :one
 SELECT COALESCE(MAX(season_number), 0)::int FROM seasons;
 

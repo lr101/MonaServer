@@ -13,7 +13,6 @@ enum RemoteImageKind { pin, user, group, groupPin }
 
 enum RemoteImagePolicy { thumbnail, previewThenFull }
 
-/// Stable value identity. URL signatures are transport metadata, not pixels.
 class RemoteImageReference {
   const RemoteImageReference({
     required this.kind,
@@ -44,8 +43,6 @@ class RemoteImageReference {
       Object.hash(kind, id, photoId, thumbnailUrl, imageUrl, contentRevision);
 }
 
-/// Adapts asset-specific metadata endpoints to one package-cache identity.
-/// Pin photos retain their shared history renewal; avatars use batch reads.
 class RemoteImageSources {
   RemoteImageSources({
     required this.pins,
@@ -158,8 +155,6 @@ final remoteImageSourcesProvider = Provider<RemoteImageSources>(
   ),
 );
 
-/// Upload revisions survive process restarts; old disk entries expire under the
-/// package's normal policy. No credentials or signed URLs enter preferences.
 class ImageContentRevisions extends Notifier<Map<String, String>> {
   static const prefix = 'remote-image-revision:';
   SharedPreferences? _preferences;
@@ -169,9 +164,7 @@ class ImageContentRevisions extends Notifier<Map<String, String>> {
     _preferences = null;
     try {
       _preferences = ref.watch(sharedPreferencesProvider);
-    } catch (_) {
-      // Isolated widget tests do not bootstrap platform preferences.
-    }
+    } catch (_) {}
     return {
       if (_preferences case final prefs?)
         for (final key in prefs.getKeys().where(
@@ -183,7 +176,6 @@ class ImageContentRevisions extends Notifier<Map<String, String>> {
 
   Future<void> replace(String key) async {
     final revision = const Uuid().v4();
-    // Publish immediately so a completed upload cannot retain the old frame.
     state = {...state, key: revision};
     if (_preferences case final prefs?) {
       if (!await prefs.setString('$prefix$key', revision)) {
@@ -198,9 +190,6 @@ final imageContentRevisionsProvider =
       ImageContentRevisions.new,
     );
 
-/// Monotonic trigger bumped on app resume and successful sync completion so
-/// terminally failed [RemoteImage] widgets can retry once without disturbing
-/// already-loaded displays.
 class RemoteImageRetrySignal extends Notifier<int> {
   @override
   int build() {
@@ -257,8 +246,6 @@ final remoteImageSourceProvider = FutureProvider.autoDispose
           .resolve(request.image, attempt: request.attempt, revision: revision);
     }, retry: (_, _) => null);
 
-/// Listen before resolving. Each event needs a new sequence: equal asset keys
-/// are deduplicated by Riverpod, but may represent different sync updates.
 final remoteImageMetadataProvider = StreamProvider.autoDispose
     .family<
       ({BatchReadKey key, int sequence}),
@@ -289,7 +276,6 @@ final remoteImageMetadataProvider = StreamProvider.autoDispose
           .map((key) => (key: key, sequence: ++sequence));
     });
 
-/// The same provider used by widgets is available to zoom/composition callers.
 ImageProvider<Object> remoteImageProvider(
   PinImageSource source, {
   int? cacheWidth,

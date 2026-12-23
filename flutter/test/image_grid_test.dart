@@ -177,7 +177,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(loads, 1);
-    // The new page moved the end away, so no further page is requested yet.
     await tester.pump(const Duration(milliseconds: 100));
     expect(loads, 1);
   });

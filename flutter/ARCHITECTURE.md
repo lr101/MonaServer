@@ -346,9 +346,8 @@ release compilation in independent jobs. Web compiles once, and its packaged
 image passes artifact/serving checks before that same image is published.
 Dependency and compiler caches reduce repeat setup/build work; see
 [BUILD_SPEED.md](../docs/BUILD_SPEED.md).
-Browser flow tests run locally through
-`mise run flutter-verify-web`; follow [AGENTS.md](AGENTS.md) and the local stack
-guide first. The [browser image probe](test/browser/README.md) covers browser
+Browser flow tests run in CI and locally
+through `mise run e2e`. The [browser image probe](test/browser/README.md) covers browser
 image-processing behavior. Report what actually ran and any unavailable services
 or device capabilities; test-file presence is not release evidence.
 
@@ -360,8 +359,7 @@ Flutter/package build; use Samsung Galaxy S26 on Android 16 as the first real
 Android target and record its installed build/One UI patch. Also test the resolved
 Android lower bound and supported browser lower/current versions.
 
-Use pinned build configuration: `mise.toml`, GitHub Actions, Codemagic, and the
-standalone web Dockerfile use Flutter 3.50.1. Web production release remains
+`mise.toml` pins the Flutter version for every build. Web production release remains
 independent of Android testing/promotion; staging is optional.
 Existing German privacy and retention requirements remain in force.
 

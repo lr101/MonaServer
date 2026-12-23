@@ -14,10 +14,6 @@ import 'package:material_ui/material_ui.dart';
 const double _phoneTopHudOffset = 84;
 const double _wideTopHudOffset = 88;
 
-/// Whether the current app context allows showing the automatic web-install
-/// popup (signed in, not on the Camera tab, and no XP reward notice active).
-///
-/// Overridable in widget tests.
 final webInstallContextEligibleProvider = Provider<bool>((ref) {
   final isSignedIn = ref.watch(
     globalDataServiceProvider.select(
@@ -32,14 +28,8 @@ final webInstallContextEligibleProvider = Provider<bool>((ref) {
   return true;
 });
 
-/// Floating overlay host that offers to install Stick-It as a browser app when
-/// running on the web in a browser tab and eligible to prompt.
 class WebInstallPromptHost extends ConsumerStatefulWidget {
-  const WebInstallPromptHost({
-    super.key,
-    required this.child,
-    this.router,
-  });
+  const WebInstallPromptHost({super.key, required this.child, this.router});
 
   final Widget child;
   final GoRouter? router;
@@ -146,11 +136,12 @@ class _WebInstallPromptHostState extends ConsumerState<WebInstallPromptHost> {
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   maxWidth: isWide ? 380 : 420,
-                  maxHeight: (mediaSize.height -
-                          topOffset -
-                          safePadding.bottom -
-                          (isWide ? 24 : 120))
-                      .clamp(180.0, double.infinity),
+                  maxHeight:
+                      (mediaSize.height -
+                              topOffset -
+                              safePadding.bottom -
+                              (isWide ? 24 : 120))
+                          .clamp(180.0, double.infinity),
                 ),
                 child: SingleChildScrollView(
                   child: AnimatedSwitcher(

@@ -20,24 +20,21 @@ void main() {
     test('detects Chromium browsers on desktop and Android', () {
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
+          userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36',
           maxTouchPoints: 0,
         ),
         WebInstallPlatform.chromium,
       );
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36',
+          userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36',
           maxTouchPoints: 5,
         ),
         WebInstallPlatform.chromium,
       );
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
+          userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36 Edg/134.0.0.0',
           maxTouchPoints: 0,
         ),
         WebInstallPlatform.chromium,
@@ -47,24 +44,21 @@ void main() {
     test('detects iOS Safari, iPadOS desktop-UA Safari, and third-party iOS browsers', () {
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1',
+          userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1',
           maxTouchPoints: 5,
         ),
         WebInstallPlatform.iosSafari,
       );
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15',
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15',
           maxTouchPoints: 5,
         ),
         WebInstallPlatform.iosSafari,
       );
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/134.0.0.0 Mobile/15E148 Safari/604.1',
+          userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/134.0.0.0 Mobile/15E148 Safari/604.1',
           maxTouchPoints: 5,
         ),
         WebInstallPlatform.iosBrowser,
@@ -74,24 +68,21 @@ void main() {
     test('detects macOS Safari, Firefox Android, and generic browsers', () {
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15',
+          userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15',
           maxTouchPoints: 0,
         ),
         WebInstallPlatform.macSafari,
       );
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0',
+          userAgent: 'Mozilla/5.0 (Android 15; Mobile; rv:136.0) Gecko/136.0 Firefox/136.0',
           maxTouchPoints: 5,
         ),
         WebInstallPlatform.firefoxAndroid,
       );
       expect(
         classifyWebInstallPlatform(
-          userAgent:
-              'Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0',
+          userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0',
           maxTouchPoints: 0,
         ),
         WebInstallPlatform.otherWeb,
@@ -100,55 +91,61 @@ void main() {
   });
 
   group('WebInstallController', () {
-    test('reacts to late beforeinstallprompt and appinstalled bridge events', () async {
-      final bridge = _FakeWebInstallBridge(
-        isWebPlatform: true,
-        isStandalone: false,
-        canPromptInstall: false,
-        platform: WebInstallPlatform.chromium,
-      );
-      final now = DateTime(2026, 12, 21, 12);
-      final container = ProviderContainer(
-        overrides: [
-          webInstallBridgeProvider.overrideWithValue(bridge),
-          webInstallClockProvider.overrideWithValue(() => now),
-        ],
-      );
-      addTearDown(container.dispose);
+    test(
+      'reacts to late beforeinstallprompt and appinstalled bridge events',
+      () async {
+        final bridge = _FakeWebInstallBridge(
+          isWebPlatform: true,
+          isStandalone: false,
+          canPromptInstall: false,
+          platform: WebInstallPlatform.chromium,
+        );
+        final now = DateTime(2026, 12, 21, 12);
+        final container = ProviderContainer(
+          overrides: [
+            webInstallBridgeProvider.overrideWithValue(bridge),
+            webInstallClockProvider.overrideWithValue(() => now),
+          ],
+        );
+        addTearDown(container.dispose);
 
-      expect(
-        container.read(webInstallControllerProvider).shouldShowAutoPopup(now),
-        isFalse,
-      );
-      expect(
-        container.read(webInstallControllerProvider).isVisibleInSettings,
-        isTrue,
-      );
+        expect(
+          container.read(webInstallControllerProvider).shouldShowAutoPopup(now),
+          isFalse,
+        );
+        expect(
+          container.read(webInstallControllerProvider).isVisibleInSettings,
+          isTrue,
+        );
 
-      bridge.canPromptInstall = true;
-      bridge.emitChanged();
-      await Future<void>.delayed(Duration.zero);
+        bridge.canPromptInstall = true;
+        bridge.emitChanged();
+        await Future<void>.delayed(Duration.zero);
 
-      expect(
-        container.read(webInstallControllerProvider).canPromptNativeInstall,
-        isTrue,
-      );
-      expect(
-        container.read(webInstallControllerProvider).shouldShowAutoPopup(now),
-        isTrue,
-      );
+        expect(
+          container.read(webInstallControllerProvider).canPromptNativeInstall,
+          isTrue,
+        );
+        expect(
+          container.read(webInstallControllerProvider).shouldShowAutoPopup(now),
+          isTrue,
+        );
 
-      bridge.canPromptInstall = false;
-      bridge.isStandalone = true;
-      bridge.emitChanged();
-      await Future<void>.delayed(Duration.zero);
+        bridge.canPromptInstall = false;
+        bridge.isStandalone = true;
+        bridge.emitChanged();
+        await Future<void>.delayed(Duration.zero);
 
-      expect(container.read(webInstallControllerProvider).isInstalled, isTrue);
-      expect(
-        container.read(webInstallControllerProvider).shouldShowAutoPopup(now),
-        isFalse,
-      );
-    });
+        expect(
+          container.read(webInstallControllerProvider).isInstalled,
+          isTrue,
+        );
+        expect(
+          container.read(webInstallControllerProvider).shouldShowAutoPopup(now),
+          isFalse,
+        );
+      },
+    );
 
     test('persists popup dismissal cooldown in SharedPreferences', () async {
       SharedPreferences.setMockInitialValues({});
@@ -187,7 +184,6 @@ void main() {
         isFalse,
       );
 
-      // Fresh app load 3 days later remains suppressed.
       final threeDaysLater = start.add(const Duration(days: 3));
       final secondContainer = ProviderContainer(
         overrides: [
@@ -204,7 +200,6 @@ void main() {
         isFalse,
       );
 
-      // Fresh app load after cooldown expires becomes eligible again.
       final afterCooldown = start.add(webInstallDismissCooldown);
       final thirdContainer = ProviderContainer(
         overrides: [
@@ -224,7 +219,9 @@ void main() {
   });
 
   group('WebInstallPromptHost', () {
-    testWidgets('shows popup when eligible and installs on tap', (tester) async {
+    testWidgets('shows popup when eligible and installs on tap', (
+      tester,
+    ) async {
       final bridge = _FakeWebInstallBridge(
         isWebPlatform: true,
         isStandalone: false,
@@ -293,7 +290,9 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          return tester.getRect(find.byKey(const ValueKey('web-install-popup-card')));
+          return tester.getRect(
+            find.byKey(const ValueKey('web-install-popup-card')),
+          );
         }
 
         addTearDown(tester.view.resetPhysicalSize);
@@ -495,76 +494,82 @@ void main() {
       expect(find.text('Install Stick-It'), findsNothing);
     });
 
-    testWidgets('triggers native install from Settings and updates to installed', (
-      tester,
-    ) async {
-      final bridge = _FakeWebInstallBridge(
-        isWebPlatform: true,
-        isStandalone: false,
-        canPromptInstall: true,
-        platform: WebInstallPlatform.chromium,
-        nextOutcome: WebInstallOutcome.accepted,
-      );
+    testWidgets(
+      'triggers native install from Settings and updates to installed',
+      (tester) async {
+        final bridge = _FakeWebInstallBridge(
+          isWebPlatform: true,
+          isStandalone: false,
+          canPromptInstall: true,
+          platform: WebInstallPlatform.chromium,
+          nextOutcome: WebInstallOutcome.accepted,
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            themeStateProvider.overrideWith(_TestThemeState.new),
-            notificationStateProvider.overrideWith(_TestNotificationState.new),
-            webInstallBridgeProvider.overrideWithValue(bridge),
-          ],
-          child: MaterialApp(
-            theme: MaterialTheme(ThemeData.light().textTheme).light(),
-            home: const Settings(),
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              themeStateProvider.overrideWith(_TestThemeState.new),
+              notificationStateProvider.overrideWith(
+                _TestNotificationState.new,
+              ),
+              webInstallBridgeProvider.overrideWithValue(bridge),
+            ],
+            child: MaterialApp(
+              theme: MaterialTheme(ThemeData.light().textTheme).light(),
+              home: const Settings(),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Browser app'), findsOneWidget);
-      expect(find.text('Install Stick-It'), findsOneWidget);
+        expect(find.text('Browser app'), findsOneWidget);
+        expect(find.text('Install Stick-It'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Install'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Install'));
+        await tester.pumpAndSettle();
 
-      expect(bridge.promptCalls, 1);
-      expect(find.text('Installed as browser app'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Install'), findsNothing);
-    });
+        expect(bridge.promptCalls, 1);
+        expect(find.text('Installed as browser app'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Install'), findsNothing);
+      },
+    );
 
-    testWidgets('opens manual install instructions dialog in Settings when prompt unavailable', (
-      tester,
-    ) async {
-      final bridge = _FakeWebInstallBridge(
-        isWebPlatform: true,
-        isStandalone: false,
-        canPromptInstall: false,
-        platform: WebInstallPlatform.iosSafari,
-      );
+    testWidgets(
+      'opens manual install instructions dialog in Settings when prompt unavailable',
+      (tester) async {
+        final bridge = _FakeWebInstallBridge(
+          isWebPlatform: true,
+          isStandalone: false,
+          canPromptInstall: false,
+          platform: WebInstallPlatform.iosSafari,
+        );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            themeStateProvider.overrideWith(_TestThemeState.new),
-            notificationStateProvider.overrideWith(_TestNotificationState.new),
-            webInstallBridgeProvider.overrideWithValue(bridge),
-          ],
-          child: const MaterialApp(home: Settings()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              themeStateProvider.overrideWith(_TestThemeState.new),
+              notificationStateProvider.overrideWith(
+                _TestNotificationState.new,
+              ),
+              webInstallBridgeProvider.overrideWithValue(bridge),
+            ],
+            child: const MaterialApp(home: Settings()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Browser app'), findsOneWidget);
-      await tester.tap(find.text('Install Stick-It'));
-      await tester.pumpAndSettle();
+        expect(find.text('Browser app'), findsOneWidget);
+        await tester.tap(find.text('Install Stick-It'));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Add Stick-It to your Home Screen'), findsOneWidget);
-      expect(find.textContaining('Add to Home Screen'), findsOneWidget);
+        expect(find.text('Add Stick-It to your Home Screen'), findsOneWidget);
+        expect(find.textContaining('Add to Home Screen'), findsOneWidget);
 
-      await tester.tap(find.text('Got it'));
-      await tester.pumpAndSettle();
-      expect(find.text('Add Stick-It to your Home Screen'), findsNothing);
-    });
+        await tester.tap(find.text('Got it'));
+        await tester.pumpAndSettle();
+        expect(find.text('Add Stick-It to your Home Screen'), findsNothing);
+      },
+    );
 
     testWidgets('renders installed state without install action in Settings', (
       tester,

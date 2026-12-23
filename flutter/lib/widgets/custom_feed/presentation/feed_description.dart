@@ -36,7 +36,6 @@ class FeedDescriptionExpandable extends ConsumerWidget {
 
         final numLines = textPainterExpanded.computeLineMetrics().length;
 
-        // If text is short, just show it
         if (numLines <= 2) {
           return Text(text, style: defaultStyle);
         }
@@ -44,7 +43,6 @@ class FeedDescriptionExpandable extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // The Description Text
             GestureDetector(
               onTap: () => toggleExpansion.toggle(),
               child: Text(

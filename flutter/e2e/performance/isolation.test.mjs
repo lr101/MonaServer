@@ -57,7 +57,6 @@ async function assertHeaders(base) {
     for (const [name, value] of Object.entries(headers)) {
       assert.equal(response.headers.get(name), value, `${path}: ${name}`);
     }
-    // Unhashed web files must revalidate so a deployment cannot mix builds.
     assert.equal(response.headers.get('cache-control'), 'no-cache', `${path}: cache-control`);
   }
   const version = await fetch(`${base}/app-version.json?t=1`);

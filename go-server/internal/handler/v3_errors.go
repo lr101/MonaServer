@@ -7,7 +7,6 @@ import (
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
 )
 
-// WriteV3Error emits the stable v3 error envelope used by route gates.
 func WriteV3Error(w http.ResponseWriter, status int, code, message string) {
 	_ = genserver.EncodeJSONResponse(genserver.ApiErrorDto{
 		Code:    code,
@@ -15,11 +14,6 @@ func WriteV3Error(w http.ResponseWriter, status int, code, message string) {
 	}, &status, w)
 }
 
-// V3ErrorHandler is installed on every generated v3 controller. Generator
-// defaults expose parser text and use 422 for required fields, while the v3
-// contract uses a bounded 400 error for all malformed/invalid request bodies.
-// Service errors are reduced to a small status-to-code/message vocabulary so
-// raw input, credentials, and provider details never cross the HTTP boundary.
 func V3ErrorHandler(w http.ResponseWriter, _ *http.Request, err error, result *genserver.ImplResponse) {
 	var parsingErr *genserver.ParsingError
 	var requiredErr *genserver.RequiredError
@@ -65,9 +59,6 @@ func v3ErrorMetadata(status int) (string, string) {
 	}
 }
 
-// UnavailableV3Middleware is the feature-flag gate for the pre-rollout v3
-// surface. It deliberately does not call next, so disabled routes cannot
-// execute a handler or return a successful placeholder mutation.
 func UnavailableV3Middleware(_ http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		WriteV3Error(w, http.StatusServiceUnavailable, "feature_unavailable", "this API is not available")

@@ -68,9 +68,6 @@ func TestEmailBodyCarriesTextAndEmbeddedLogo(t *testing.T) {
 	}
 }
 
-// The admin email editor previews this layout in the browser. This test keeps
-// its copy current and records what the server renders for a few templates, so
-// the admin tests can check that the preview matches.
 func TestAdminEmailPreview(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "admin-web")
 	if _, err := os.Stat(root); os.IsNotExist(err) {

@@ -383,7 +383,7 @@ func TestGetPinOmitsImageWhenWithImageIsFalse(t *testing.T) {
 	q := authHandler.q
 	userSvc := service.NewUser(q, nil, nil, auth, nil)
 	groupSvc := service.NewGroup(q, nil, userSvc)
-	obj, err := service.NewObject("localhost:9999", "localhost:9999", "key", "secret", "bucket", false, time.Hour)
+	obj, err := service.NewObject("localhost:9999", "localhost:9999", "key", "secret", "bucket", false, false, time.Hour)
 	if err != nil {
 		t.Fatalf("create object service: %v", err)
 	}

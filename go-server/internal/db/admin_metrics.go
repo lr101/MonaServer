@@ -7,7 +7,6 @@ import (
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
 )
 
-// AdminMetrics holds aggregate dashboard counts and a 30-day daily series.
 type AdminMetrics struct {
 	dbgen.GetAdminMetricsRow
 	Days []AdminMetricsDay

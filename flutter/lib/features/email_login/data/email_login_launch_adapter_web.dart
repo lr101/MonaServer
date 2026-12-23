@@ -3,8 +3,6 @@ import 'dart:js_interop';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 
-/// Captures the browser location once and removes a valid callback fragment
-/// before routing can retain an opaque token in browser history.
 class WebEmailLinkLaunchPort implements EmailLinkLaunchPort {
   WebEmailLinkLaunchPort() : _location = _browserLocationHref.toDart;
 

@@ -26,7 +26,6 @@ func TestBootstrapSyncFullAndIncrementalDelta(t *testing.T) {
 
 	ctx := context.Background()
 
-	// Unauthenticated must be 401.
 	resp, err := servicer.SyncBootstrap(ctx, time.Time{})
 	if err != nil {
 		t.Fatalf("unauth bootstrap: %v", err)
@@ -44,21 +43,18 @@ func TestBootstrapSyncFullAndIncrementalDelta(t *testing.T) {
 		t.Fatalf("signup bob: %v", err)
 	}
 
-	// Joined group for Alice.
 	joinedGroup, err := groupSvc.Create(ctx, service.CreateGroupInput{
 		Name: "Bootstrap Joined", Visibility: 1, GroupAdmin: alice.UserID,
 	})
 	if err != nil {
 		t.Fatalf("create joined group: %v", err)
 	}
-	// Private group Alice is NOT in (must never leak).
 	privateOtherGroup, err := groupSvc.Create(ctx, service.CreateGroupInput{
 		Name: "Bootstrap Private Other", Visibility: 1, GroupAdmin: bob.UserID,
 	})
 	if err != nil {
 		t.Fatalf("create private other group: %v", err)
 	}
-	// Public group Alice is NOT in, where Alice previously created a pin (must appear in profilePinIds & pins).
 	publicOtherGroup, err := groupSvc.Create(ctx, service.CreateGroupInput{
 		Name: "Bootstrap Public Other", Visibility: 0, GroupAdmin: bob.UserID,
 	})
@@ -87,7 +83,6 @@ func TestBootstrapSyncFullAndIncrementalDelta(t *testing.T) {
 		t.Fatalf("create public authored pin: %v", err)
 	}
 
-	// Historical deletion before first sync should NOT be dumped on fullSync.
 	if err := q.LogDeletion(ctx, db.DeletedEntityPin, uuid.New()); err != nil {
 		t.Fatalf("log historical deletion: %v", err)
 	}
@@ -126,7 +121,6 @@ func TestBootstrapSyncFullAndIncrementalDelta(t *testing.T) {
 		t.Fatalf("classic-only group should omit groupPinDesigns, got %+v", full.GroupPinDesigns)
 	}
 
-	// Now create one new pin and delete an existing pin AFTER full.SyncCursor.
 	time.Sleep(10 * time.Millisecond)
 	newPin, err := pinSvc.Create(ctx, service.CreatePinInput{
 		Latitude: 49.1, Longitude: 8.3, CreationDate: time.Now().UTC(),
@@ -153,12 +147,10 @@ func TestBootstrapSyncFullAndIncrementalDelta(t *testing.T) {
 	if len(delta.DeletedPins) != 1 || delta.DeletedPins[0] != joinedPin.ID.String() {
 		t.Fatalf("delta.DeletedPins = %v, want [%s]", delta.DeletedPins, joinedPin.ID)
 	}
-	// Active profile pins should now be publicAuthoredPin + newPin.
 	if len(delta.ProfilePinIds) != 2 {
 		t.Fatalf("delta.ProfilePinIds = %v, want 2 active pins (%s, %s)", delta.ProfilePinIds, publicAuthoredPin.ID, newPin.ID)
 	}
 
-	// Second incremental sync with no new activity skips achievement recomputation.
 	time.Sleep(10 * time.Millisecond)
 	quietResp, err := servicer.SyncBootstrap(aliceCtx, delta.SyncCursor)
 	if err != nil {

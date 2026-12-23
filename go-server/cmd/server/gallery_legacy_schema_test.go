@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// Databases created by the former Spring server can lack the unused
-// pins.image column. No gallery read may depend on it.
 func TestEndpointGalleryWithoutLegacyPinImageColumn(t *testing.T) {
 	srv, q := buildTestServerWithPinStore(t, newMemoryPinObjectStore())
 	defer srv.Close()

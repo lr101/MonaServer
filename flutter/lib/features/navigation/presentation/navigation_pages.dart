@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Retains visited destinations while the viewport slides to the selected page.
 class NavigationPages extends StatefulWidget {
   const NavigationPages({
     super.key,
@@ -66,12 +63,10 @@ class _NavigationPagesState extends State<NavigationPages> {
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpToPage(widget.selectedIndex);
     } else {
-      unawaited(
-        _controller.animateToPage(
-          widget.selectedIndex,
-          duration: navigationTransitionDuration,
-          curve: Curves.easeOutCubic,
-        ),
+      _controller.animateToPage(
+        widget.selectedIndex,
+        duration: navigationTransitionDuration,
+        curve: Curves.easeOutCubic,
       );
     }
   }
@@ -139,9 +134,6 @@ class _RetainedNavigationPageState extends State<_RetainedNavigationPage>
   Widget build(BuildContext context) {
     super.build(context);
     if (!_hasMountedChild && !widget.active) {
-      // Avoid instantiating unvisited intermediate destinations (such as
-      // Camera or Feed) when PageView slides past them during a multi-hop
-      // tab switch.
       return const SizedBox.shrink();
     }
     return RepaintBoundary(

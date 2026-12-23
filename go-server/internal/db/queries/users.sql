@@ -1,5 +1,3 @@
--- User and refresh-token queries.
-
 -- name: GetUserByID :one
 SELECT id, username, email, password, xp, description, profile_picture_exists,
        email_confirmed, failed_login_attempts, firebase_token,
@@ -161,8 +159,6 @@ WHERE id = $1;
 
 -- name: AddUserXp :exec
 UPDATE users SET xp = xp + $2, update_date = NOW() WHERE id = $1;
-
--- Refresh tokens --
 
 -- name: CreateRefreshToken :exec
 INSERT INTO refresh_token (id, token, user_id, creation_date, update_date, last_active_date)

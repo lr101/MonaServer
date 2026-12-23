@@ -1,74 +1,57 @@
 # Repository guide
 
-## Working scope
+`go-server/` is the API server, `flutter/` the app, `admin-web/` the admin pages,
+and `api/openapi.yaml` the contract between them. Read the `AGENTS.md` in a folder
+before changing it: [api](api/AGENTS.md), [server](go-server/AGENTS.md),
+[database](go-server/internal/db/AGENTS.md), [app](flutter/AGENTS.md).
 
-The maintained server lives in `go-server/`. Use `go-server/README.md` for its runtime configuration.
+## Checks
 
-The main repository areas are:
+[`mise.toml`](mise.toml) pins the tools and defines every check. CI runs the same
+tasks. Run what your change touches before you hand over, and report what ran:
 
-- `go-server/`: Go module, server source, tests, generators, and container image.
-- `api/`: API contract. `api/openapi.yaml` is the bundled specification consumed by the Go generators.
-- `compose.yaml`: Traefik-ready deployment of the combined app image, PostGIS, and RustFS.
-- `mise.toml`: pinned local Go version and common build tasks.
+| Change | Command |
+|---|---|
+| Anything | `mise run check-repo` |
+| Server, API or SQL | `mise run test` with `TEST_DATABASE_URL` set |
+| App | `mise run flutter-analyze` and `mise run flutter-test` |
+| Contract, queries or providers | `mise run generate` |
+| Startup, sign-in, groups, galleries, camera | `mise run e2e` |
 
-Nested guides are conditional references: consult `api/AGENTS.md` when a
-change touches the OpenAPI contract, `go-server/AGENTS.md` for substantive
-Go-server changes, and `go-server/internal/db/AGENTS.md` for SQL or migration
-changes. Skip nested guides for unrelated or trivial edits.
+Database tests skip without `TEST_DATABASE_URL`, so a green run without it proves
+little. [The local stack guide](docs/AGENT_LOCAL_STACK.md) shows how to get a
+disposable database.
 
-## Safe local checks
+## Rules and what enforces them
 
-Local formatting, vetting, tests, and builds are safe to run without asking when they are relevant to the change. Use the narrowest applicable check; do not publish, deploy, or access non-local services unless the task explicitly includes it.
+| Rule | Enforced by |
+|---|---|
+| Nothing unused stays: code, endpoints, queries, packages, assets, empty tests | `check-unused` |
+| No comments that explain our own code | `check-comments` |
+| Tool versions come from `mise.toml` | `check-versions` |
+| Docs name only things that exist | `check-docs` |
+| Generated code matches its source | `check-generated` |
+| The Dart analyzer reports nothing | `flutter-analyze` |
+| App layers import only in the allowed direction | `flutter/test/architecture_test.dart` |
+| Constructors take every dependency; none is optional | `go-server/internal/architecture/constructors_test.go` |
+| Browser tests reach only local servers | `proxy` in `flutter/e2e/playwright.config.ts` |
+| Tests use the same router as the live server | `newPublicRouter` in `go-server/cmd/server/app.go` |
+| Queries work on the live database, which lacks some columns | `go-server/internal/db/production_schema_test.go` |
 
-The repository provides these repeatable checks from the repository root:
+When the same kind of mistake happens twice, make it impossible in the code. If
+that does not work, add a check whose message names the fix, prove it on the old
+mistake, and add it to this table. Write a rule in a guide only when neither
+works.
 
-```bash
-mise install
-mise run test
-mise run build
-```
+Exceptions need a reason next to them: an entry in `ALLOWED` in
+`scripts/checks/unused.mjs`, the text after `// ignore: rule,`, or an `External:`
+comment that names the browser, package or service that forces the code.
 
-`mise run build` writes `go-server/bin/server`. Treat that binary as a local artifact and never commit it.
+## Boundaries
 
-For a normal Go change, format the files you touched and run vet as well:
-
-```bash
-cd go-server
-mise exec -- gofmt -w path/to/changed.go
-mise exec -- go vet ./...
-mise exec -- go test ./...
-```
-
-Tests that need PostGIS skip when `TEST_DATABASE_URL` is unset. A passing plain test run does not mean the database tests ran. Database tests truncate shared tables, so point them only at a disposable test database and run them serially.
-
-PostgreSQL and PostGIS are OS-level test dependencies, not mise tools. For the
-complete agent-friendly service lifecycle, including the Dockerless native path
-used by this environment, read [`docs/AGENT_LOCAL_STACK.md`](docs/AGENT_LOCAL_STACK.md).
-If only database setup is needed, also follow `go-server/internal/db/AGENTS.md`.
-Do not stop at the plain test suite when database behavior changed.
-
-## Agent-local service stack
-
-When a change needs API, database, object storage, or Flutter Web validation,
-follow [`docs/AGENT_LOCAL_STACK.md`](docs/AGENT_LOCAL_STACK.md) before starting
-services. Choose its Compose profile only when Docker or Podman is actually
-available; otherwise use its native PostgreSQL/PostGIS and foreground RustFS
-profile. Report which services were running and which capabilities were not
-available in the verification summary.
-
-## Change rules
-
-- Keep API behavior, `api/openapi.yaml`, generated API code, handlers, and route authorization in sync.
-- Do not edit files below `go-server/internal/gen/` by hand except the explicitly preserved compatibility adapters listed in `go-server/internal/gen/server/.openapi-generator-ignore`. Change generator sources whenever they can represent the required behavior.
-- Add database changes as new migrations. Do not rewrite a migration that may have run in another environment.
-- Keep credentials out of commits and command output. `.env`, `.env.dev`, and `.env.test` are ignored for this reason.
-- Do not mix dependency upgrades or generated-file churn into an unrelated change.
-- Preserve wire compatibility unless the task explicitly changes the API contract. Clients depend on field names, status codes, JWT claims, and object keys.
-
-## Pull request workflow
-
-- Create a pull request only when the user or an explicit workflow requests one; target `develop` by default.
-
-## Checks before handoff
-
-Report verification evidence for the checks required by the change. API and database changes also require their generated files and the conditional checks named in their nested guides.
+- Installed app versions keep calling the API. Keep field names, status codes,
+  JWT claims and storage keys unless the task changes the contract.
+- Never commit or print credentials. `.env`, `.env.dev` and `.env.test` are ignored.
+- Do not publish, deploy or use non-local services unless the task says so.
+- Keep dependency upgrades out of unrelated changes.
+- Open a pull request only when asked. The target is `develop`.

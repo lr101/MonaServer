@@ -1,36 +1,18 @@
-# API contract guide
+# API contract
 
-## Source file
+`openapi.yaml` is the only source for the Go server interfaces, the Dart client
+and the documentation at `/public/api-docs`. Edit it directly. Installed app
+versions depend on operation IDs, field names, required fields, formats, status
+codes and security, so change those only when the task asks for it.
 
-`openapi.yaml` is the bundled OpenAPI 3.0 contract and the only source for the Go generators and the Dart client. Edit it directly.
+After an edit:
 
-Treat operation IDs, JSON property names, required fields, formats, response codes, and security declarations as compatibility-sensitive. The mobile clients and generated Go method signatures depend on them.
-
-## Generation
-
-Run generators from `go-server/`:
-
-```bash
-mise exec -- make gen-api
-OPENAPI_GENERATOR_JAR=/path/to/openapi-generator-cli-7.19.0.jar make gen-server
-```
-
-`make gen-api` updates `go-server/internal/gen/api/api.gen.go`. That package embeds the specification served at `/public/api-docs`. The command requires `oapi-codegen` on `PATH`; the checked-in file records v2.9.0.
-
-`make gen-server` updates controllers, servicer interfaces, and models in `go-server/internal/gen/server/`. It expects a Java runtime and defaults to the OpenAPI Generator jar at `~/openapi-generator-cli.jar`; override `OPENAPI_GENERATOR_JAR` for another location. The checked-in output records OpenAPI Generator 7.19.0. The normal `mise.toml` intentionally installs only Go tools, so it does not provide Java or the generator jar. `make gen` also runs sqlc, so do not use it for an API-only edit unless SQL generation is intended.
-
-Do not edit `internal/gen/api/` by hand. Most of `internal/gen/server/` is generated as well, but the files listed in its `.openapi-generator-ignore` are tested compatibility adapters that the generator preserves. Commit contract and generated changes together.
-
-## Server work required after contract changes
-
-Generated code does not finish an endpoint change. Update the matching implementation in `go-server/internal/handler/` and check conversions in `internal/handler/convert.go`. If a new route is added, classify it in `go-server/cmd/server/main.go`; OpenAPI security metadata does not install runtime middleware.
-
-Verify the result from `go-server/`:
-
-```bash
-mise exec -- gofmt -w internal/handler/*.go cmd/server/*.go
-mise exec -- go vet ./...
-mise exec -- go test ./...
-```
-
-Add or update route tests in `cmd/server/server_test.go` when paths, authentication, request bodies, response bodies, or status codes change.
+1. Run `mise run generate`. It needs Java.
+2. If the change touches a file listed in
+   `go-server/internal/gen/server/.openapi-generator-ignore`, edit that file by
+   hand. The generator cannot express its behavior, and a wire-level test covers it.
+3. Implement the operation in `go-server/internal/handler/`.
+4. Put the route in the public, user or admin group in `go-server/cmd/server/main.go`.
+   The `security` entry in the contract does not protect a route.
+5. Add a test in `go-server/cmd/server/server_test.go` for signed-out and
+   signed-in requests.

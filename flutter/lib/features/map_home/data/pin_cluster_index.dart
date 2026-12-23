@@ -6,8 +6,6 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-/// A single pin or a cluster of pins at one integer zoom level inside
-/// [PinClusterIndex].
 class PinClusterEntry {
   const PinClusterEntry({
     required this.index,
@@ -19,27 +17,18 @@ class PinClusterEntry {
     required this.pinLength,
   });
 
-  /// Stable index within its zoom level's sorted entry list.
   final int index;
 
-  /// Normalized Mercator X coordinate (world pixel coordinate divided by
-  /// `crs.scale(zoom)`).
   final double nx;
 
-  /// Normalized Mercator Y coordinate (world pixel coordinate divided by
-  /// `crs.scale(zoom)`).
   final double ny;
 
-  /// Total number of pins represented by this entry (`1` for a single pin).
   final int count;
 
-  /// Index into [PinClusterIndex.pins] when [count] == 1, otherwise `-1`.
   final int singlePinIndex;
 
-  /// Inclusive start offset into the zoom level's flat pin-index buffer.
   final int pinStart;
 
-  /// Number of entries in the flat pin-index buffer (equals [count]).
   final int pinLength;
 
   bool get isCluster => count > 1;
@@ -52,16 +41,10 @@ class _ZoomLevelData {
     required this.entryIndexByPin,
   });
 
-  /// Entries sorted ascending by [PinClusterEntry.nx] for binary-search
-  /// viewport culling.
   final List<PinClusterEntry> entries;
 
-  /// Flat buffer of indices into [PinClusterIndex.pins], sliced by each
-  /// entry's `(pinStart, pinLength)`.
   final Int32List flatPinIndices;
 
-  /// Maps each pin index (`0..pins.length-1`) to the index in [entries]
-  /// containing that pin at this zoom level.
   final Int32List entryIndexByPin;
 }
 
@@ -83,13 +66,6 @@ class _WorkingCluster {
   final List<int> pinIndices;
 }
 
-/// Fast O(N) bottom-up hierarchical spatial cluster index for map pins.
-///
-/// Precomputes zoom-independent normalized Mercator coordinates once per pin,
-/// clusters bottom-up from [maxZoom] down to [minZoom] using a spatial hash
-/// grid of cell size [maxClusterRadius], and stores each zoom level sorted by
-/// normalized X for O(log M + K) viewport queries and O(1) exclusion of a
-/// currently selected pin without re-clustering.
 class PinClusterIndex {
   PinClusterIndex._({
     required this.pins,
@@ -97,12 +73,10 @@ class PinClusterIndex {
     required this.maxZoom,
     required this.maxClusterRadius,
     required this.crs,
-    required List<_ZoomLevelData> levels,
-    required Map<String, int> pinIndexById,
+    required this._levels,
+    required this._pinIndexById,
     required List<String> distinctGroupIds,
-  }) : _levels = levels,
-       _pinIndexById = pinIndexById,
-       distinctGroupIds = List.unmodifiable(distinctGroupIds);
+  }) : distinctGroupIds = List.unmodifiable(distinctGroupIds);
 
   factory PinClusterIndex.build(
     Iterable<PinEntity> sourcePins, {
@@ -113,7 +87,7 @@ class PinClusterIndex {
   }) {
     final pins = <PinEntity>[];
     final pinIndexById = <String, int>{};
-    final groupIdSet = LinkedHashSet<String>();
+    final groupIdSet = <String>{};
     for (final pin in sourcePins) {
       if (!pin.latitude.isFinite || !pin.longitude.isFinite) continue;
       pinIndexById[pin.pinId] = pins.length;
@@ -157,7 +131,6 @@ class PinClusterIndex {
     final levels = List<_ZoomLevelData?>.filled(levelCount, null);
     final radiusSq = maxClusterRadius * maxClusterRadius;
 
-    // Start at maxZoom with every pin as a 1-pin seed, then cluster bottom-up.
     var prevClusters = List<_WorkingCluster>.generate(
       pinCount,
       (i) => _WorkingCluster(
@@ -171,8 +144,7 @@ class PinClusterIndex {
       growable: false,
     );
 
-    // Safe 26-bit cell stride (max cellX at zoom 18 with radius 44 is ~1.5e6 < 2^21).
-    const int cellRowStride = 67108864; // 2^26
+    const int cellRowStride = 67108864;
 
     for (var zoom = maxZoom; zoom >= minZoom; zoom--) {
       final worldSize = crs.scale(zoom.toDouble());
@@ -228,7 +200,6 @@ class PinClusterIndex {
         }
       }
 
-      // Sort clusters ascending by centroid nx for binary-search culling.
       nextClusters.sort(
         (a, b) => (a.sumNx / a.count).compareTo(b.sumNx / b.count),
       );
@@ -246,7 +217,6 @@ class PinClusterIndex {
           pinStart: 0,
           pinLength: 0,
         ),
-        growable: false,
       );
 
       var flatCursor = 0;
@@ -301,11 +271,6 @@ class PinClusterIndex {
 
   bool get isEmpty => pins.isEmpty;
 
-  /// Reuses the precomputed 17-level spatial hierarchy when [sourcePins] has
-  /// the exact same pin IDs and coordinates as this index (for example after a
-  /// metadata-only sync refresh), avoiding an expensive main-thread re-cluster.
-  /// Returns `null` when geometry changed and a full [PinClusterIndex.build]
-  /// is required.
   PinClusterIndex? reuseGeometryIfUnchanged(Iterable<PinEntity> sourcePins) {
     final incomingById = <String, PinEntity>{};
     for (final pin in sourcePins) {
@@ -329,9 +294,8 @@ class PinClusterIndex {
               onlySession: true,
             )
           : pins.first,
-      growable: false,
     );
-    final groupIdSet = LinkedHashSet<String>();
+    final groupIdSet = <String>{};
     for (var i = 0; i < pins.length; i++) {
       final prev = pins[i];
       final next = incomingById[prev.pinId];
@@ -366,26 +330,21 @@ class PinClusterIndex {
     );
   }
 
-  /// Looks up a pin by ID in O(1).
   PinEntity? pinById(String pinId) {
     final idx = _pinIndexById[pinId];
     return idx == null ? null : pins[idx];
   }
 
-  /// Returns the index of [pinId] in [pins], or `-1` if absent.
   int indexOfPinId(String? pinId) =>
       pinId == null ? -1 : (_pinIndexById[pinId] ?? -1);
 
   int _levelIndex(int zoom) => (zoom - minZoom).clamp(0, _levels.length - 1);
 
-  /// Returns the entry index at [zoom] containing [pinIndex], or `-1`.
   int entryIndexForPin(int zoom, int pinIndex) {
     if (pinIndex < 0 || pinIndex >= pins.length) return -1;
     return _levels[_levelIndex(zoom)].entryIndexByPin[pinIndex];
   }
 
-  /// Returns all [PinEntity] instances belonging to [entry] at [zoom],
-  /// optionally excluding [excludedPinIndex].
   List<PinEntity> pinsInEntry(
     int zoom,
     PinClusterEntry entry, {
@@ -403,8 +362,6 @@ class PinClusterIndex {
     return result;
   }
 
-  /// When a 2-pin cluster has one of its pins excluded (selected), returns the
-  /// remaining single [PinEntity].
   PinEntity? remainingPinInPair(
     int zoom,
     PinClusterEntry entry,
@@ -419,12 +376,9 @@ class PinClusterIndex {
     return null;
   }
 
-  /// Converts a normalized `(nx, ny)` coordinate back to a [LatLng].
   LatLng latLngForNormalized(double nx, double ny) =>
       crs.offsetToLatLng(Offset(nx * 256.0, ny * 256.0), 0.0);
 
-  /// Invokes [visit] for every entry at integer [zoom] whose normalized
-  /// position lies within `[minNx..maxNx] × [minNy..maxNy]`.
   void visitVisible({
     required int zoom,
     required double minNx,
@@ -437,7 +391,6 @@ class PinClusterIndex {
     final entries = _levels[_levelIndex(zoom)].entries;
     if (entries.isEmpty) return;
 
-    // Binary search for the first entry with nx >= minNx.
     var lo = 0;
     var hi = entries.length;
     while (lo < hi) {

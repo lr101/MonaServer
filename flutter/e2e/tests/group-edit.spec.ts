@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page, Response } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 type E2eData = {
   apiUrl: string;
@@ -26,7 +27,6 @@ test('editing a group refreshes its cached picture in the overview', async ({ pa
   await page.getByRole('button', { name: 'Create', exact: true }).click();
 
   const groupName = `Image refresh ${Date.now()}`;
-  // A new group shows the brand placeholder, labelled "Add photo".
   await chooseAndCropImage(
     page,
     resolve(process.cwd(), '../assets/achievements/art.jpeg'),
@@ -77,7 +77,6 @@ test('editing a group refreshes its cached picture in the overview', async ({ pa
     const updateResponse = await updateResponsePromise;
     expect(updateResponse.ok()).toBe(true);
 
-    // Saving stays in inline settings; return to the same overview to compare.
     await page.getByRole('button', { name: /^Back/ }).first().click();
     const largeImageResponse = await refreshedImagePromise;
     expect(hash(await largeImageResponse.body())).not.toBe(initialImageHash);
@@ -117,7 +116,6 @@ async function login(page: Page, data: E2eData): Promise<void> {
   await page.keyboard.press('Enter');
 
   await page.getByRole('button', { name: 'Sign in with password', exact: true }).click();
-  // Password sign-in uses native browser inputs for autofill.
   for (const [id, value] of [['username', data.username], ['password', data.password]]) {
     const field = page.locator(`#stick-it-login-${id}`);
     await field.waitFor({ state: 'visible' });
@@ -130,7 +128,6 @@ async function login(page: Page, data: E2eData): Promise<void> {
 }
 
 async function typeFlutterField(page: Page, name: string, value: string): Promise<void> {
-  // A focused, empty field also announces its visible hint after the label.
   const label = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s|$)`);
   const field = page.getByRole('textbox', { name: label });
   await field.click();

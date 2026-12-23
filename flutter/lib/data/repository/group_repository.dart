@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
-import 'package:buff_lisa/data/repository/drift_repo.dart'; // We will create this
+import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'group_repository.g.dart';
@@ -112,7 +111,7 @@ class GroupRepository extends CacheImpl<GroupEntity>
     final countExp = db.groupEntities.isarId.count();
     final query = db.selectOnly(db.groupEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override

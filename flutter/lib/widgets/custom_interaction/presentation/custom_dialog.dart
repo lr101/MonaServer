@@ -34,7 +34,6 @@ class CustomDialog extends StatelessWidget {
           onPressed: () async {
             final dialogRoute = ModalRoute.of(context);
             context.pop();
-            // Let the dialog finish closing before the action changes routes.
             if (dialogRoute != null) await dialogRoute.completed;
             onPressed();
           },

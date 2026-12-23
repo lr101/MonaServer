@@ -33,7 +33,6 @@ func TestAdminAuditListsNewestFirstAcrossPagesAndFilters(t *testing.T) {
 	}
 	now := time.Now().UTC().Truncate(time.Second)
 	metadata, _ := json.Marshal(map[string]any{"fields": []string{"email", "username"}})
-	// Two events share a timestamp, so paging also has to respect the tie-break.
 	for _, event := range []struct {
 		action string
 		at     time.Time
@@ -43,7 +42,7 @@ func TestAdminAuditListsNewestFirstAcrossPagesAndFilters(t *testing.T) {
 			t.Fatalf("insert audit event: %v", err)
 		}
 	}
-	audit := NewAdminAuditService(NewProductionAdminStore(q))
+	audit := NewAdminAuditService(NewProductionAdminStore(q, nil))
 
 	var actions []string
 	seen := map[uuid.UUID]bool{}
@@ -100,7 +99,6 @@ func TestAdminMetricsCountsActivityWithinWindows(t *testing.T) {
 	addUser("metrics-deleted", now.Add(-time.Hour), true, true, true)
 	addUser("metrics-pending", now.Add(-time.Hour), false, false, false)
 
-	// Two sessions of one account are one active user.
 	for _, session := range []struct {
 		user uuid.UUID
 		last time.Time

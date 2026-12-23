@@ -6,9 +6,17 @@ oapi-codegen = "2.9.0"
 sqlc = "1.31.1"
 
 [tasks.test]
-description = "Run the Go server test suite"
+description = "Vet and test the Go server; database tests need TEST_DATABASE_URL"
 dir = "go-server"
-run = "go test ./..."
+run = ["go vet ./...", "go test -p 1 ./..."]
+
+[tasks.generate]
+description = "Regenerate API code, queries, the Dart client and Dart providers"
+run = "bash scripts/generate.sh"
+
+[tasks.check-generated]
+description = "Fail when generated code does not match its source"
+run = "bash scripts/checks/generated.sh"
 
 [tasks.run]
 description = "Run Go directly with the configured local database and object store"
@@ -24,7 +32,7 @@ run = "go build -o bin/server ./cmd/server"
 description = "Analyze the Flutter app"
 depends = ["flutter-setup"]
 dir = "flutter"
-run = "flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings"
+run = "flutter analyze --no-pub"
 
 [tasks.flutter-setup]
 description = "Install Flutter dependencies when manifests or SDK pins change"
@@ -65,24 +73,22 @@ description = "Install Playwright dependencies and Chromium for Flutter web chec
 dir = "flutter/e2e"
 run = "npm ci && npm run install:browsers"
 
-[tasks.flutter-web-e2e]
-description = "Run Playwright against the built Flutter web app"
-dir = "flutter/e2e"
-run = "npm ci && npm test"
-
-[tasks.testdata-test]
-description = "Validate the reusable local test scenarios"
-run = "node --test testdata/seed.test.mjs"
+[tasks.e2e]
+description = "Start the disposable stack, seed it and run the browser tests (needs E2E_DATABASE_URL)"
+run = "bash scripts/e2e.sh"
 
 [tasks.testdata-seed]
-description = "Seed the disposable API with reusable users, groups, pins, and likes"
+description = "Seed a running disposable API whose fixture accounts already exist"
 run = "node testdata/seed.mjs"
 
-[tasks.flutter-verify-web]
-description = "Build Flutter web and verify the login/group flow with Playwright"
-depends = ["flutter-setup"]
-dir = "flutter"
-run = "E2E_WEB_API_HOST=\"${E2E_API_URL:-http://127.0.0.1:8080}\" && flutter build web --wasm --release --no-pub --dart-define=API_HOST=\"$E2E_WEB_API_HOST\" && dart run tool/generate_offline_web.dart build/web && cd e2e && npm ci && npm run install:browsers && node --test offline-startup.test.mjs web-update.test.mjs && npm test"
+[tasks.stack]
+description = "Start and seed the disposable API and storage, and keep them running (needs E2E_DATABASE_URL)"
+run = "bash scripts/e2e.sh serve"
+
+[tasks.flutter-offline-test]
+description = "Test offline start and web updates against build/web"
+dir = "flutter/e2e"
+run = ["npm run test:offline", "npm run test:update"]
 
 [tasks.flutter-build-apk]
 description = "Build a debug Android APK"
@@ -100,3 +106,31 @@ run = "flutter run --no-pub"
 description = "Test and build the admin web app"
 dir = "admin-web"
 run = "npm ci --no-audit --no-fund && npm test && npm run build"
+
+[tasks.check-unused]
+description = "Fail on code, endpoints, queries, assets, dependencies and tests that nothing uses"
+run = ["node scripts/checks/unused.mjs", "bash scripts/checks/unused-go.sh"]
+
+[tasks.check-versions]
+description = "Fail when a Dockerfile or workflow pins another tool version than mise.toml"
+run = "node scripts/checks/versions.mjs"
+
+[tasks.check-comments]
+description = "Fail on comments that explain our own code"
+run = "node scripts/checks/comments.mjs"
+
+[tasks.fix-comments]
+description = "Remove comments that explain our own code"
+run = "node scripts/checks/comments.mjs --fix"
+
+[tasks.check-docs]
+description = "Fail when a document names a file, task or script that does not exist"
+run = "node scripts/checks/docs.mjs"
+
+[tasks.check-scripts]
+description = "Test the fixture seeder and the browser test helpers"
+run = ["node --test testdata/seed.test.mjs", "node --test flutter/e2e/test-data-path.test.js flutter/e2e/test-config.test.js flutter/e2e/static_server.test.mjs"]
+
+[tasks.check-repo]
+description = "Run the repository-wide checks that CI runs on every pull request"
+depends = ["check-unused", "check-versions", "check-comments", "check-docs", "check-scripts"]

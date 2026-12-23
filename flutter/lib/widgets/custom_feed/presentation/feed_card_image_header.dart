@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The compact attribution overlay shown over a pin photo.
 class FeedCardImageHeader extends ConsumerStatefulWidget {
   const FeedCardImageHeader({
     super.key,

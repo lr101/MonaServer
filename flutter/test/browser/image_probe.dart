@@ -14,8 +14,6 @@ import 'package:openapi/api.dart';
 @JS('document.body.setAttribute')
 external void setProbeAttribute(String name, String value);
 
-// Browser-only entry point: real HTTP, browser database, and image decoding.
-// The runner provides loopback API/storage fixtures and blocks external traffic.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   var database = AppDatabase();
@@ -123,7 +121,6 @@ Future<void> main() async {
         debugPrint('IMAGE PROBE: ${entry.key.name} passed');
       } finally {
         await subscription.cancel();
-        // Drain pruning scheduled by watcher cancellation before closing the DB.
         await repo.deleteOldestItems();
       }
     }

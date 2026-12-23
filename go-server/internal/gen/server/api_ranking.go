@@ -61,12 +61,6 @@ func (c *RankingAPIController) Routes() Routes {
 			"/api/v2/ranking/user",
 			c.UserRanking,
 		},
-		"SearchRanking": Route{
-			"SearchRanking",
-			strings.ToUpper("Get"),
-			"/api/v2/ranking/search",
-			c.SearchRanking,
-		},
 		"GetMapInfo": Route{
 			"GetMapInfo",
 			strings.ToUpper("Get"),
@@ -90,12 +84,6 @@ func (c *RankingAPIController) OrderedRoutes() []Route {
 			strings.ToUpper("Get"),
 			"/api/v2/ranking/user",
 			c.UserRanking,
-		},
-		Route{
-			"SearchRanking",
-			strings.ToUpper("Get"),
-			"/api/v2/ranking/search",
-			c.SearchRanking,
 		},
 		Route{
 			"GetMapInfo",
@@ -287,60 +275,6 @@ func (c *RankingAPIController) UserRanking(w http.ResponseWriter, r *http.Reques
 		sizeParam = param
 	}
 	result, err := c.service.UserRanking(r.Context(), gid0Param, gid1Param, gid2Param, sinceParam, seasonParam, pageParam, sizeParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// SearchRanking - Search for a location
-func (c *RankingAPIController) SearchRanking(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	var searchParam string
-	if query.Has("search") {
-		param := query.Get("search")
-
-		searchParam = param
-	} else {
-	}
-	var pageParam int32
-	if query.Has("page") {
-		param, err := parseNumericParameter[int32](
-			query.Get("page"),
-			WithParse[int32](parseInt32),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "page", Err: err}, nil)
-			return
-		}
-
-		pageParam = param
-	} else {
-	}
-	var sizeParam int32
-	if query.Has("size") {
-		param, err := parseNumericParameter[int32](
-			query.Get("size"),
-			WithParse[int32](parseInt32),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "size", Err: err}, nil)
-			return
-		}
-
-		sizeParam = param
-	} else {
-		var param int32 = 20
-		sizeParam = param
-	}
-	result, err := c.service.SearchRanking(r.Context(), searchParam, pageParam, sizeParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

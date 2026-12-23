@@ -1,11 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
-// Opt in: this creates 100 real photo objects in the disposable API fixture.
-test.skip(process.env.E2E_PROFILE_IMAGES !== '1', 'Set E2E_PROFILE_IMAGES=1 for the image stress suite');
 test.describe.configure({ mode: 'serial' });
 let pinId: string;
 let api: string;
@@ -56,7 +55,6 @@ async function login(page: Page) {
   await semantics.focus();
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Sign in with password', exact: true }).click();
-  // The native autofill fields keep stable IDs across the auth-mode switch.
   await page.locator('#stick-it-login-password').waitFor();
   for (const [id, value] of [['username', data.username], ['password', data.password]]) {
     const input = page.locator(`#stick-it-login-${id}`);
@@ -176,7 +174,6 @@ test('group profile loads a complete gallery snapshot then fetches visible thumb
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
-    // Hold the group page's complete gallery snapshot until its grid is mounted.
     if (path === '/api/v2/gallery/photos' && url.searchParams.get('groupId') === data.groupId) {
       galleryPages++;
       await historyGate;
@@ -195,8 +192,6 @@ test('group profile loads a complete gallery snapshot then fetches visible thumb
     }
   });
   try {
-    // Gate any background group refresh as well as the page's initial read.
-    // This fixture uses a fresh browser context and isolated preview database.
     await login(page);
     await page.getByRole('tab', { name: 'Groups', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(data.groupName) }).click();
@@ -237,6 +232,7 @@ test('expired photo URLs renew and load instead of leaving placeholders', async 
   const data = JSON.parse(readFileSync(dataPath(), 'utf8'));
   let galleryPages = 0;
   let resolveCalls = 0;
+  const renewed: string[] = [];
   let expired = 0;
   const loaded = new Set<string>();
   await page.route('**/api/v2/gallery/photos**', async (route) => {
@@ -256,6 +252,7 @@ test('expired photo URLs renew and load instead of leaving placeholders', async 
   });
   await page.route('**/api/v2/photos/resolve', async (route) => {
     resolveCalls++;
+    renewed.push(...route.request().postDataJSON().photoIds);
     await route.continue();
   });
   await page.route('**/*browser_expired=1', async (route) => {
@@ -269,8 +266,9 @@ test('expired photo URLs renew and load instead of leaving placeholders', async 
   await expect.poll(() => loaded.size, { timeout: 20_000 }).toBeGreaterThanOrEqual(12);
   expect(expired).toBeGreaterThan(0);
   expect(galleryPages).toBeGreaterThan(0);
-  expect(resolveCalls, 'nearby URL renewals should share bounded batches').toBeLessThan(6);
   expect(resolveCalls).toBeGreaterThan(0);
+  expect(new Set(renewed).size, 'each photo renews once').toBe(renewed.length);
+  expect(resolveCalls, 'nearby URL renewals should share batches').toBeLessThanOrEqual(renewed.length / 2);
   await expect(page.getByRole('tabpanel').getByRole('button').first()).toBeVisible({ timeout: 30_000 });
   await page.screenshot({ path: info.outputPath('profile-renewed.png') });
 });
@@ -331,8 +329,6 @@ test('missing thumbnails fall back to full photos without renewing metadata', as
     await route.continue();
   });
   page.on('response', (response) => {
-    // Startup may resolve an original pin before its gallery metadata arrives.
-    // Missing update thumbnails already have full URLs and need no renewal.
     if (new URL(response.url()).pathname === '/api/v2/photos/resolve' &&
         response.request().postDataJSON().photoIds.some((id: string) => updateIds.has(id))) resolveCalls++;
     if (isPhoto(response.url()) && !new URL(response.url()).pathname.endsWith('.thumbnail.jpg') && response.status() === 200) {
@@ -444,7 +440,6 @@ test('profile update photo pixels survive opening details and returning', async 
   const tile = page.getByRole('tabpanel').getByRole('button').first();
   await expect(tile).toBeVisible();
   await expect.poll(() => loaded.size).toBeGreaterThan(0);
-  // Let the thumbnail finish its fade before comparing the displayed pixels.
   await page.waitForTimeout(800);
   const before = await tile.screenshot();
   expect(before.length, 'fixture photograph must be visible before navigation').toBeGreaterThan(2000);

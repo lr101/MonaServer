@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_catching_errors, connectivity_plus throws UnsupportedError on platforms it lacks
 import 'dart:async';
 
 import 'package:buff_lisa/core/sync/network_connectivity.dart';
@@ -5,12 +6,9 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Returns `true` when at least one reported transport is not `none`.
 bool isConnectivityOnline(List<ConnectivityResult> results) =>
     results.any((result) => result != ConnectivityResult.none);
 
-/// Production implementation backed by `connectivity_plus` across Web, Android,
-/// iOS, and desktop platforms. Tolerates missing platform plugins in tests.
 class ConnectivityPlusNetworkConnectivity implements NetworkConnectivity {
   ConnectivityPlusNetworkConnectivity([Connectivity? connectivity])
     : _connectivity = connectivity ?? Connectivity();
@@ -33,9 +31,7 @@ class ConnectivityPlusNetworkConnectivity implements NetworkConnectivity {
 
   @override
   Stream<bool> get onStatusChanged async* {
-    // Probe the method channel first before activating the EventChannel:
-    // EventChannel reports MissingPluginException directly to FlutterError in
-    // headless widget tests when no native connectivity plugin is registered.
+    // External: without a native plugin, EventChannel reports to FlutterError instead of throwing, so probe the method channel first.
     try {
       await _connectivity.checkConnectivity();
     } on MissingPluginException {

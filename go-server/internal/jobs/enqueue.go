@@ -20,11 +20,6 @@ var (
 	ErrIdempotencyConflict   = errors.New("idempotency key belongs to a different operation")
 )
 
-// EnqueueRequest describes one durable business command.  If ID is omitted,
-// EnqueueDurableJob derives a stable UUID from Kind and IdempotencyKey, which
-// lets a retried command read back the same row without issuing a second job.
-// The supplied store is used directly; callers that need atomic business
-// state plus enqueue must pass their transaction-backed *db.Queries facade.
 type EnqueueRequest struct {
 	ID             uuid.UUID
 	Kind           string
@@ -35,26 +30,15 @@ type EnqueueRequest struct {
 	MaxAttempts    int32
 }
 
-// DurableJobEnqueuer is the transaction-safe portion of the DB facade used by
-// EnqueueDurableJob.  It intentionally includes a read so a duplicate command
-// can compare its payload instead of silently accepting a changed operation.
 type DurableJobEnqueuer interface {
 	CreateDurableJob(context.Context, db.DurableJobParams) error
 	GetDurableJob(context.Context, uuid.UUID) (*db.DurableJob, error)
 }
 
-// DurableJobIdempotencyLookup is an optional stronger lookup implemented by
-// transaction-backed stores that can query the unique business key directly.
-// The fallback read by ID remains useful for the deterministic-ID path; an
-// explicit ID with no row after a successful insert is treated as a conflict
-// rather than silently accepting a duplicate operation.
 type DurableJobIdempotencyLookup interface {
 	GetDurableJobByIdempotencyKey(context.Context, string, string) (*db.DurableJob, error)
 }
 
-// DeterministicJobID returns the stable UUID used when a command omits ID.
-// SHA-256 is only an idempotency namespace; it is not used as a secret or
-// credential and the resulting UUID is never exposed as an action token.
 func DeterministicJobID(kind, idempotencyKey string) uuid.UUID {
 	sum := sha256.Sum256([]byte(kind + "\x00" + idempotencyKey))
 	var id uuid.UUID
@@ -64,11 +48,6 @@ func DeterministicJobID(kind, idempotencyKey string) uuid.UUID {
 	return id
 }
 
-// EnqueueDurableJob inserts one command into the caller-supplied store.  It
-// opens no transaction and never calls a provider.  The unique database key
-// remains the final duplicate fence; the read-back comparison additionally
-// catches a reused key with a changed operation when the deterministic ID is
-// available.
 func EnqueueDurableJob(ctx context.Context, store DurableJobEnqueuer, request EnqueueRequest) (uuid.UUID, error) {
 	if store == nil || strings.TrimSpace(request.Kind) == "" || strings.TrimSpace(request.IdempotencyKey) == "" {
 		return uuid.Nil, ErrInvalidEnqueueRequest
@@ -113,14 +92,8 @@ func EnqueueDurableJob(ctx context.Context, store DurableJobEnqueuer, request En
 	}
 	if existing == nil {
 		if explicitID {
-			// A duplicate protected by the idempotency key can make an insert a
-			// no-op while a different explicit ID has no row to read. Returning
-			// that new ID would acknowledge an operation that was never stored.
 			return uuid.Nil, ErrIdempotencyConflict
 		}
-		// A store may intentionally make writes asynchronous. The database
-		// facade is synchronous, and its deterministic row is read back here;
-		// returning the stable ID still lets the caller safely retry.
 		return request.ID, nil
 	}
 	if existing.ID != request.ID || existing.Kind != request.Kind || existing.IdempotencyKey != request.IdempotencyKey ||
