@@ -5,17 +5,13 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/map_home/data/pin_cluster_index.dart';
-import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
 import 'package:flutter/animation.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-part 'map_state.freezed.dart';
 part 'map_state.g.dart';
 
 abstract interface class LocationPermissionGateway {
@@ -131,11 +127,6 @@ class MapLocationAnimator {
   }
 }
 
-@freezed
-abstract class MapState with _$MapState {
-  const factory MapState({required List<Marker> markers}) = _MapState;
-}
-
 PinClusterIndex _buildPinClusterIndexInIsolate(List<PinEntity> pins) =>
     PinClusterIndex.build(pins);
 
@@ -177,18 +168,6 @@ final pinClusterIndexProvider =
     NotifierProvider<_PinClusterIndexNotifier, PinClusterIndex>(
       _PinClusterIndexNotifier.new,
     );
-
-@Riverpod(keepAlive: true)
-class MapStates extends _$MapStates {
-  @override
-  MapState build() {
-    return MapState(
-      markers: ref.watch(activatedPinsWithoutLoadingProvider).map((pin) {
-        return CustomMarkerWidget(pinDto: pin);
-      }).toList(),
-    );
-  }
-}
 
 @Riverpod(keepAlive: true)
 Stream<Position> currentLocation(Ref ref) async* {

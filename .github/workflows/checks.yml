@@ -1,0 +1,29 @@
+name: Check repository rules
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  repository:
+    name: Repository rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools from mise.toml
+        uses: jdx/mise-action@v5
+        with:
+          install_args: go node
+
+      - name: Check repository rules
+        run: mise run check-repo

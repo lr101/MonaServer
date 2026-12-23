@@ -528,44 +528,6 @@ class MarkerBitmapPainter extends CustomPainter {
       !identical(oldDelegate.image, image) || oldDelegate.margin != margin;
 }
 
-/// Cluster bubble drawn from a cached bitmap.
-class MapClusterBubble extends StatelessWidget {
-  const MapClusterBubble({super.key, required this.count, this.onTap});
-
-  final int count;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final image = MapMarkerBitmaps.bubble(
-      count: count,
-      primaryContainer: Theme.of(context).colorScheme.primaryContainer,
-      textStyle: DefaultTextStyle.of(context).style
-          .merge(clusterBubbleTextStyle),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-    );
-    return Align(
-      child: Semantics(
-        button: true,
-        label: count == 1 ? 'Show 1 pin' : 'Show $count pins',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: CustomPaint(
-            size: const Size.square(clusterBubbleHitSize),
-            painter: MarkerBitmapPainter(
-              image,
-              margin: MapMarkerBitmaps.bubbleMargin,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _PinBitmapKey {
   const _PinBitmapKey({
     required this.imageBytes,

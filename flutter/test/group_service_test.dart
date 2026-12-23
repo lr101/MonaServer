@@ -197,33 +197,6 @@ void main() {
   );
 
   test(
-    'watching group metadata does not start an untracked network request',
-    () async {
-      final groupsApi = _FakeGroupsApi(_groupWithImages());
-      final container = ProviderContainer(
-        overrides: [
-          accountSessionProvider.overrideWithValue(AccountSession(true)),
-          userIdProvider.overrideWithValue('user-id'),
-          userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
-          groupRepositoryProvider.overrideWithValue(_FakeGroupRepository()),
-          groupApiProvider.overrideWithValue(groupsApi),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      final subscription = container.listen(
-        groupServiceProvider('group-id'),
-        (_, _) {},
-        fireImmediately: true,
-      );
-      addTearDown(subscription.close);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-
-      expect(groupsApi.getRequests, 0);
-    },
-  );
-
-  test(
     'shared group details replays data when dependencies are already warm',
     () async {
       final group = GroupEntity(
@@ -804,13 +777,6 @@ void main() {
     addTearDown(userGroupsSubscription.close);
     await container.read(userGroupServiceProvider.future);
 
-    final groupServiceSubscription = container.listen(
-      groupServiceProvider('group-id'),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(groupServiceSubscription.close);
-
     final readyProvider = groupDetailsReadyProvider('group-id');
     final firstRouteSubscription = container.listen(
       readyProvider,
@@ -945,13 +911,6 @@ void main() {
     );
     addTearDown(userGroupsSubscription.close);
     await container.read(userGroupServiceProvider.future);
-
-    final groupSubscription = container.listen(
-      groupServiceProvider('group-id'),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(groupSubscription.close);
 
     final readyProvider = groupDetailsReadyProvider('group-id');
     final firstRouteSubscription = container.listen(

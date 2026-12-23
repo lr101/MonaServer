@@ -53,11 +53,3 @@ abstract interface class EmailLoginAdmissionPort {
   /// admitted, using its paired access token to authenticate the request.
   Future<void> revokeRefreshCredential(EmailLoginCredentials credentials);
 }
-
-/// Completes restricted recovery without creating a normal access token.
-abstract interface class EmailRecoveryPort {
-  Future<RecoveryCompletionResult> complete(
-    RecoveryToken token,
-    RecoveryPassword password,
-  );
-}

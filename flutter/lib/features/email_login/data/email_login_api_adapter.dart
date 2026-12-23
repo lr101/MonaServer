@@ -8,8 +8,7 @@ class PublicAuthEmailLoginAdapter
     implements
         EmailLinkRequestPort,
         EmailLinkExchangePort,
-        EmailLoginCodeExchangePort,
-        EmailRecoveryPort {
+        EmailLoginCodeExchangePort {
   PublicAuthEmailLoginAdapter(this._api);
 
   final PublicAuthApi _api;
@@ -105,30 +104,6 @@ class PublicAuthEmailLoginAdapter
       };
     } catch (_) {
       return const EmailLinkExchangeResult.unavailable();
-    }
-  }
-
-  @override
-  Future<RecoveryCompletionResult> complete(
-    RecoveryToken token,
-    RecoveryPassword password,
-  ) async {
-    try {
-      await _api.completeRecovery(
-        RecoveryCompleteRequestDto(
-          token: token.value,
-          password: password.value,
-        ),
-      );
-      return const RecoveryCompletionResult.completed();
-    } on ApiException catch (error) {
-      return switch (error.code) {
-        400 => const RecoveryCompletionResult.invalidToken(),
-        409 => const RecoveryCompletionResult.usedToken(),
-        _ => const RecoveryCompletionResult.unavailable(),
-      };
-    } catch (_) {
-      return const RecoveryCompletionResult.unavailable();
     }
   }
 

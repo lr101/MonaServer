@@ -147,32 +147,12 @@ void main() {
     },
   );
 
-  test('recovery validates input and maps typed server outcomes', () async {
-    final port = _FakeRecoveryPort()
-      ..result = const RecoveryCompletionResult.expiredToken();
-    final useCase = CompleteEmailRecovery(port);
-
-    final invalidPassword = await useCase(
-      RecoveryToken.tryParse('recovery-token'),
-      '',
-    );
-    final expired = await useCase(
-      RecoveryToken.tryParse('recovery-token'),
-      'a valid replacement password',
-    );
-
-    expect(invalidPassword.status, RecoveryCompletionStatus.invalidPassword);
-    expect(expired.status, RecoveryCompletionStatus.expiredToken);
-    expect(port.completed, hasLength(1));
-  });
-
   test(
     'opaque tokens, credentials and passwords redact their string forms',
     () {
       const rawToken = 'raw-login-token';
       const rawRefresh = 'raw-refresh-token';
       const rawAccess = 'raw-access-token';
-      const rawPassword = 'raw-recovery-password';
       final token = EmailLinkToken.tryParse(rawToken)!;
       const credentials = EmailLoginCredentials(
         accessToken: rawAccess,
@@ -183,13 +163,11 @@ void main() {
         credentials: credentials,
         canonicalUsername: 'alice',
       );
-      final password = RecoveryPassword.tryParse(rawPassword)!;
 
       expect(token.toString(), isNot(contains(rawToken)));
       expect(credentials.toString(), isNot(contains(rawAccess)));
       expect(credentials.toString(), isNot(contains(rawRefresh)));
       expect(exchange.toString(), isNot(contains(rawAccess)));
-      expect(password.toString(), isNot(contains(rawPassword)));
     },
   );
 }
@@ -252,18 +230,4 @@ class _FakeAdmissionPort implements EmailLoginAdmissionPort {
   Future<void> revokeRefreshCredential(
     EmailLoginCredentials credentials,
   ) async {}
-}
-
-class _FakeRecoveryPort implements EmailRecoveryPort {
-  final completed = <({RecoveryToken token, RecoveryPassword password})>[];
-  RecoveryCompletionResult result = const RecoveryCompletionResult.completed();
-
-  @override
-  Future<RecoveryCompletionResult> complete(
-    RecoveryToken token,
-    RecoveryPassword password,
-  ) async {
-    completed.add((token: token, password: password));
-    return result;
-  }
 }

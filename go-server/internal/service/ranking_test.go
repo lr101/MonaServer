@@ -58,13 +58,4 @@ func TestRankingUserAndGroup(t *testing.T) {
 		// Expect empty when no boundary data is loaded or for ocean coords.
 		_ = rows
 	})
-
-	t.Run("boundary search returns without error", func(t *testing.T) {
-		s := "test"
-		items, err := ranking.SearchBoundaries(ctx, &s, 0, 10)
-		if err != nil {
-			t.Fatalf("search boundaries: %v", err)
-		}
-		_ = items
-	})
 }

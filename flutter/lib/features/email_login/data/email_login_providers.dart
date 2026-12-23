@@ -37,10 +37,6 @@ final emailLoginCodeExchangePortProvider = Provider<EmailLoginCodeExchangePort>(
   (ref) => ref.watch(publicAuthEmailLoginAdapterProvider),
 );
 
-final emailRecoveryPortProvider = Provider<EmailRecoveryPort>(
-  (ref) => ref.watch(publicAuthEmailLoginAdapterProvider),
-);
-
 final emailLoginAdmissionPortProvider = Provider<EmailLoginAdmissionPort>((
   ref,
 ) {

@@ -31,7 +31,6 @@ plugins:
 
 analyzer:
   exclude:
-    - '**.freezed.dart'
     - '**.g.dart'
     - 'api/**'
     - build/**

@@ -110,38 +110,6 @@ void main() {
   });
 
   test(
-    'recovery adapter maps the restricted request and bounded errors',
-    () async {
-      final api = _FakePublicAuthApi();
-      final adapter = PublicAuthEmailLoginAdapter(api);
-      final token = RecoveryToken.tryParse('recovery-token')!;
-      final password = RecoveryPassword.tryParse('new password')!;
-
-      expect(
-        (await adapter.complete(token, password)).status,
-        RecoveryCompletionStatus.completed,
-      );
-      expect(api.recoveryToken, 'recovery-token');
-      expect(api.recoveryPassword, 'new password');
-
-      api.recoveryError = ApiException(400, 'raw recovery detail');
-      expect(
-        (await adapter.complete(token, password)).status,
-        RecoveryCompletionStatus.invalidToken,
-      );
-      api.recoveryError = ApiException(409, 'already consumed');
-      expect(
-        (await adapter.complete(token, password)).status,
-        RecoveryCompletionStatus.usedToken,
-      );
-      api.recoveryError = ApiException(503, 'provider detail');
-      final unavailable = await adapter.complete(token, password);
-      expect(unavailable.status, RecoveryCompletionStatus.unavailable);
-      expect(unavailable.toString(), isNot(contains('provider detail')));
-    },
-  );
-
-  test(
     'session adapter admits the exchanged credentials at its generation',
     () async {
       final global = _FakeGlobalDataService(currentGeneration: 7);
@@ -232,9 +200,6 @@ class _FakePublicAuthApi extends PublicAuthApi {
   String? exchangedToken;
   EmailLoginCodeExchangeRequestDto? exchangedCodeRequest;
   Object? codeExchangeError;
-  Object? recoveryError;
-  String? recoveryToken;
-  String? recoveryPassword;
 
   @override
   Future<EmailLinkRequestAcceptedDto?> requestEmailLink(
@@ -260,13 +225,6 @@ class _FakePublicAuthApi extends PublicAuthApi {
     if (codeExchangeError != null) throw codeExchangeError!;
     exchangedCodeRequest = request;
     return exchangeResult;
-  }
-
-  @override
-  Future<void> completeRecovery(RecoveryCompleteRequestDto request) async {
-    if (recoveryError != null) throw recoveryError!;
-    recoveryToken = request.token;
-    recoveryPassword = request.password;
   }
 }
 

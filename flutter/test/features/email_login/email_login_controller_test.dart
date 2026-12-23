@@ -413,46 +413,6 @@ void main() {
     expect(admissionPort.admissions, isEmpty);
     expect(admissionPort.revokedRefreshTokens, ['refresh-token']);
   });
-
-  test(
-    'recovery controller keeps token private and maps typed outcomes',
-    () async {
-      final recoveryPort = _FakeRecoveryPort();
-      final controller = EmailRecoveryController(recoveryPort);
-      controller.setToken('raw-recovery-token');
-
-      final result = await controller.submit('a valid replacement password');
-
-      expect(result.status, EmailRecoveryViewStatus.completed);
-      expect(
-        controller.state.toString(),
-        isNot(contains('raw-recovery-token')),
-      );
-      expect(recoveryPort.tokens.single.value, 'raw-recovery-token');
-
-      recoveryPort.result = const RecoveryCompletionResult.expiredToken();
-      controller.setToken('another-token');
-      expect(
-        (await controller.submit('another valid password')).status,
-        EmailRecoveryViewStatus.expiredToken,
-      );
-    },
-  );
-
-  test('duplicate recovery submission shares one pending request', () async {
-    final recoveryPort = _FakeRecoveryPort()..pending = Completer();
-    final controller = EmailRecoveryController(recoveryPort);
-    controller.setToken('raw-recovery-token');
-
-    final first = controller.submit('a valid replacement password');
-    final second = controller.submit('a valid replacement password');
-
-    expect(recoveryPort.calls, 1);
-    expect(identical(first, second), isTrue);
-    recoveryPort.pending!.complete(const RecoveryCompletionResult.completed());
-
-    expect((await first).status, EmailRecoveryViewStatus.completed);
-  });
 }
 
 const _signedOutSession = EmailLoginSessionSnapshot(
@@ -556,23 +516,5 @@ class _FakeAdmissionPort implements EmailLoginAdmissionPort {
       revokeStarted!.complete();
     }
     if (pendingRevocation != null) await pendingRevocation!.future;
-  }
-}
-
-class _FakeRecoveryPort implements EmailRecoveryPort {
-  int calls = 0;
-  final tokens = <RecoveryToken>[];
-  Completer<RecoveryCompletionResult>? pending;
-  RecoveryCompletionResult result = const RecoveryCompletionResult.completed();
-
-  @override
-  Future<RecoveryCompletionResult> complete(
-    RecoveryToken token,
-    RecoveryPassword password,
-  ) async {
-    calls++;
-    tokens.add(token);
-    if (pending != null) return pending!.future;
-    return result;
   }
 }

@@ -100,3 +100,11 @@ run = "flutter run --no-pub"
 description = "Test and build the admin web app"
 dir = "admin-web"
 run = "npm ci --no-audit --no-fund && npm test && npm run build"
+
+[tasks.check-unused]
+description = "Fail on code, endpoints, queries, assets, dependencies and tests that nothing uses"
+run = ["node scripts/checks/unused.mjs", "bash scripts/checks/unused-go.sh"]
+
+[tasks.check-repo]
+description = "Run the repository-wide checks that CI runs on every pull request"
+depends = ["check-unused"]

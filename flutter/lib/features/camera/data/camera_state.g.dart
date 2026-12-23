@@ -267,7 +267,7 @@ final class CameraCapturingProvider
   }
 }
 
-String _$cameraCapturingHash() => r'085c4bc10e7ad57d76a4866256c2ffdd6d795047';
+String _$cameraCapturingHash() => r'4d6fa8be7e10e5cb9f0e53a7320c16034cd8f528';
 
 abstract class _$CameraCapturing extends $Notifier<bool> {
   bool build();

@@ -82,7 +82,6 @@ type PinsAPIRouter interface {
 type RankingAPIRouter interface {
 	GroupRanking(http.ResponseWriter, *http.Request)
 	UserRanking(http.ResponseWriter, *http.Request)
-	SearchRanking(http.ResponseWriter, *http.Request)
 	GetMapInfo(http.ResponseWriter, *http.Request)
 }
 
@@ -178,7 +177,6 @@ type PinsAPIServicer interface {
 type RankingAPIServicer interface {
 	GroupRanking(context.Context, string, string, string, time.Time, bool, int32, int32) (ImplResponse, error)
 	UserRanking(context.Context, string, string, string, time.Time, bool, int32, int32) (ImplResponse, error)
-	SearchRanking(context.Context, string, int32, int32) (ImplResponse, error)
 	GetMapInfo(context.Context, float32, float32) (ImplResponse, error)
 }
 

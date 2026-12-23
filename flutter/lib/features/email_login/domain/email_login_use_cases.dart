@@ -133,27 +133,3 @@ final class RevokeEmailLoginCredential {
     }
   }
 }
-
-final class CompleteEmailRecovery {
-  CompleteEmailRecovery(this._port);
-
-  final EmailRecoveryPort _port;
-
-  Future<RecoveryCompletionResult> call(
-    RecoveryToken? token,
-    String? rawPassword,
-  ) async {
-    final password = RecoveryPassword.tryParse(rawPassword);
-    if (token == null) {
-      return const RecoveryCompletionResult.invalidToken();
-    }
-    if (password == null) {
-      return const RecoveryCompletionResult.invalidPassword();
-    }
-    try {
-      return await _port.complete(token, password);
-    } catch (_) {
-      return const RecoveryCompletionResult.unavailable();
-    }
-  }
-}

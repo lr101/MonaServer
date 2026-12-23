@@ -38,7 +38,7 @@ Run these commands from the monorepo root:
 mise run flutter-setup
 ```
 
-3) Generate code (Freezed, Drift, Riverpod)
+3) Generate code (Drift, Riverpod)
 ```
 # Generates all code
 cd flutter
@@ -161,9 +161,8 @@ configuration variables before enabling the webhook.
   - Error: The plugin "firebase_core" requires iOS 15.0+.
   - Fix: In `ios/Podfile`, set `platform :ios, '15.0'` and ensure the `post_install` hook sets `IPHONEOS_DEPLOYMENT_TARGET` to `15.0` for all pods. Then run on macOS: `flutter clean && flutter pub get && cd ios && pod repo update && pod install`.
 
-- Code generation errors (Freezed/Riverpod):
+- Code generation errors (Drift/Riverpod):
   - Run: `dart run build_runner build`.
-  - Ensure your files contain the correct `part 'file.freezed.dart';` and `part 'file.g.dart';` statements when required.
 
 - Android build issues:
   - Run: `flutter clean && flutter pub get`.

@@ -929,30 +929,6 @@ func (q *Queries) GetMapInfo(ctx context.Context, lat, lng float64) (*MapInfoRow
 	}, nil
 }
 
-type BoundarySearchRow struct {
-	Level int32
-	Gid   string
-	Name  string
-}
-
-func (q *Queries) SearchBoundaries(ctx context.Context, search *string, limit, offset int32) ([]BoundarySearchRow, error) {
-	lim := limit
-	if lim == 0 {
-		lim = 20
-	}
-	rs, err := q.g.SearchBoundaries(ctx, dbgen.SearchBoundariesParams{
-		Search: pgText(search), Lim: lim, Off: offset,
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]BoundarySearchRow, 0, len(rs))
-	for _, r := range rs {
-		out = append(out, BoundarySearchRow{Level: r.Level, Gid: r.Gid.String, Name: r.Name.String})
-	}
-	return out, nil
-}
-
 // ---- Guards ----
 
 func (q *Queries) IsGroupAdmin(ctx context.Context, groupID, userID uuid.UUID) (bool, error) {

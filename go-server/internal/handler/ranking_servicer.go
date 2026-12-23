@@ -69,22 +69,6 @@ func (s *RankingServicer) UserRanking(ctx context.Context, gid0, gid1, gid2 stri
 	return genserver.Response(http.StatusOK, items), nil
 }
 
-func (s *RankingServicer) SearchRanking(ctx context.Context, search string, page, size int32) (genserver.ImplResponse, error) {
-	out, err := s.svc.SearchBoundaries(ctx, optStr(search), page, size)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	items := make([]genserver.RankingSearchDtoInner, 0, len(out))
-	for _, r := range out {
-		items = append(items, genserver.RankingSearchDtoInner{
-			AdminLevel: r.Level,
-			Name:       r.Name,
-			Gid:        r.Gid,
-		})
-	}
-	return genserver.Response(http.StatusOK, items), nil
-}
-
 func (s *RankingServicer) GetMapInfo(ctx context.Context, lat, lng float32) (genserver.ImplResponse, error) {
 	rows, err := s.svc.MapInfo(ctx, float64(lat), float64(lng))
 	if err != nil {

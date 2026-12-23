@@ -101,36 +101,6 @@ class GroupMetadataLoader {
   }
 }
 
-@riverpod
-class GroupService extends _$GroupService {
-  Future<GroupEntity?>? _hydration;
-
-  @override
-  Stream<GroupEntity?> build(String groupId) {
-    final groupRepository = ref.watch(groupRepositoryProvider);
-    return groupRepository.watchById(groupId);
-  }
-
-  Future<GroupEntity?> hydrate() async {
-    final activeHydration = _hydration;
-    if (activeHydration != null) return activeHydration;
-
-    final hydration = _hydrate();
-    _hydration = hydration;
-    try {
-      return await hydration;
-    } finally {
-      if (identical(_hydration, hydration)) {
-        _hydration = null;
-      }
-    }
-  }
-
-  Future<GroupEntity?> _hydrate() {
-    return ref.read(groupMetadataLoaderProvider).load(groupId);
-  }
-}
-
 /// Explicit metadata loading for consumers that do not need the full details
 /// state. Watching the group stream alone never starts a network request.
 final groupMetadataProvider = StreamProvider.autoDispose

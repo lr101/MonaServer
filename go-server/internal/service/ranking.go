@@ -36,13 +36,6 @@ type GroupRankingItem struct {
 	Description *string   `json:"description,omitempty"`
 }
 
-// BoundaryItem mirrors RankingSearchDtoInner.
-type BoundaryItem struct {
-	Level int32  `json:"level"`
-	Gid   string `json:"gid"`
-	Name  string `json:"name"`
-}
-
 func (s *Ranking) UserRanking(ctx context.Context, gid0, gid1, gid2 *string, since *time.Time, season bool, page, size int32) ([]UserRankingItem, error) {
 	f := db.RankingFilter{
 		Gid0: gid0, Gid1: gid1, Gid2: gid2,
@@ -99,18 +92,6 @@ func (s *Ranking) MapInfo(ctx context.Context, lat, lng float64) ([]db.MapInfoRo
 		return []db.MapInfoRow{}, nil
 	}
 	return []db.MapInfoRow{*row}, nil
-}
-
-func (s *Ranking) SearchBoundaries(ctx context.Context, search *string, page, size int32) ([]BoundaryItem, error) {
-	rows, err := s.q.SearchBoundaries(ctx, search, size, page*size)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]BoundaryItem, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, BoundaryItem{Level: r.Level, Gid: r.Gid, Name: r.Name})
-	}
-	return out, nil
 }
 
 func sinceValue(since *time.Time, season bool) *time.Time {

@@ -6506,7 +6506,16 @@ class $$GroupEntitiesTableTableManager
                 bestSeason: bestSeason,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$GroupEntitiesTable, GroupDb>(table),
+                  BaseReferences<_$AppDatabase, $GroupEntitiesTable, GroupDb>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -6803,7 +6812,16 @@ class $$ImageEntitiesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$ImageEntitiesTable, ImageDb>(table),
+                  BaseReferences<_$AppDatabase, $ImageEntitiesTable, ImageDb>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7043,7 +7061,16 @@ class $$MemberEntitiesTableTableManager
                 members: members,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$MemberEntitiesTable, MemberDb>(table),
+                  BaseReferences<_$AppDatabase, $MemberEntitiesTable, MemberDb>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7469,7 +7496,16 @@ class $$PinEntitiesTableTableManager
                 lastSynced: lastSynced,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PinEntitiesTable, PinDb>(table),
+                  BaseReferences<_$AppDatabase, $PinEntitiesTable, PinDb>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -7814,7 +7850,18 @@ class $$PendingPinCreatesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PendingPinCreatesTable, PendingPinCreateDb>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PendingPinCreatesTable,
+                    PendingPinCreateDb
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8073,7 +8120,16 @@ class $$PinLikeEntitiesTableTableManager
                 hasLike: hasLike,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PinLikeEntitiesTable, PinLikeDb>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PinLikeEntitiesTable,
+                    PinLikeDb
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8390,7 +8446,16 @@ class $$UserEntitiesTableTableManager
                 bestSeason: bestSeason,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$UserEntitiesTable, UserDb>(table),
+                  BaseReferences<_$AppDatabase, $UserEntitiesTable, UserDb>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8623,7 +8688,16 @@ class $$UserLikeEntitiesTableTableManager
                 likeCount: likeCount,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$UserLikeEntitiesTable, UserLikeDb>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UserLikeEntitiesTable,
+                    UserLikeDb
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -8860,7 +8934,16 @@ class $$UserPinsEntitiesTableTableManager
                 pins: pins,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$UserPinsEntitiesTable, UserPinsDb>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $UserPinsEntitiesTable,
+                    UserPinsDb
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),
@@ -9039,7 +9122,18 @@ class $$PinPhotoHistoryEntitiesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable<$PinPhotoHistoryEntitiesTable, PinPhotoHistoryDb>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $PinPhotoHistoryEntitiesTable,
+                    PinPhotoHistoryDb
+                  >(db, table, e),
+                ),
+              )
               .toList(),
           prefetchHooksCallback: null,
         ),

@@ -258,7 +258,6 @@ type Querier interface {
 	RevokeAdminLoginChallengesForUser(ctx context.Context, userID pgtype.UUID) error
 	RevokeAdminMembership(ctx context.Context, userID pgtype.UUID) error
 	RevokeAdminSessionsForUser(ctx context.Context, userID pgtype.UUID) error
-	SearchBoundaries(ctx context.Context, arg SearchBoundariesParams) ([]SearchBoundariesRow, error)
 	SearchGroups(ctx context.Context, arg SearchGroupsParams) ([]SearchGroupsRow, error)
 	SearchGroupsInUser(ctx context.Context, arg SearchGroupsInUserParams) ([]SearchGroupsInUserRow, error)
 	SearchGroupsNotInUser(ctx context.Context, arg SearchGroupsNotInUserParams) ([]SearchGroupsNotInUserRow, error)
