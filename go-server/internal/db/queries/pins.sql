@@ -287,7 +287,13 @@ FROM (
 LIMIT 1;
 
 -- name: GalleryPhotos :many
-SELECT sqlc.embed(pp), sqlc.embed(p)
+-- List the needed columns: databases from the former Spring server can lack
+-- unused legacy columns such as pins.image.
+SELECT pp.id AS photo_id, pp.contributor_id, pp.contributor_username, pp.image_key,
+       pp.caption, pp.observed_at, pp.is_original, pp.image_blurhash AS photo_blurhash,
+       p.id AS pin_id, p.creation_date, p.latitude, p.longitude, p.update_date,
+       p.creator_id, p.group_id, p.description, p.is_gone, p.title,
+       p.image_blurhash AS pin_blurhash
 FROM pin_photos pp
 JOIN pins p ON p.id = pp.pin_id
 JOIN groups g ON g.id = p.group_id
