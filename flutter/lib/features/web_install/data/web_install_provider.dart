@@ -100,7 +100,7 @@ class WebInstallController extends Notifier<WebInstallState> {
       }
       return outcome;
     } catch (error, stack) {
-      reportFailure(FailureSite.preferences, error, stack);
+      reportFailure(FailureSite.webInstall, error, stack);
       state = state.copyWith(
         isPrompting: false,
         isInstalled: bridge.isStandalone,

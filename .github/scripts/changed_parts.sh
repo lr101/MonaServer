@@ -5,11 +5,13 @@ base="$1" head="$2"
 part() {
   local name="$1"
   shift
-  if git diff --quiet "$base" "$head" -- "$@" .github/workflows/pull-request.yml .github/scripts .github/actions; then
-    echo "$name=false"
-  else
-    echo "$name=true"
-  fi
+  local status=0
+  git diff --quiet "$base" "$head" -- "$@" .github/workflows/pull-request.yml .github/scripts .github/actions || status=$?
+  case "$status" in
+    0) echo "$name=false" ;;
+    1) echo "$name=true" ;;
+    *) exit "$status" ;;
+  esac
 }
 
 part admin go-server/VERSION admin-web api mise.toml .github/workflows/build-admin-web.yml

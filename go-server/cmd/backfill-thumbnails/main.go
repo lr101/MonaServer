@@ -98,7 +98,7 @@ func run(force bool) error {
 
 		for _, photo := range batch {
 			if err := ctx.Err(); err != nil {
-				printStats(stats)
+				logStats(stats)
 				return fmt.Errorf("%w: %w", safelog.Message("thumbnail backfill interrupted"), err)
 			}
 			stats.scanned++
@@ -119,7 +119,7 @@ func run(force bool) error {
 		}
 	}
 
-	printStats(stats)
+	logStats(stats)
 	if stats.failed > 0 {
 		return safelog.Message("some images failed, the summary has their number")
 	}
@@ -175,7 +175,7 @@ func databaseURL(configured string) (string, error) {
 	return dsn.String(), nil
 }
 
-func printStats(stats backfillStats) {
-	fmt.Printf("pin thumbnail backfill: scanned=%d created=%d regenerated=%d existing=%d missing-original=%d failed=%d\n",
-		stats.scanned, stats.created, stats.regenerated, stats.existing, stats.missing, stats.failed)
+func logStats(stats backfillStats) {
+	slog.Info("thumbnail backfill summary", "scanned", stats.scanned, "created", stats.created, "regenerated", stats.regenerated,
+		"existing", stats.existing, "missing_original", stats.missing, "failed", stats.failed)
 }

@@ -428,7 +428,7 @@ func daysInMonth(t time.Time) int {
 	return time.Date(t.Year(), t.Month()+1, 0, 0, 0, 0, 0, t.Location()).Day()
 }
 
-func must(err error, step string) {
+func must(err error, step safelog.Message) {
 	if err != nil {
 		slog.Error("server startup failed", "step", step, safelog.Err(err))
 		os.Exit(1)

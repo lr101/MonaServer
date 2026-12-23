@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/failure_reports.dart';
 
 class _CameraWithoutZoom extends CameraController {
-  _CameraWithoutZoom(this.code)
+  _CameraWithoutZoom(this.error)
     : super(
         const CameraDescription(
           name: 'browser camera',
@@ -21,20 +21,21 @@ class _CameraWithoutZoom extends CameraController {
     value = value.copyWith(previewSize: const Size(1280, 720));
   }
 
-  final String code;
+  final Exception error;
 
   @override
-  Future<double> getMinZoomLevel() async => throw PlatformException(code: code);
+  Future<double> getMinZoomLevel() async => throw error;
 }
 
 void main() {
-  for (final (code, sites) in [
-    ('zoomLevelNotSupported', <FailureSite>[]),
-    ('zoomLevelInvalid', [FailureSite.cameraZoom]),
+  for (final (error, sites) in [
+    (PlatformException(code: 'zoomLevelNotSupported'), <FailureSite>[]),
+    (CameraException('zoomLevelNotSupported', null), <FailureSite>[]),
+    (PlatformException(code: 'zoomLevelInvalid'), [FailureSite.cameraZoom]),
   ]) {
-    test('the preview becomes ready when zoom fails with $code', () async {
+    test('the preview becomes ready when zoom fails with $error', () async {
       final reports = captureFailureReports();
-      final controller = _CameraWithoutZoom(code);
+      final controller = _CameraWithoutZoom(error);
       final container = ProviderContainer(
         retry: (_, _) => null,
         overrides: [

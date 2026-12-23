@@ -8,10 +8,10 @@ import (
 	"image/color"
 	"image/jpeg"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -132,27 +132,17 @@ func (f *backfillFixture) touched(pin uuid.UUID) bool {
 
 func (f *backfillFixture) run(force bool) (string, error) {
 	f.t.Helper()
-	path := filepath.Join(f.t.TempDir(), "stdout")
-	output, err := os.Create(path)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	original := os.Stdout
-	os.Stdout = output
-	runErr := run(force)
-	os.Stdout = original
-	if err := output.Close(); err != nil {
-		f.t.Fatal(err)
-	}
-	summary, err := os.ReadFile(path)
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	return strings.TrimSpace(string(summary)), runErr
+	var logs bytes.Buffer
+	original := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	err := run(force)
+	slog.SetDefault(original)
+	_, summary, _ := strings.Cut(logs.String(), `msg="thumbnail backfill summary" `)
+	return strings.TrimSpace(summary), err
 }
 
 func summary(scanned, created, regenerated, existing, missing, failed int) string {
-	return fmt.Sprintf("pin thumbnail backfill: scanned=%d created=%d regenerated=%d existing=%d missing-original=%d failed=%d",
+	return fmt.Sprintf("scanned=%d created=%d regenerated=%d existing=%d missing_original=%d failed=%d",
 		scanned, created, regenerated, existing, missing, failed)
 }
 

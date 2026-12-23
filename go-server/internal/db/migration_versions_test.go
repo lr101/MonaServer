@@ -3,6 +3,7 @@ package db
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -107,5 +109,16 @@ func TestServerStartsOnADatabaseFromANewerRelease(t *testing.T) {
 				t.Fatalf("recorded version = %d, dirty = %t, want no change", version, dirty)
 			}
 		})
+	}
+}
+
+func TestMigrationFailureKeepsTheDatabaseError(t *testing.T) {
+	dsn, pool := scratchDatabase(t)
+	if _, err := pool.Exec(context.Background(), `CREATE TABLE schema_migrations (unexpected int)`); err != nil {
+		t.Fatal(err)
+	}
+	var cause *pgconn.PgError
+	if err := RunMigrations(dsn); !errors.As(err, &cause) || cause.Code != "42703" {
+		t.Fatalf("RunMigrations = %v, want a missing column", err)
 	}
 }

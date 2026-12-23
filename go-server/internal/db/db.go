@@ -44,7 +44,7 @@ func RunMigrations(dsn string) error {
 	}
 	m, err := migrate.NewWithSourceInstance("iofs", src, dsn)
 	if err != nil {
-		return err
+		return withDatabaseCause(err)
 	}
 	defer m.Close()
 	_ = pgx.ErrNilConfig
@@ -59,11 +59,21 @@ func RunMigrations(dsn string) error {
 		return nil
 	}
 	slog.Error("database migration stopped", "database_version", version, "dirty", dirty, "server_version", newest)
-	var failed database.Error
-	if errors.As(err, &failed) {
-		return errors.Join(err, failed.OrigErr)
+	return withDatabaseCause(err)
+}
+
+// External: golang-migrate returns database.Error both as a value and as a pointer, without Unwrap.
+func withDatabaseCause(err error) error {
+	var value database.Error
+	var pointer *database.Error
+	switch {
+	case errors.As(err, &value):
+		return errors.Join(err, value.OrigErr)
+	case errors.As(err, &pointer):
+		return errors.Join(err, pointer.OrigErr)
+	default:
+		return err
 	}
-	return err
 }
 
 func newestVersion(migrations source.Driver) (uint, error) {

@@ -22,7 +22,6 @@ FailureCategory? classifyFailure(Object error) => switch (error) {
   ProviderException(:final exception) => classifyFailure(exception),
   ApiException(:final innerException?) => classifyFailure(innerException),
   ApiException(:final code) => _classifyStatus(code),
-  BatchReadMissingResult() => FailureCategory.malformedData,
   BatchReadFailure(status: 404) => null,
   BatchReadFailure(:final status) => _classifyStatus(status),
   ImageDownloadException(statusCode: 404) => null,

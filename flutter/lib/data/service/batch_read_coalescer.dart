@@ -88,10 +88,6 @@ class BatchReadFailure implements Exception {
       'Batch read failed for ${key.kind.name}:${key.id} ($status)';
 }
 
-class BatchReadMissingResult extends BatchReadFailure {
-  const BatchReadMissingResult(BatchReadKey key) : super(key, 502);
-}
-
 class BatchReadDisposedException implements Exception {
   const BatchReadDisposedException();
 }
@@ -206,9 +202,12 @@ class BatchReadCoalescer {
       for (final entry in chunk) {
         final result = resultByKey[entry.key];
         if (result == null) {
-          final missing = BatchReadMissingResult(entry.key);
-          reportFailure(FailureSite.batchRead, missing, StackTrace.current);
-          entry.value.completeError(missing);
+          reportFailure(
+            FailureSite.batchRead,
+            const FormatException('The batch response lacks an item'),
+            StackTrace.current,
+          );
+          entry.value.completeError(BatchReadFailure(entry.key, 502));
         } else if (result.status >= 200 && result.status < 300) {
           onResult?.call(entry.key, result);
           entry.value.complete(result);

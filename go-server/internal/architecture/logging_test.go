@@ -26,15 +26,13 @@ const (
 )
 
 var allowedLogStrings = map[string]string{
-	"cmd/server.main addr":                          "the configured port",
-	"cmd/server.serveAdmin addr":                    "the configured admin address",
-	"cmd/server.ensureObjectBucket bucket":          "the configured bucket name",
-	"cmd/server.must step":                          "every caller passes a constant",
-	"internal/config.Load variable.Name()":          "the name of an environment variable, not its value",
-	"internal/jobs.Run job.Kind":                    "the worker claims only kinds that the server registered",
-	"cmd/server.main os.Stdout":                     "destination of the slog handler",
-	"cmd/backfill-thumbnails.main os.Stderr":        "destination of the slog handler",
-	"cmd/backfill-thumbnails.printStats fmt.Printf": "the operator reads the summary, which holds only counts",
+	"cmd/server.main addr":                   "the configured port",
+	"cmd/server.serveAdmin addr":             "the configured admin address",
+	"cmd/server.ensureObjectBucket bucket":   "the configured bucket name",
+	"internal/config.Load variable.Name()":   "the name of an environment variable, not its value",
+	"internal/jobs.Run job.Kind":             "the worker claims only kinds that the server registered",
+	"cmd/server.main os.Stdout":              "destination of the slog handler",
+	"cmd/backfill-thumbnails.main os.Stderr": "destination of the slog handler",
 }
 
 type listedPackage struct {
@@ -109,6 +107,12 @@ func TestUnsafeLogValuesAreFound(t *testing.T) {
 		{`output := os.Stdout; fmt.Fprint(output, err)`, false},
 		{`println(err.Error())`, false},
 		{`debug.PrintStack()`, false},
+		{`type text = safelog.Message; _ = text(err.Error())`, false},
+		{`chi.NewRouter().Use(middleware.Logger)`, false},
+		{`chi.NewRouter().Use(middleware.Recoverer)`, false},
+		{`chi.NewRouter().Use(middleware.RequestID)`, false},
+		{`chi.NewRouter().Use(middleware.RealIP)`, true},
+		{`step := safelog.Message("config"); slog.Error("failed", "step", step)`, true},
 		{`fmt.Fprint(io.Discard, err)`, true},
 		{`_ = fmt.Sprintf("%v", err)`, true},
 		{`slog.Info("done", "count", len(r.Header), "ok", err == nil, "took", time.Second, "at", time.Now())`, true},
@@ -119,10 +123,13 @@ func TestUnsafeLogValuesAreFound(t *testing.T) {
 	} {
 		files := token.NewFileSet()
 		source := "package sample\nimport \"net/http\"\n"
-		for _, imported := range []string{"fmt", "io", "log", "log/slog", "os", "runtime/debug", "time", safeLogPackage} {
+		for _, imported := range []string{"fmt", "github.com/go-chi/chi/v5/middleware", "io", "log", "log/slog", "os", "runtime/debug", "time", safeLogPackage} {
 			if regexp.MustCompile(`\b` + pathpkg.Base(imported) + `\.`).MatchString(test.statement) {
 				source += "import \"" + imported + "\"\n"
 			}
+		}
+		if strings.Contains(test.statement, "chi.") {
+			source += "import \"github.com/go-chi/chi/v5\"\n"
 		}
 		source += `func sample(r *http.Request, err error) { ` + test.statement + ` }`
 		file, err := parser.ParseFile(files, "sample.go", source, 0)
@@ -181,12 +188,17 @@ func unprovenLogValues(t *testing.T, files *token.FileSet, packages map[string]l
 			ast.Inspect(declaration, func(node ast.Node) bool {
 				switch node := node.(type) {
 				case *ast.SelectorExpr:
+					called[node.Sel] = true
 					if isCompetingSink(info.Uses[node.Sel]) || (!called[node] && !info.Types[node].IsType() && takesLogValues(info, node)) {
+						report(node)
+					}
+				case *ast.Ident:
+					if !called[node] && (isCompetingSink(info.Uses[node]) || (!info.Types[node].IsType() && takesLogValues(info, node))) {
 						report(node)
 					}
 				case *ast.CallExpr:
 					called[node.Fun] = true
-					if builtin, ok := node.Fun.(*ast.Ident); ok && isCompetingSink(info.Uses[builtin]) {
+					if name, ok := node.Fun.(*ast.Ident); ok && isCompetingSink(info.Uses[name]) {
 						report(node)
 					}
 					if !takesLogValues(info, node.Fun) {
@@ -220,6 +232,8 @@ func isCompetingSink(object types.Object) bool {
 		return strings.HasPrefix(name, "Print")
 	case "os":
 		return name == "Stdout" || name == "Stderr"
+	case "github.com/go-chi/chi/v5/middleware":
+		return name == "Logger" || name == "Recoverer" || name == "RequestID" || name == "RequestLogger"
 	case "runtime/debug":
 		return name == "PrintStack"
 	default:
@@ -228,30 +242,41 @@ func isCompetingSink(object types.Object) bool {
 }
 
 func takesLogValues(info *types.Info, function ast.Expr) bool {
-	selector, ok := function.(*ast.SelectorExpr)
-	if !ok {
+	if info.Types[function].IsType() {
+		return isSafeMessage(info.Types[function].Type)
+	}
+	name := calledName(function)
+	if name == nil || packagePath(info, name) != "log/slog" {
 		return false
 	}
-	switch packagePath(info, selector) {
-	case "log/slog":
-		if _, ok := info.Uses[selector.Sel].(*types.Func); !ok {
-			return false
-		}
-		switch selector.Sel.Name {
-		case "New", "NewJSONHandler", "NewTextHandler", "SetDefault":
-			return false
-		}
-		return true
-	case safeLogPackage:
-		return info.Types[function].IsType()
-	default:
+	if _, ok := info.Uses[name].(*types.Func); !ok {
 		return false
+	}
+	switch name.Name {
+	case "New", "NewJSONHandler", "NewTextHandler", "SetDefault":
+		return false
+	}
+	return true
+}
+
+func isSafeMessage(value types.Type) bool {
+	return types.Unalias(value).String() == safeLogPackage+".Message"
+}
+
+func calledName(function ast.Expr) *ast.Ident {
+	switch function := function.(type) {
+	case *ast.Ident:
+		return function
+	case *ast.SelectorExpr:
+		return function.Sel
+	default:
+		return nil
 	}
 }
 
 func isSafeLogValue(info *types.Info, argument ast.Expr) bool {
 	value := info.Types[argument]
-	if value.Value != nil || value.IsNil() {
+	if value.Value != nil || value.IsNil() || isSafeMessage(value.Type) {
 		return true
 	}
 	if basic, ok := value.Type.Underlying().(*types.Basic); ok {
@@ -265,15 +290,15 @@ func isSafeLogValue(info *types.Info, argument ast.Expr) bool {
 		if !ok {
 			return false
 		}
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		return ok && (packagePath(info, selector) == safeLogPackage || packagePath(info, selector) == "log/slog")
+		name := calledName(call.Fun)
+		return name != nil && (packagePath(info, name) == safeLogPackage || packagePath(info, name) == "log/slog")
 	default:
 		return false
 	}
 }
 
-func packagePath(info *types.Info, selector *ast.SelectorExpr) string {
-	object := info.Uses[selector.Sel]
+func packagePath(info *types.Info, name *ast.Ident) string {
+	object := info.Uses[name]
 	if object == nil || object.Pkg() == nil {
 		return ""
 	}

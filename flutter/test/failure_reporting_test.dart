@@ -130,7 +130,6 @@ void main() {
       (ApiException(400, null), FailureCategory.rejected),
       (ApiException(500, null), FailureCategory.server),
       (const BatchReadFailure(key, 403), FailureCategory.rejected),
-      (const BatchReadMissingResult(key), FailureCategory.malformedData),
       (const ImageDownloadException(403), FailureCategory.rejected),
       (const FileSystemException('full'), FailureCategory.storage),
       (const FormatException('bad'), FailureCategory.malformedData),

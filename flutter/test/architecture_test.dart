@@ -61,7 +61,7 @@ void main() {
           'lib/data/service/a.dart': directive,
           'lib/widgets/report_issue/data/a.dart': directive,
         }, legacyPaths: const {}),
-        isEmpty,
+        hasLength(directive.startsWith('export') ? 2 : 0),
       );
     }
     for (final sources in [
@@ -85,6 +85,9 @@ void main() {
 
   for (final (name, body) in [
     ('empty catch', 'try { a(); } catch (_) {}'),
+    ('continuing catch', 'for (;;) { try { a(); } catch (_) { continue; } }'),
+    ('breaking catch', 'for (;;) { try { a(); } catch (_) { break; } }'),
+    ('zone handler', 'runZonedGuarded(a, (_, _) {});'),
     ('typed catch', 'try { a(); } on StateError catch (error) {}'),
     ('catch without a variable', 'try { a(); } on StateError {}'),
     ('multiline catch', 'try { a(); } catch (\n error,\n stack\n) {\n\n}'),
@@ -141,6 +144,10 @@ void main() {
     'final write = debugPrint;',
     "import 'dart:developer' as developer;",
     "import 'package:logger/logger.dart';",
+    "export 'dart:developer';",
+    "import 'a.dart' if (dart.library.io) 'dart:developer';",
+    'void t() { stderr.writeln(error); }',
+    'void t() { console.log(error); }',
   ]) {
     test('guard rejects console output: $source', () {
       expect(consoleOutputViolations('lib/a.dart', source), [

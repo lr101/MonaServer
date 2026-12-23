@@ -21,16 +21,23 @@ List<String> architectureViolations(String file, String source) {
   ];
 }
 
-Iterable<String> _directiveTargets(String source) sync* {
+Iterable<String> _directiveTargets(
+  String source, {
+  bool exportsOnly = false,
+}) sync* {
   final unit = parseString(content: source, throwIfDiagnostics: false).unit;
   for (final directive in unit.directives.whereType<UriBasedDirective>()) {
-    yield* [
-      directive.uri.stringValue,
-      if (directive is NamespaceDirective)
-        ...directive.configurations.map((config) => config.uri.stringValue),
-    ].whereType<String>();
+    if (!exportsOnly || directive is ExportDirective) {
+      yield* _targetsOf(directive);
+    }
   }
 }
+
+Iterable<String> _targetsOf(UriBasedDirective directive) => [
+  directive.uri.stringValue,
+  if (directive is NamespaceDirective)
+    ...directive.configurations.map((config) => config.uri.stringValue),
+].whereType<String>();
 
 String _resolve(String path, String target) =>
     target.startsWith('package:buff_lisa/')
@@ -47,9 +54,10 @@ List<String> generatedApiViolations(
 }) {
   final using = {
     for (final MapEntry(key: path, value: source) in sources.entries)
-      if (!path.split('/').contains('data') &&
-          _directiveTargets(source)
-              .any((target) => target.startsWith('package:openapi/')))
+      if (_directiveTargets(
+        source,
+        exportsOnly: path.split('/').contains('data'),
+      ).any((target) => target.startsWith('package:openapi/')))
         path,
   };
   return [
@@ -79,23 +87,37 @@ List<String> consoleOutputViolations(String path, String source) {
 class _ConsoleOutputVisitor extends RecursiveAstVisitor<void> {
   final offsets = <int>[];
 
-  @override
-  void visitImportDirective(ImportDirective node) {
-    final target = node.uri.stringValue ?? '';
-    if (target == 'dart:developer' || target.startsWith('package:logger/')) {
+  void _checkDirective(NamespaceDirective node) {
+    if (_targetsOf(
+      node,
+    ).any((it) => it == 'dart:developer' || it.startsWith('package:logger/'))) {
       offsets.add(node.offset);
     }
+  }
+
+  @override
+  void visitImportDirective(ImportDirective node) {
+    _checkDirective(node);
     super.visitImportDirective(node);
+  }
+
+  @override
+  void visitExportDirective(ExportDirective node) {
+    _checkDirective(node);
+    super.visitExportDirective(node);
   }
 
   @override
   void visitSimpleIdentifier(SimpleIdentifier node) {
     if (const {
+      'console',
       'print',
       'debugPrint',
       'debugPrintStack',
       'debugPrintSynchronously',
       'debugPrintThrottled',
+      'stderr',
+      'stdout',
     }.contains(node.name)) {
       offsets.add(node.offset);
     }
@@ -129,6 +151,8 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
     final isSilent = block.statements.every(
       (it) =>
           it is EmptyStatement ||
+          it is ContinueStatement ||
+          it is BreakStatement ||
           it is ReturnStatement &&
               (it.expression == null || it.expression is NullLiteral),
     );
@@ -169,6 +193,12 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
     }.contains(node.methodName.name)) {
       if (node.argumentList.arguments.firstOrNull case final Expression first) {
         _checkHandler(first);
+      }
+    }
+    if (node.methodName.name == 'runZonedGuarded') {
+      if (node.argumentList.arguments.elementAtOrNull(1)
+          case final Expression handler) {
+        _checkHandler(handler);
       }
     }
     super.visitMethodInvocation(node);

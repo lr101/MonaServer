@@ -136,6 +136,9 @@ class CameraValues extends _$CameraValues {
     try {
       minZoom = await controller.getMinZoomLevel();
       maxZoom = await controller.getMaxZoomLevel();
+    } on CameraException catch (error) {
+      if (error.code != 'zoomLevelNotSupported') rethrow;
+      minZoom = maxZoom = 1;
     } on PlatformException catch (error, stack) {
       minZoom = maxZoom = 1;
       if (error.code != 'zoomLevelNotSupported') {
