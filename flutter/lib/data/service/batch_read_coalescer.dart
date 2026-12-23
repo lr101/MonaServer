@@ -466,6 +466,9 @@ class SuppliedImageUrlRegistry {
     }
   }
 
+  void registerBatchResult(BatchReadKey key, BatchReadResult result) =>
+      register(key.kind, key.id, result.imageUrl, notify: false, renewed: true);
+
   String? lookup(BatchReadKind kind, String id, {bool renewedOnly = false}) {
     final key = BatchReadKey(kind, id);
     final entry = _urls.remove(key);
@@ -509,8 +512,7 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
       }
       return transport.call(items);
     },
-    onResult: (key, result) =>
-        suppliedUrls.register(key.kind, key.id, result.imageUrl, notify: false),
+    onResult: suppliedUrls.registerBatchResult,
   );
   ref.onDispose(coalescer.dispose);
   return coalescer;

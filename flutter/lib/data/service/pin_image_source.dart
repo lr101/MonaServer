@@ -86,42 +86,12 @@ class PinImageSources {
         renewStack = stack;
       }
       if (photo != null) {
-        for (final id in [
-          'photo:${photo.pinId}:${photo.id}',
-          if (photo.isOriginal) photo.pinId,
-        ]) {
-          registry.register(
-            BatchReadKind.pinImage,
-            id,
-            photo.image,
-            notify: false,
-            renewed: true,
-          );
-          registry.register(
-            BatchReadKind.pinImageThumbnail,
-            id,
-            photo.imageThumbnail,
-            notify: false,
-            renewed: true,
-          );
-        }
         shared = thumbnail ? photo.imageThumbnail : photo.image;
       }
       if ((shared == null || shared.isEmpty) && request.photoId == null) {
         try {
-          final batchUrl = (await batch.readKey(
-            BatchReadKey(kind, request.pinId),
-          )).imageUrl;
-          if (batchUrl != null && batchUrl.isNotEmpty) {
-            registry.register(
-              kind,
-              request.pinId,
-              batchUrl,
-              notify: false,
-              renewed: true,
-            );
-            shared = batchUrl;
-          }
+          shared = (await batch.readKey(BatchReadKey(kind, request.pinId)))
+              .imageUrl;
         } on BatchReadFailure catch (error) {
           if (error.status != 404) rethrow;
           if (renewError != null) {

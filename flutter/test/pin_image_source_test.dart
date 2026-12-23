@@ -97,26 +97,6 @@ void main() {
     });
   }
 
-  test('returning grid reuses URLs renewed while viewing details', () async {
-    const stale = (
-      pinId: 'pin',
-      photoId: 'update',
-      thumbnailUrl: 'https://storage.test/expired-thumb',
-      imageUrl: 'https://storage.test/expired-full',
-      attempt: 0,
-    );
-    await sources.resolve((
-      pinId: stale.pinId,
-      photoId: stale.photoId,
-      thumbnailUrl: stale.thumbnailUrl,
-      imageUrl: stale.imageUrl,
-      attempt: 3,
-    ));
-    expect((await sources.resolve(stale))?.url, 'https://storage.test/thumb');
-    expect(renewals, 1);
-    expect(reads, isEmpty);
-  });
-
   test('full fallback resolves only the full variant', () async {
     final image = await sources.resolve((
       pinId: 'pin',
@@ -128,34 +108,6 @@ void main() {
     expect(image?.url, contains('/fresh/'));
     expect(reads, [BatchReadKind.pinImage]);
   });
-  test(
-    'expired photo URLs are renewed together once for both variants',
-    () async {
-      const request = (
-        pinId: 'pin',
-        photoId: 'update',
-        thumbnailUrl: 'https://storage.test/expired',
-        imageUrl: 'https://storage.test/expired-full',
-        attempt: 2,
-      );
-      expect(
-        (await sources.resolve(request))?.url,
-        'https://storage.test/thumb',
-      );
-      expect(
-        (await sources.resolve((
-          pinId: 'pin',
-          photoId: 'update',
-          thumbnailUrl: null,
-          imageUrl: null,
-          attempt: 3,
-        )))?.url,
-        'https://storage.test/full',
-      );
-      expect(renewals, 1);
-      expect(reads, isEmpty);
-    },
-  );
   test(
     'signed URL renewal keeps the decoded cache key stable within a session',
     () async {
@@ -236,75 +188,6 @@ void main() {
       'https://storage.test/recovered',
     );
   });
-
-  test(
-    'renewPhoto registers silently and falls back to batch for original pins',
-    () async {
-      final events = <BatchReadKey>[];
-      final sub = registry
-          .watchKeys('pin-1', {
-            BatchReadKind.pinImageThumbnail,
-            BatchReadKind.pinImage,
-          })
-          .listen(events.add);
-      addTearDown(sub.cancel);
-
-      final withRenew = PinImageSources(
-        registry: registry,
-        batch: batch,
-        namespace: 'session-1',
-        renewPhoto: (id) async {
-          if (id == 'pin-missing') return null;
-          if (id == 'pin-err') throw StateError('resolve failed');
-          return PinPhotoDto(
-            id: id,
-            pinId: id,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            isOriginal: true,
-            image: 'https://storage.test/$id/full?sig=fresh',
-            imageThumbnail: 'https://storage.test/$id/thumb?sig=fresh',
-          );
-        },
-      );
-
-      final resolved = await withRenew.resolve((
-        pinId: 'pin-1',
-        photoId: null,
-        thumbnailUrl: null,
-        imageUrl: null,
-        attempt: 0,
-      ));
-      await Future<void>.delayed(Duration.zero);
-      expect(resolved?.url, 'https://storage.test/pin-1/thumb?sig=fresh');
-      expect(events, isEmpty);
-      expect(
-        registry.lookup(BatchReadKind.pinImage, 'pin-1', renewedOnly: true),
-        'https://storage.test/pin-1/full?sig=fresh',
-      );
-
-      final missingFallback = await withRenew.resolve((
-        pinId: 'pin-missing',
-        photoId: null,
-        thumbnailUrl: null,
-        imageUrl: null,
-        attempt: 0,
-      ));
-      expect(missingFallback?.url, contains('/fresh/'));
-      expect(reads, contains(BatchReadKind.pinImageThumbnail));
-
-      reads.clear();
-      final errorFallback = await withRenew.resolve((
-        pinId: 'pin-err',
-        photoId: null,
-        thumbnailUrl: null,
-        imageUrl: null,
-        attempt: 1,
-      ));
-      expect(errorFallback?.url, contains('/fresh/'));
-      expect(reads, [BatchReadKind.pinImage]);
-    },
-  );
 
   test(
     'skips expired S3 presigned widget URLs and renews remotely instead',

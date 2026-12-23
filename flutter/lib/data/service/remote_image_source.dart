@@ -127,7 +127,6 @@ class RemoteImageSources {
     String? url;
     try {
       url = (await batch.readKey(BatchReadKey(kind, image.id))).imageUrl;
-      registry.register(kind, image.id, url, notify: false, renewed: true);
     } on BatchReadFailure catch (error) {
       if (error.status != 404) rethrow;
     }

@@ -44,7 +44,10 @@ retry even when only the map or active feed is mounted.
 
 When a signed URL expires, image consumers request renewal by photo ID. The
 owner coalesces concurrent requests, resolves at most 100 URLs per call, and
-publishes new URL metadata without changing decoded-image identity. Detail
+publishes new URL metadata without changing decoded-image identity. Only two
+places put renewed URLs into the session registry: `PhotoLibrary` for photos and
+`batchReadCoalescerProvider` for batch results. Resolvers only read it, so a
+request that finishes late cannot restore the URLs of a removed pin. Detail
 history and accepted uploads update the same owner, so an older gallery
 response cannot remove a newly accepted photo. Confirmed deletion or group
 access loss clears the affected persisted records and original/update URL

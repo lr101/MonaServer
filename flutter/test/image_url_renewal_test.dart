@@ -161,4 +161,209 @@ void main() {
       expect(server.requests, 1);
     });
   });
+
+  group('renewed URL publication', () {
+    test('an original renewal serves the pin and photo references', () async {
+      server.photos['pin'] = servedPhoto('pin');
+      final changes = <BatchReadKey>[];
+      final subscription = container
+          .read(suppliedImageUrlRegistryProvider)
+          .changes
+          .listen(changes.add);
+      addTearDown(subscription.cancel);
+      expect(
+        await url(_original, _thumbnailRenewal),
+        'https://images.test/pin.thumb.png?signature=fresh',
+      );
+      for (final image in [_original, _update('pin')]) {
+        for (final (attempt, name) in [
+          (0, 'pin.thumb.png'),
+          (1, 'pin.png'),
+          (_thumbnailRenewal, 'pin.thumb.png'),
+          (_fullRenewal, 'pin.png'),
+        ]) {
+          expect(
+            await url(image, attempt),
+            'https://images.test/$name?signature=fresh',
+          );
+        }
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(changes, isEmpty);
+      expect(server.requests, 1);
+    });
+
+    test('a grid reuses the URLs renewed while viewing details', () async {
+      server.photos['update'] = servedPhoto('update');
+      const grid = RemoteImageReference(
+        kind: RemoteImageKind.pin,
+        id: 'pin',
+        photoId: 'update',
+        thumbnailUrl: 'https://images.test/update.thumb.png?signature=old',
+        imageUrl: 'https://images.test/update.png?signature=old',
+      );
+      await url(grid, _fullRenewal);
+      expect(
+        await url(grid, 0),
+        'https://images.test/update.thumb.png?signature=fresh',
+      );
+      expect(server.requests, 1);
+    });
+
+    test('an update renewal leaves the original unresolved', () async {
+      server.photos['update'] = servedPhoto('update');
+      await url(_update('update'), _thumbnailRenewal);
+      final registry = container.read(suppliedImageUrlRegistryProvider);
+      expect(registry.lookup(BatchReadKind.pinImage, 'pin'), isNull);
+      expect(registry.lookup(BatchReadKind.pinImageThumbnail, 'pin'), isNull);
+    });
+
+    test('supplied URLs serve displays but never count as renewed', () async {
+      server.photos['pin'] = servedPhoto('pin');
+      container
+          .read(suppliedImageUrlRegistryProvider)
+          .register(BatchReadKind.pinImage, 'pin', 'https://images.test/sync');
+      expect(await url(_original, 1), 'https://images.test/sync');
+      expect(server.requests, 0);
+      expect(
+        await url(_original, _fullRenewal),
+        'https://images.test/pin.png?signature=fresh',
+      );
+      expect(server.requests, 1);
+    });
+
+    test('sync after a renewal replaces it until the next renewal', () async {
+      server.photos['pin'] = servedPhoto('pin');
+      final registry = container.read(suppliedImageUrlRegistryProvider);
+      final renewed = await url(_original, _fullRenewal);
+      registry.register(BatchReadKind.pinImage, 'pin', renewed);
+      expect(await url(_original, _fullRenewal), renewed);
+      expect(server.requests, 1);
+      registry.register(
+        BatchReadKind.pinImage,
+        'pin',
+        'https://images.test/late-sync',
+      );
+      expect(await url(_original, 1), 'https://images.test/late-sync');
+      expect(await url(_original, _fullRenewal), renewed);
+      expect(server.requests, 2);
+    });
+
+    test('a stale failure keeps the renewed URL', () async {
+      server.photos['pin'] = servedPhoto('pin');
+      final renewed = (await url(_original, _fullRenewal))!;
+      sources.invalidate(_original, 1, 'https://images.test/stale');
+      expect(await url(_original, _fullRenewal), renewed);
+      expect(server.requests, 1);
+      sources.invalidate(_original, 1, renewed);
+      server.photos['pin'] = servedPhoto('pin', signature: 'second');
+      expect(
+        await url(_original, _fullRenewal),
+        'https://images.test/pin.png?signature=second',
+      );
+      expect(server.requests, 2);
+    });
+
+    test('a batch fallback is reused by later renewals', () async {
+      server.batchUrls['pinImage:pin'] = 'https://images.test/original';
+      await url(_original, _fullRenewal);
+      expect(
+        await url(_original, _fullRenewal),
+        'https://images.test/original',
+      );
+      expect(await url(_original, 1), 'https://images.test/original');
+      expect(server.requests, 2);
+    });
+
+    test('a joined history counts as a renewal of the asked photo', () async {
+      final library = container.read(photoLibraryProvider);
+      await library.accept(
+        servedPin('pin'),
+        servedPhoto('pin', signature: 'old'),
+      );
+      server.photos['pin'] = servedPhoto('pin');
+      server.photos['update'] = servedPhoto('update');
+      server.historyGate = Completer();
+      final history = library.refreshHistory('pin');
+      final renewal = url(_original, _thumbnailRenewal);
+      server.historyGate!.complete();
+      await history;
+      await renewal;
+      await url(_original, _fullRenewal);
+      await url(_update('pin'), _fullRenewal);
+      expect(server.requests, 1);
+      expect(
+        await url(_update('update'), 1),
+        'https://images.test/update.png?signature=fresh',
+      );
+      expect(server.requests, 1);
+      await url(_update('update'), _fullRenewal);
+      expect(server.requests, 2);
+    });
+
+    test(
+      'a photo accepted during its renewal keeps the accepted URL',
+      () async {
+        final library = container.read(photoLibraryProvider);
+        server.photos['update'] = servedPhoto('update', signature: 'late');
+        server.resolveGate = Completer();
+        final renewal = url(_update('update'), _fullRenewal);
+        await Future<void>.delayed(Duration.zero);
+        await library.accept(servedPin('pin'), servedPhoto('update'));
+        server.resolveGate!.complete();
+        const accepted = 'https://images.test/update.png?signature=fresh';
+        expect(await renewal, accepted);
+        expect(await url(_update('update'), _fullRenewal), accepted);
+        expect(server.requests, 1);
+      },
+    );
+
+    test('removing a pin revokes every renewed URL of it', () async {
+      final library = container.read(photoLibraryProvider);
+      await library.accept(servedPin('pin'), servedPhoto('pin'));
+      server.photos['pin'] = servedPhoto('pin');
+      await url(_original, _fullRenewal);
+      await library.removePins(['pin']);
+      final registry = container.read(suppliedImageUrlRegistryProvider);
+      for (final kind in [
+        BatchReadKind.pinImage,
+        BatchReadKind.pinImageThumbnail,
+      ]) {
+        expect(registry.lookup(kind, 'pin'), isNull);
+        expect(registry.lookup(kind, 'photo:pin:pin'), isNull);
+      }
+    });
+
+    test('a joined history cannot republish a removed pin', () async {
+      final library = container.read(photoLibraryProvider);
+      await library.accept(servedPin('pin'), servedPhoto('pin'));
+      server.photos['pin'] = servedPhoto('pin');
+      final history = library.refreshHistory('pin');
+      final renewal = url(_original, _fullRenewal);
+      final removal = library.changes.first.then((_) async {
+        await Future<void>.microtask(() {});
+        await library.removePins(['pin']);
+      });
+      await Future.wait([history, renewal, removal]);
+      final registry = container.read(suppliedImageUrlRegistryProvider);
+      expect(registry.lookup(BatchReadKind.pinImage, 'pin'), isNull);
+    });
+
+    test('a renewal finishing after removal publishes nothing', () async {
+      final library = container.read(photoLibraryProvider);
+      await library.accept(servedPin('pin'), servedPhoto('update'));
+      server.photos['update'] = servedPhoto('update');
+      server.resolveGate = Completer();
+      final renewal = url(_update('update'), _fullRenewal);
+      await Future<void>.delayed(Duration.zero);
+      await library.removePins(['pin']);
+      server.resolveGate!.complete();
+      expect(await renewal, isNull);
+      final registry = container.read(suppliedImageUrlRegistryProvider);
+      expect(
+        registry.lookup(BatchReadKind.pinImage, 'photo:pin:update'),
+        isNull,
+      );
+    });
+  });
 }

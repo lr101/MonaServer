@@ -81,7 +81,7 @@ class PhotoLibrary {
     required this.fetchHistory,
     required this.resolvePhotos,
     required this.publish,
-    this.publishRenewed,
+    required this.publishRenewed,
     this.revokePinUrls,
     DateTime Function()? clock,
     this.galleryRetryDelays = defaultGalleryRetryDelays,
@@ -101,7 +101,7 @@ class PhotoLibrary {
   final Future<List<PinPhotoDto>> Function(String) fetchHistory;
   final Future<Map<String, PinPhotoDto?>> Function(List<String>) resolvePhotos;
   final void Function(String, List<PinPhotoDto>) publish;
-  final void Function(String, List<PinPhotoDto>)? publishRenewed;
+  final void Function(String, List<PinPhotoDto>) publishRenewed;
   final void Function(Iterable<String>)? revokePinUrls;
   final DateTime Function() _now;
   final _changes = StreamController<void>.broadcast(sync: true);
@@ -922,9 +922,12 @@ class PhotoLibrary {
     final pinId = _photos[photoId]?.pinId;
     final historyRequest = _historyRequests[pinId];
     if (historyRequest != null) {
-      return historyRequest.then(
-        (photos) => photos.where((p) => p.id == photoId).firstOrNull,
-      );
+      return historyRequest.then((photos) {
+        if (_photos[photoId] case final current?) {
+          publishRenewed(current.pinId, [current]);
+        }
+        return photos.where((p) => p.id == photoId).firstOrNull;
+      });
     }
     final existing = _urlRequests[photoId];
     if (existing != null) return existing.future;
@@ -977,7 +980,11 @@ class PhotoLibrary {
           }
           if ((_mutations[id] ?? 0) > started ||
               (photo != null && (_deletedPins[photo.pinId] ?? 0) > started)) {
-            requests[id]!.complete(_photos[id]);
+            final current = _photos[id];
+            if (current != null) {
+              (resolvedByPin[current.pinId] ??= []).add(current);
+            }
+            requests[id]!.complete(current);
             _urlRequests.remove(id);
             _urlsInFlight.remove(id);
             continue;
@@ -995,9 +1002,8 @@ class PhotoLibrary {
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }
-        final publisher = publishRenewed ?? publish;
         for (final entry in resolvedByPin.entries) {
-          publisher(entry.key, entry.value);
+          publishRenewed(entry.key, entry.value);
         }
         _notify(pinIds: affected, scopes: _scopesMatching(changedPhotos));
         await _persist({for (final id in affected) id: history(id)});
