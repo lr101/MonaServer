@@ -124,21 +124,3 @@ func TestJWTAndRole(t *testing.T) {
 		t.Fatalf("admin→admin: got %d", c)
 	}
 }
-
-type fakeGuard struct {
-	groupAdmin      map[uuid.UUID]uuid.UUID
-	pinPublicMember map[uuid.UUID]bool
-}
-
-func (f *fakeGuard) IsGroupAdmin(_ context.Context, gid, uid uuid.UUID) (bool, error) {
-	return f.groupAdmin[gid] == uid, nil
-}
-func (f *fakeGuard) IsGroupMember(_ context.Context, _, _ uuid.UUID) (bool, error)  { return false, nil }
-func (f *fakeGuard) IsGroupVisible(_ context.Context, _, _ uuid.UUID) (bool, error) { return true, nil }
-func (f *fakeGuard) IsPinCreator(_ context.Context, _, _ uuid.UUID) (bool, error)   { return false, nil }
-func (f *fakeGuard) IsPinGroupAdmin(_ context.Context, _, _ uuid.UUID) (bool, error) {
-	return false, nil
-}
-func (f *fakeGuard) IsPinPublicOrMember(_ context.Context, pid, _ uuid.UUID) (bool, error) {
-	return f.pinPublicMember[pid], nil
-}

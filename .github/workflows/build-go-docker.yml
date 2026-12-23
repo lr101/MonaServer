@@ -69,6 +69,9 @@ jobs:
       - name: Check generated Go code
         run: mise run check-generated go
 
+      - name: Check suspicious Go code
+        run: mise run staticcheck
+
       - name: Vet and test
         env:
           TEST_DATABASE_URL: postgres://test:testpw@localhost:5432/monatest?sslmode=disable
@@ -90,3 +93,39 @@ jobs:
           cache-from: type=gha,scope=go-server
           cache-to: type=gha,mode=max,scope=go-server
           tags: ghcr.io/${{ github.repository_owner }}/stick-it-server-go:pr
+
+  race:
+    name: Go race detector
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:18-master
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: testpw
+          POSTGRES_DB: monatest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U test -d monatest"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Go from mise.toml
+        uses: jdx/mise-action@v5
+        with:
+          install_args: go
+
+      - name: Cache Go modules and instrumented build output
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-race-${{ runner.os }}-${{ hashFiles('mise.toml', 'go-server/go.sum') }}
+
+      - name: Test with the race detector
+        env:
+          TEST_DATABASE_URL: postgres://test:testpw@localhost:5432/monatest?sslmode=disable
+        run: mise run test-race

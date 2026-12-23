@@ -13,7 +13,7 @@ tasks. Run what your change touches before you hand over, and report what ran:
 | Change | Command |
 |---|---|
 | Anything | `mise run check-repo` |
-| Server, API or SQL | `mise run test` with `TEST_DATABASE_URL` set |
+| Server, API or SQL | `mise run staticcheck` and `mise run test` with `TEST_DATABASE_URL` set |
 | App | `mise run flutter-analyze` and `mise run flutter-test` |
 | Contract, queries or providers | `mise run generate` |
 | Startup, sign-in, groups, galleries, camera | `mise run e2e` |
@@ -32,6 +32,7 @@ disposable database.
 | Docs name only things that exist | `check-docs` |
 | Generated code matches its source | `check-generated` |
 | The Dart analyzer reports nothing | `flutter-analyze` |
+| No suspicious Go code and no data races | `staticcheck` and `test-race` |
 | App layers import only in the allowed direction | `flutter/test/architecture_test.dart` |
 | Constructors take every dependency; none is optional | `go-server/internal/architecture/constructors_test.go` |
 | Browser tests reach only local servers | `proxy` in `flutter/e2e/playwright.config.ts` |
