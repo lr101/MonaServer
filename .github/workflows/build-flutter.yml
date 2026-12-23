@@ -59,6 +59,9 @@ jobs:
       - name: Test Flutter app
         run: mise run flutter-test
 
+      - name: Test code that depends on the browser
+        run: mise run flutter-browser-test
+
       - name: Test generated Dart API client
         run: mise run flutter-api-test
 
