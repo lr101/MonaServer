@@ -841,7 +841,7 @@ func (q *Queries) ReplacePinImageBlurhash(ctx context.Context, arg ReplacePinIma
 	return err
 }
 
-const replacePinPhotoImageBlurhash = `-- name: ReplacePinPhotoImageBlurhash :exec
+const replacePinPhotoImageBlurhash = `-- name: ReplacePinPhotoImageBlurhash :execrows
 UPDATE pin_photos
 SET image_blurhash = $2
 WHERE id = $1
@@ -852,9 +852,12 @@ type ReplacePinPhotoImageBlurhashParams struct {
 	ImageBlurhash pgtype.Text `json:"image_blurhash"`
 }
 
-func (q *Queries) ReplacePinPhotoImageBlurhash(ctx context.Context, arg ReplacePinPhotoImageBlurhashParams) error {
-	_, err := q.db.Exec(ctx, replacePinPhotoImageBlurhash, arg.ID, arg.ImageBlurhash)
-	return err
+func (q *Queries) ReplacePinPhotoImageBlurhash(ctx context.Context, arg ReplacePinPhotoImageBlurhashParams) (int64, error) {
+	result, err := q.db.Exec(ctx, replacePinPhotoImageBlurhash, arg.ID, arg.ImageBlurhash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const searchPins = `-- name: SearchPins :many

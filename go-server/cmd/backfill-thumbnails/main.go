@@ -106,7 +106,7 @@ func run(force bool) error {
 			switch {
 			case err != nil:
 				stats.failed++
-				slog.Error("thumbnail backfill failed for an image", "image_key", photo.ImageKey, safelog.Err(err))
+				slog.Error("thumbnail backfill failed for an image", "image", stats.scanned, safelog.Err(err))
 			case created:
 				stats.created++
 			case regenerated:

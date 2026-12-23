@@ -220,23 +220,43 @@ func TestBackfillReadsPastTheFirstBatch(t *testing.T) {
 	}
 }
 
-func TestBackfillReportsHashesItCannotSave(t *testing.T) {
+func TestBackfillKeepsBothHashesWhenOneCannotBeSaved(t *testing.T) {
+	for _, rejected := range []string{"pins", "pin_photos"} {
+		for _, before := range []*string{nil, new("stale")} {
+			for _, thumbnailExists := range []bool{false, true} {
+				t.Run(fmt.Sprintf("reject=%s/null=%t/thumbnail=%t", rejected, before == nil, thumbnailExists), func(t *testing.T) {
+					testFailedHashWrite(t, rejected, before, thumbnailExists)
+				})
+			}
+		}
+	}
+}
+
+func testFailedHashWrite(t *testing.T, rejected string, before *string, thumbnailExists bool) {
 	f := newBackfillFixture(t)
 	pin := f.pin(false)
 	photo := f.photo(pin, service.PinKey(pin), true)
+	f.exec(`UPDATE pins SET image_blurhash = $1`, before)
+	f.exec(`UPDATE pin_photos SET image_blurhash = $1`, before)
 	f.store.objects[service.PinKey(pin)] = jpegImage(t, color.White)
-	t.Cleanup(func() {
-		f.exec(`DROP TRIGGER reject_backfill ON pins`)
-		f.exec(`DROP FUNCTION reject_backfill()`)
-	})
+	if thumbnailExists {
+		f.store.objects[service.PinThumbnailKey(service.PinKey(pin))] = []byte("stale")
+	}
+	t.Cleanup(func() { f.exec(`DROP FUNCTION reject_backfill() CASCADE`) })
 	f.exec(`CREATE FUNCTION reject_backfill() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'rejected'; END $$`)
-	f.exec(`CREATE TRIGGER reject_backfill BEFORE UPDATE OF image_blurhash ON pins FOR EACH ROW EXECUTE FUNCTION reject_backfill()`)
+	f.exec(`CREATE TRIGGER reject_backfill BEFORE UPDATE OF image_blurhash ON ` + rejected + ` FOR EACH ROW EXECUTE FUNCTION reject_backfill()`)
 
 	got, err := f.run(true)
 	if err == nil || got != summary(1, 0, 0, 0, 0, 1) {
 		t.Errorf("run = %q, %v, want one counted failure", got, err)
 	}
-	if hash := f.hash("pin_photos", photo); hash != "stale" {
-		t.Errorf("photo hash = %q although its pin was not updated", hash)
+	var kept bool
+	if err := f.pool.QueryRow(context.Background(), `SELECT pin.image_blurhash IS NOT DISTINCT FROM $3
+		AND photo.image_blurhash IS NOT DISTINCT FROM $3 AND pin.update_date = '2000-01-01'
+		FROM pins pin, pin_photos photo WHERE pin.id = $1 AND photo.id = $2`, pin, photo, before).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if !kept {
+		t.Error("a failed run changed the pin or the photo")
 	}
 }

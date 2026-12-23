@@ -1125,13 +1125,15 @@ func (q *Queries) ListPinPhotosForThumbnailBackfill(ctx context.Context, afterKe
 
 func (q *Queries) ReplaceImageBlurhash(ctx context.Context, photo ThumbnailBackfillPhoto, hash string) error {
 	return q.InTx(ctx, func(tx *Queries) error {
-		if err := tx.g.ReplacePinPhotoImageBlurhash(ctx, dbgen.ReplacePinPhotoImageBlurhashParams{
-			ID: pgUUID(photo.ID), ImageBlurhash: pgTextS(hash),
-		}); err != nil {
+		locked, err := tx.LockPinForDelete(ctx, photo.PinID)
+		if err != nil || !locked {
 			return err
 		}
-		if !photo.IsOriginal {
-			return nil
+		updated, err := tx.g.ReplacePinPhotoImageBlurhash(ctx, dbgen.ReplacePinPhotoImageBlurhashParams{
+			ID: pgUUID(photo.ID), ImageBlurhash: pgTextS(hash),
+		})
+		if err != nil || updated == 0 || !photo.IsOriginal {
+			return err
 		}
 		return tx.g.ReplacePinImageBlurhash(ctx, dbgen.ReplacePinImageBlurhashParams{
 			ID: pgUUID(photo.PinID), ImageBlurhash: pgTextS(hash),

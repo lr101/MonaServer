@@ -289,7 +289,7 @@ WHERE p.is_deleted = FALSE AND pp.image_key > sqlc.arg('after_key')
 ORDER BY pp.image_key
 LIMIT sqlc.arg('lim');
 
--- name: ReplacePinPhotoImageBlurhash :exec
+-- name: ReplacePinPhotoImageBlurhash :execrows
 UPDATE pin_photos
 SET image_blurhash = $2
 WHERE id = $1;

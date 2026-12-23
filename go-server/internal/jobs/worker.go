@@ -395,7 +395,7 @@ func (w *Worker) Run(ctx context.Context) error {
 					w.handlersWG.Wait()
 					return ctx.Err()
 				}
-				w.cfg.Logger.Warn("durable job claim failed", "worker", w.cfg.WorkerID, safelog.Err(err))
+				w.cfg.Logger.Warn("durable job claim failed", safelog.Err(err))
 			} else {
 				for _, job := range claimed {
 					select {
@@ -409,7 +409,7 @@ func (w *Worker) Run(ctx context.Context) error {
 						defer w.handlersWG.Done()
 						defer func() { <-semaphore }()
 						if err := w.Process(ctx, job); err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
-							w.cfg.Logger.Warn("durable job processing failed", "worker", w.cfg.WorkerID, "job_id", job.ID, "kind", job.Kind, safelog.Err(err))
+							w.cfg.Logger.Warn("durable job processing failed", "kind", job.Kind, safelog.Err(err))
 						}
 					}(job)
 				}

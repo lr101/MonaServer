@@ -15,8 +15,9 @@ These rules hold security or data together and no check covers them:
 - Sign-in links, codes, tokens, email addresses and provider errors never reach
   logs, job diagnostics or responses. Queued emails are stored encrypted.
   Log errors, panics and requests only through `internal/safelog`; the test in
-  `internal/architecture/logging_test.go` rejects the raw values. Anything else
-  that a client sent, such as a path or a name, stays out of logs too.
+  `internal/architecture/logging_test.go` rejects any other text and any other
+  output. Identifiers of users, pins and photos stay out too, and so does anything
+  that a client sent, such as a path or a name.
 - Installed app versions still send legacy fields such as the reporter ID. Accept
   them, but take the identity from the token.
 - Queries that show data to users keep the `is_deleted = FALSE` and visibility

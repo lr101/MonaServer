@@ -33,16 +33,16 @@ import (
 )
 
 func main() {
+	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	slog.SetDefault(log)
+
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		if err := runHealthcheck(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			log.Error("healthcheck failed", safelog.Err(err))
 			os.Exit(1)
 		}
 		return
 	}
-
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	slog.SetDefault(log)
 
 	cfg, err := config.Load()
 	must(err, "load config")
@@ -89,12 +89,14 @@ func main() {
 			log.Error("weekly notification query", safelog.Err(err))
 			return
 		}
+		failed := 0
 		for _, t := range targets {
 			if err := sendWeeklyNotification(c, notifSvc, q, t); err != nil {
-				log.Warn("weekly notification failed; token cleared", "user", t.UserID, safelog.Err(err))
+				failed++
+				log.Warn("weekly notification failed; token cleared", safelog.Err(err))
 			}
 		}
-		log.Info("weekly notifications sent", "count", len(targets))
+		log.Info("weekly notifications finished", "sent", len(targets)-failed, "failed", failed)
 	})
 	_ = sched.AddMonthlySeason(func(c context.Context) {
 		now := time.Now()
@@ -183,7 +185,7 @@ func checkHealth(client *http.Client, target string) error {
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("healthcheck returned %s", response.Status)
+		return safelog.Message("the server did not answer with status 200")
 	}
 	return nil
 }

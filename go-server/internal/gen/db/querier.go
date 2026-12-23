@@ -175,7 +175,7 @@ type Querier interface {
 	ReleaseDurableJobLease(ctx context.Context, arg ReleaseDurableJobLeaseParams) (pgtype.UUID, error)
 	RemoveMember(ctx context.Context, arg RemoveMemberParams) error
 	ReplacePinImageBlurhash(ctx context.Context, arg ReplacePinImageBlurhashParams) error
-	ReplacePinPhotoImageBlurhash(ctx context.Context, arg ReplacePinPhotoImageBlurhashParams) error
+	ReplacePinPhotoImageBlurhash(ctx context.Context, arg ReplacePinPhotoImageBlurhashParams) (int64, error)
 	RescheduleObjectCleanup(ctx context.Context, objectKey string) error
 	ResetFailedLogin(ctx context.Context, id pgtype.UUID) error
 	RevokeAccountActionTokens(ctx context.Context, arg RevokeAccountActionTokensParams) error
