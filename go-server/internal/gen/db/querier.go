@@ -156,6 +156,7 @@ type Querier interface {
 	ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUID) ([]pgtype.UUID, error)
 	ListVerifiedUsersForEmailClaim(ctx context.Context, email pgtype.Text) ([]pgtype.UUID, error)
 	LockAccountActionTokenByHash(ctx context.Context, tokenHash []byte) (AccountActionToken, error)
+	LockActivePin(ctx context.Context, id pgtype.UUID) (int64, error)
 	// External: under READ COMMITTED a waiting FOR UPDATE does not refresh the aggregate's snapshot, so lock in an earlier statement.
 	LockAudienceSnapshot(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockCampaignForLoginSend(ctx context.Context, id pgtype.UUID) (Campaign, error)

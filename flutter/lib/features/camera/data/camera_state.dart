@@ -136,11 +136,11 @@ class CameraValues extends _$CameraValues {
     try {
       minZoom = await controller.getMinZoomLevel();
       maxZoom = await controller.getMaxZoomLevel();
-    } on CameraException catch (e) {
-      if (e.code != 'zoomLevelNotSupported') rethrow;
-      minZoom = maxZoom = 1;
     } on PlatformException catch (error, stack) {
-      reportFailure(FailureSite.cameraZoom, error, stack);
+      minZoom = maxZoom = 1;
+      if (error.code != 'zoomLevelNotSupported') {
+        reportFailure(FailureSite.cameraZoom, error, stack);
+      }
     }
     return CameraState(
       ratio: controller.value.aspectRatio,

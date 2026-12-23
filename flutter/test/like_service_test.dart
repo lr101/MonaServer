@@ -13,7 +13,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
+import 'support/failure_reports.dart';
+
 void main() {
+  test('leaving a photo before its cached likes load is no failure', () async {
+    final reports = captureFailureReports();
+    final gate = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        pinLikeRepositoryProvider.overrideWithValue(
+          _FakePinLikeRepository()..readGate = gate.future,
+        ),
+        userIdProvider.overrideWithValue('user-id'),
+        likeApiProvider.overrideWithValue(LikesApi(ApiClient())),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(likeServiceProvider('pin'), (_, _) {}).close();
+    await container.pump();
+    gate.complete();
+    await pumpEventQueue();
+    expect(reports, isEmpty);
+  });
+
   for (final failure in [
     ApiException(503, 'offline'),
     StateError('transport'),
@@ -285,6 +307,7 @@ class _FakePinLikeRepository implements IPinLikeRepository {
   int putCount = 0;
   PinLikeEntity? cached;
   bool failWrites = false;
+  Future<void>? readGate;
 
   @override
   Future<void> delete(String id) async {}
@@ -299,7 +322,10 @@ class _FakePinLikeRepository implements IPinLikeRepository {
   Future<void> deleteOldestItems() async {}
 
   @override
-  Future<PinLikeEntity?> get(String id) async => cached;
+  Future<PinLikeEntity?> get(String id) async {
+    await readGate;
+    return cached;
+  }
 
   @override
   Future<List<PinLikeEntity?>> getList(List<String> ids) async => [];

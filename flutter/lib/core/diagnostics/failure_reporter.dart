@@ -3,6 +3,7 @@ enum FailureSite {
   achievementCache,
   appLinks,
   appUpdate,
+  batchRead,
   cameraCapture,
   cameraPreview,
   cameraZoom,

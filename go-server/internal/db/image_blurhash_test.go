@@ -72,3 +72,23 @@ func TestReplaceImageBlurhashIgnoresAPhotoThatIsGone(t *testing.T) {
 		t.Error("the pin took the hash of a photo that no longer exists")
 	}
 }
+
+func TestReplaceImageBlurhashSkipsAPinDeletedSinceTheListing(t *testing.T) {
+	q, cleanup := t02Database(t)
+	defer cleanup()
+	ctx := context.Background()
+	s := achievementSeed{t: t, q: q}
+	user := s.user("blurhash_user")
+	pin := s.pin(user, s.group(user, false), "DEU", false, true)
+	photo := s.photo(pin, &user, true)
+	if err := q.ReplaceImageBlurhash(ctx, ThumbnailBackfillPhoto{ID: photo, PinID: pin, IsOriginal: true}, "new"); err != nil {
+		t.Fatal(err)
+	}
+	var hash *string
+	if err := q.Pool().QueryRow(ctx, `SELECT image_blurhash FROM pin_photos WHERE id = $1`, photo).Scan(&hash); err != nil {
+		t.Fatal(err)
+	}
+	if hash != nil && *hash == "new" {
+		t.Error("only the photo of a deleted pin took the new hash")
+	}
+}

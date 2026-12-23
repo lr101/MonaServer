@@ -99,6 +99,8 @@ func TestUnsafeLogValuesAreFound(t *testing.T) {
 		{`attributes := []any{"err", err}; slog.Error("failed", attributes...)`, false},
 		{`slog.LogAttrs(r.Context(), slog.LevelInfo, "failed", slog.Attr{Key: err.Error()})`, false},
 		{`slog.Error("failed", safelog.Err(err).Value.String())`, false},
+		{`write := slog.Error; write("failed", "err", err.Error())`, false},
+		{`write := slog.Default().Error; write("failed", "err", err.Error())`, false},
 		{`log.Printf("failed: %v", err)`, false},
 		{`log.New(io.Discard, "", 0)`, false},
 		{`fmt.Println("failed")`, false},
@@ -175,17 +177,19 @@ func unprovenLogValues(t *testing.T, files *token.FileSet, packages map[string]l
 			report := func(expression ast.Expr) {
 				found[scope+" "+types.ExprString(expression)] = expression.Pos()
 			}
+			called := map[ast.Expr]bool{}
 			ast.Inspect(declaration, func(node ast.Node) bool {
 				switch node := node.(type) {
 				case *ast.SelectorExpr:
-					if isCompetingSink(info.Uses[node.Sel]) {
+					if isCompetingSink(info.Uses[node.Sel]) || (!called[node] && !info.Types[node].IsType() && takesLogValues(info, node)) {
 						report(node)
 					}
 				case *ast.CallExpr:
+					called[node.Fun] = true
 					if builtin, ok := node.Fun.(*ast.Ident); ok && isCompetingSink(info.Uses[builtin]) {
 						report(node)
 					}
-					if !takesLogValues(info, node) {
+					if !takesLogValues(info, node.Fun) {
 						return true
 					}
 					for _, argument := range node.Args {
@@ -223,20 +227,23 @@ func isCompetingSink(object types.Object) bool {
 	}
 }
 
-func takesLogValues(info *types.Info, call *ast.CallExpr) bool {
-	selector, ok := call.Fun.(*ast.SelectorExpr)
+func takesLogValues(info *types.Info, function ast.Expr) bool {
+	selector, ok := function.(*ast.SelectorExpr)
 	if !ok {
 		return false
 	}
 	switch packagePath(info, selector) {
 	case "log/slog":
+		if _, ok := info.Uses[selector.Sel].(*types.Func); !ok {
+			return false
+		}
 		switch selector.Sel.Name {
 		case "New", "NewJSONHandler", "NewTextHandler", "SetDefault":
 			return false
 		}
 		return true
 	case safeLogPackage:
-		return info.Types[call.Fun].IsType()
+		return info.Types[function].IsType()
 	default:
 		return false
 	}

@@ -262,19 +262,12 @@ void main() {
     );
     addTearDown(loader.dispose);
 
-    await loader
-        .readKey(const BatchReadKey(BatchReadKind.pinLikes, 'pin-1'))
-        .then<void>(
-          (_) => fail('A missing result must not succeed'),
-          onError: (Object error, StackTrace stack) {
-            expect(
-              error,
-              isA<BatchReadFailure>().having((e) => e.status, 'status', 502),
-            );
-            reportFailure(FailureSite.imageDownload, error, stack);
-          },
-        );
+    await expectLater(
+      loader.readKey(const BatchReadKey(BatchReadKind.pinLikes, 'pin-1')),
+      throwsA(isA<BatchReadFailure>().having((e) => e.status, 'status', 502)),
+    );
 
+    expect(reports.single.site, FailureSite.batchRead);
     expect(reports.single.category, FailureCategory.malformedData);
   });
 

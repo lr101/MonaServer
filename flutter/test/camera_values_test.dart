@@ -1,11 +1,14 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/camera/data/camera_state.dart';
 import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+
+import 'support/failure_reports.dart';
 
 class _CameraWithoutZoom extends CameraController {
-  _CameraWithoutZoom()
+  _CameraWithoutZoom(this.code)
     : super(
         const CameraDescription(
           name: 'browser camera',
@@ -18,16 +21,20 @@ class _CameraWithoutZoom extends CameraController {
     value = value.copyWith(previewSize: const Size(1280, 720));
   }
 
+  final String code;
+
   @override
-  Future<double> getMinZoomLevel() async =>
-      throw CameraException('zoomLevelNotSupported', 'No zoom');
+  Future<double> getMinZoomLevel() async => throw PlatformException(code: code);
 }
 
 void main() {
-  test(
-    'unsupported browser zoom does not prevent the preview becoming ready',
-    () async {
-      final controller = _CameraWithoutZoom();
+  for (final (code, sites) in [
+    ('zoomLevelNotSupported', <FailureSite>[]),
+    ('zoomLevelInvalid', [FailureSite.cameraZoom]),
+  ]) {
+    test('the preview becomes ready when zoom fails with $code', () async {
+      final reports = captureFailureReports();
+      final controller = _CameraWithoutZoom(code);
       final container = ProviderContainer(
         retry: (_, _) => null,
         overrides: [
@@ -43,6 +50,7 @@ void main() {
       final values = await container.read(cameraValuesProvider.future);
       expect(values.minZoom, 1);
       expect(values.maxZoom, 1);
-    },
-  );
+      expect([for (final report in reports) report.site], sites);
+    });
+  }
 }

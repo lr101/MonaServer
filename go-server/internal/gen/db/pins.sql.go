@@ -771,6 +771,18 @@ func (q *Queries) ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUI
 	return items, nil
 }
 
+const lockActivePin = `-- name: LockActivePin :execrows
+SELECT id FROM pins WHERE id = $1 AND is_deleted = FALSE FOR UPDATE
+`
+
+func (q *Queries) LockActivePin(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, lockActivePin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const lockPinForDelete = `-- name: LockPinForDelete :one
 SELECT id FROM pins WHERE id = $1 FOR UPDATE
 `

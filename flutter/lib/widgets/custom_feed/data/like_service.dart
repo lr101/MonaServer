@@ -24,10 +24,11 @@ class LikeService extends _$LikeService {
     _likesApi = ref.watch(likeApiProvider);
     final session = watchSession(ref);
     _session = session;
+    final pinLikeRepo = ref.watch(pinLikeRepositoryProvider);
+    await _mutex.acquire();
     try {
-      await _mutex.acquire();
-      final pinLikeRepo = ref.watch(pinLikeRepositoryProvider);
       final pinLike = await pinLikeRepo.get(pinId);
+      if (!isCurrentSession(ref, session)) return PinLikeDto();
       if (pinLike != null) {
         return _nonNegative(pinLike.toDto());
       } else {

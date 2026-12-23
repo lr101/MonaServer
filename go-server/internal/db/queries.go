@@ -1125,8 +1125,8 @@ func (q *Queries) ListPinPhotosForThumbnailBackfill(ctx context.Context, afterKe
 
 func (q *Queries) ReplaceImageBlurhash(ctx context.Context, photo ThumbnailBackfillPhoto, hash string) error {
 	return q.InTx(ctx, func(tx *Queries) error {
-		locked, err := tx.LockPinForDelete(ctx, photo.PinID)
-		if err != nil || !locked {
+		locked, err := tx.g.LockActivePin(ctx, pgUUID(photo.PinID))
+		if err != nil || locked == 0 {
 			return err
 		}
 		updated, err := tx.g.ReplacePinPhotoImageBlurhash(ctx, dbgen.ReplacePinPhotoImageBlurhashParams{

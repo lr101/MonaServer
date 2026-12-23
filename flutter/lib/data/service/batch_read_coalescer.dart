@@ -206,7 +206,9 @@ class BatchReadCoalescer {
       for (final entry in chunk) {
         final result = resultByKey[entry.key];
         if (result == null) {
-          entry.value.completeError(BatchReadMissingResult(entry.key));
+          final missing = BatchReadMissingResult(entry.key);
+          reportFailure(FailureSite.batchRead, missing, StackTrace.current);
+          entry.value.completeError(missing);
         } else if (result.status >= 200 && result.status < 300) {
           onResult?.call(entry.key, result);
           entry.value.complete(result);

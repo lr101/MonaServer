@@ -52,6 +52,9 @@ WHERE id = $1 AND is_deleted = FALSE AND image_blurhash IS NULL;
 -- name: LockPinForDelete :one
 SELECT id FROM pins WHERE id = $1 FOR UPDATE;
 
+-- name: LockActivePin :execrows
+SELECT id FROM pins WHERE id = $1 AND is_deleted = FALSE FOR UPDATE;
+
 -- name: GetPinByID :one
 SELECT id, latitude, longitude, creation_date, update_date, title, description,
        creator_id, group_id, state_province_id, is_gone, image_blurhash
