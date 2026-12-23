@@ -62,6 +62,11 @@ class _FakeCameraController extends CameraController {
   @override
   Future<double> getMaxZoomLevel() async => 1;
 
+  final zoomRequests = <double>[];
+
+  @override
+  Future<void> setZoomLevel(double zoom) async => zoomRequests.add(zoom);
+
   @override
   Future<void> resumePreview() async {}
 
@@ -193,6 +198,52 @@ void main() {
 
     expect(find.text('Take pin photo'), findsNothing);
     expect(findTooltip('Choose from gallery'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dragging the preview leaves a camera without zoom alone', (
+    tester,
+  ) async {
+    const cameras = [_FakeCameraController.cameraDescription];
+    final controller = _FakeCameraController();
+    final originalPlatform = CameraPlatform.instance;
+    CameraPlatform.instance = _CameraPlatform(cameras);
+    SharedPreferences.setMockInitialValues({});
+    final preferences = await SharedPreferences.getInstance();
+    addTearDown(() async {
+      CameraPlatform.instance = originalPlatform;
+      await controller.dispose();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          globalDataOnceProvider.overrideWithValue(
+            const GlobalDataDto(
+              userId: null,
+              refreshToken: null,
+              cameras: cameras,
+            ),
+          ),
+          sharedPreferencesProvider.overrideWithValue(preferences),
+          groupOrderServiceProvider.overrideWithValue([]),
+          cameraControllerProvider.overrideWith(
+            (ref) => Future.value(controller),
+          ),
+        ],
+        child: const MaterialApp(home: Camera()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.drag(
+      find.byType(CameraPreview),
+      const Offset(40, 40),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.zoomRequests, isEmpty);
     expect(tester.takeException(), isNull);
   });
 

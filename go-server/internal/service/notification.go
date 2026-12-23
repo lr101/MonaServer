@@ -8,6 +8,8 @@ import (
 	firebase "firebase.google.com/go/v4"
 	"firebase.google.com/go/v4/messaging"
 	"google.golang.org/api/option"
+
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 type Notification struct {
@@ -18,12 +20,12 @@ type Notification struct {
 func NewNotification(ctx context.Context, configPath string) *Notification {
 	app, err := firebase.NewApp(ctx, nil, firebaseOptions(configPath)...)
 	if err != nil {
-		slog.Warn("firebase init failed; notifications disabled", "err", err)
+		slog.Warn("firebase init failed; notifications disabled", safelog.Err(err))
 		return &Notification{enabled: false}
 	}
 	c, err := app.Messaging(ctx)
 	if err != nil {
-		slog.Warn("firebase messaging init failed", "err", err)
+		slog.Warn("firebase messaging init failed", safelog.Err(err))
 		return &Notification{enabled: false}
 	}
 	return &Notification{client: c, enabled: true}

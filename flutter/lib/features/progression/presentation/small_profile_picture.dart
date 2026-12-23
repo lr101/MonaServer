@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
@@ -74,7 +75,7 @@ class SmallProfilePicture extends ConsumerWidget {
               data: (xp) => xp == null
                   ? avatar
                   : UserXpAvatarIndicator(
-                      progress: XpLevelProgress.fromDto(xp),
+                      progress: xp.toLevelProgress(),
                       avatar: avatar,
                       radius: radius,
                     ),

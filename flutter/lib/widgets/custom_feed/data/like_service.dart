@@ -1,11 +1,11 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/pin_like_entity.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
-import 'package:flutter/foundation.dart';
 import 'package:mutex/mutex.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -24,10 +24,11 @@ class LikeService extends _$LikeService {
     _likesApi = ref.watch(likeApiProvider);
     final session = watchSession(ref);
     _session = session;
+    final pinLikeRepo = ref.watch(pinLikeRepositoryProvider);
+    await _mutex.acquire();
     try {
-      await _mutex.acquire();
-      final pinLikeRepo = ref.watch(pinLikeRepositoryProvider);
       final pinLike = await pinLikeRepo.get(pinId);
+      if (!isCurrentSession(ref, session)) return PinLikeDto();
       if (pinLike != null) {
         return _nonNegative(pinLike.toDto());
       } else {
@@ -39,13 +40,13 @@ class LikeService extends _$LikeService {
           unawaited(
             pinLikeRepo
                 .putBatched(PinLikeEntity.fromDto(pinLikeDto, pinId))
-                .catchError((Object error) {
-                  if (kDebugMode) print(error);
+                .catchError((Object error, StackTrace stack) {
+                  reportFailure(FailureSite.likes, error, stack);
                 }),
           );
           return pinLikeDto;
-        } catch (error) {
-          if (kDebugMode) print(error);
+        } catch (error, stack) {
+          reportFailure(FailureSite.likes, error, stack);
           return PinLikeDto();
         }
       }
@@ -90,8 +91,8 @@ class LikeService extends _$LikeService {
       state = AsyncData(confirmed);
       try {
         await pinLikeRepo.put(PinLikeEntity.fromDto(confirmed, pinId));
-      } catch (error) {
-        if (kDebugMode) print(error);
+      } catch (error, stack) {
+        reportFailure(FailureSite.likes, error, stack);
       }
       if (!isCurrentSession(ref, session)) return;
       if (creatorId.isEmpty) return;
@@ -104,8 +105,8 @@ class LikeService extends _$LikeService {
                 like: _changed(currentState.likedByUser, confirmed.likedByUser),
               ),
             );
-      } catch (error) {
-        if (kDebugMode) print(error);
+      } catch (error, stack) {
+        reportFailure(FailureSite.likes, error, stack);
       }
     } finally {
       _mutex.release();

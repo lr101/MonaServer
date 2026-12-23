@@ -3,7 +3,6 @@ package handler
 import (
 	"bufio"
 	"context"
-	"fmt"
 	"io"
 	"mime/quotedprintable"
 	"net"
@@ -162,6 +161,6 @@ func TestCreateReportSendsMailToConfiguredInbox(t *testing.T) {
 			t.Fatalf("report body does not contain report details: %s", decoded)
 		}
 	case <-time.After(time.Second):
-		t.Fatal(fmt.Sprintf("no report email received within %s", time.Second))
+		t.Fatalf("no report email received within %s", time.Second)
 	}
 }

@@ -41,7 +41,7 @@ final class OpenApiConfigProvider
   }
 }
 
-String _$openApiConfigHash() => r'74e2b6eeffc8d819647360363ed2674b70e0d719';
+String _$openApiConfigHash() => r'60fdb29d5e037b918a594221b3587d654e549321';
 
 abstract class _$OpenApiConfig extends $Notifier<ApiClient> {
   ApiClient build();

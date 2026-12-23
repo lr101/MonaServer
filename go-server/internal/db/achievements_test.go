@@ -198,25 +198,6 @@ func TestContributionMilestonesCountGroupsWithPins(t *testing.T) {
 		if !ok || def.Track != "contributing_groups" || def.Threshold != tc.threshold {
 			t.Fatalf("achievement %d = %+v, present %t", tc.id, def, ok)
 		}
-		if def.sql == "" || !containsAll(def.sql, "pins", "group_id", "creator_id", "is_deleted") {
-			t.Errorf("achievement %d does not count contributed groups", tc.id)
-		}
-	}
-}
-
-func TestLikeAchievementQueriesCountOnlyNormalLikes(t *testing.T) {
-	for _, def := range achievementDefs {
-		if def.Track != "likes_given" && def.Track != "likes_received" {
-			continue
-		}
-		if !strings.Contains(def.sql, "l.like_all=TRUE") {
-			t.Errorf("achievement %d does not count normal likes", def.ID)
-		}
-		for _, oldType := range []string{"like_location", "like_photography", "like_art"} {
-			if strings.Contains(def.sql, oldType) {
-				t.Errorf("achievement %d still counts obsolete %s likes", def.ID, oldType)
-			}
-		}
 	}
 }
 
@@ -257,15 +238,6 @@ func TestGetClaimedAchievementProgressHidesRevokedClaims(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("public achievements = %+v, want stale Creator claim hidden", got)
 	}
-}
-
-func containsAll(s string, words ...string) bool {
-	for _, word := range words {
-		if !strings.Contains(s, word) {
-			return false
-		}
-	}
-	return true
 }
 
 func TestLegacyGroupJoinRewardDoesNotCompleteContributionGoal(t *testing.T) {

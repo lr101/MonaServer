@@ -14,6 +14,7 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image.dart'
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_description.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
+import 'package:buff_lisa/widgets/custom_feed/presentation/photo_height.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/pop_up_menu_feed.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -73,7 +74,10 @@ class _ViewImageState extends ConsumerState<ViewImage> {
               if (placemarks.isEmpty) return null;
               return _formatPlacemark(placemarks.first);
             })
-            .catchError((_) => null);
+            .catchError((_) {
+              // ignore: silent_catch, geocoding needs a network and the screen shows coordinates instead
+              return null;
+            });
   }
 
   void _showOnMap(PinEntity pin) {
@@ -270,10 +274,22 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                 final width = constraints.maxWidth;
                 final defaultHeight = width * 4 / 3;
                 final maxHeight = isWide
-                    ? defaultHeight.clamp(320.0, viewport.height * 0.72)
+                    ? photoHeight(
+                        defaultHeight,
+                        atLeast: 320,
+                        atMost: viewport.height * 0.72,
+                      )
                     : viewport.width >= 600
-                    ? defaultHeight.clamp(280.0, viewport.height * 0.54)
-                    : (viewport.height * 0.42).clamp(240.0, width * 0.94);
+                    ? photoHeight(
+                        defaultHeight,
+                        atLeast: 280,
+                        atMost: viewport.height * 0.54,
+                      )
+                    : photoHeight(
+                        viewport.height * 0.42,
+                        atLeast: 240,
+                        atMost: width * 0.94,
+                      );
                 return FeedCardImage(
                   key: ValueKey(currentPin.pinId),
                   item: currentPin,
@@ -678,19 +694,14 @@ class _ViewImageState extends ConsumerState<ViewImage> {
       }
     }
 
+    final sources = ref.read(remoteImageSourcesProvider);
     final imageUrl =
         photoToDownload?.image ??
         (isOriginal
-            ? (await ref
-                      .read(remoteImageSourcesProvider)
-                      .resolve(
-                        RemoteImageReference(
-                          kind: RemoteImageKind.pin,
-                          id: pinId,
-                        ),
-                        attempt: 3,
-                      ))
-                  ?.url
+            ? (await sources.resolve(
+                RemoteImageReference(kind: RemoteImageKind.pin, id: pinId),
+                attempt: 3,
+              ))?.url
             : null);
     if (imageUrl == null || imageUrl.isEmpty) {
       throw const _PinPhotoDownloadException();
@@ -708,9 +719,12 @@ class _ViewImageState extends ConsumerState<ViewImage> {
         throw const _PinPhotoDownloadException();
       }
       return response.bodyBytes;
-    } on _PinPhotoDownloadException {
-      rethrow;
     } catch (_) {
+      sources.invalidate(
+        RemoteImageReference(kind: RemoteImageKind.pin, id: pinId),
+        3,
+        imageUrl,
+      );
       throw const _PinPhotoDownloadException();
     }
   }

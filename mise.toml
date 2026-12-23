@@ -10,6 +10,16 @@ description = "Vet and test the Go server; database tests need TEST_DATABASE_URL
 dir = "go-server"
 run = ["go vet ./...", "go test -p 1 ./..."]
 
+[tasks.staticcheck]
+description = "Fail on suspicious or unused Go code, tests included"
+dir = "go-server"
+run = "go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./..."
+
+[tasks.test-race]
+description = "Test the Go server with the race detector; needs TEST_DATABASE_URL"
+dir = "go-server"
+run = 'test -n "${TEST_DATABASE_URL:-}" && go test -race -count=1 -p 1 ./...'
+
 [tasks.generate]
 description = "Regenerate API code, queries, the Dart client and Dart providers"
 run = "bash scripts/generate.sh"
@@ -47,6 +57,11 @@ description = "Run Flutter app tests"
 depends = ["flutter-setup"]
 dir = "flutter"
 run = "flutter test --no-pub"
+
+[tasks.flutter-browser-test]
+description = "Run the Flutter tests that need a real browser; uses Chrome or CHROME_EXECUTABLE"
+depends = ["flutter-setup"]
+run = "bash scripts/test-browser.sh"
 
 [tasks.flutter-api-test]
 description = "Test the generated Dart API client"

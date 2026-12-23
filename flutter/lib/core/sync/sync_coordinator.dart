@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
+
 class SyncCoordinator {
   SyncCoordinator({
     required this.sync,
@@ -75,7 +78,7 @@ class SyncCoordinator {
     if (_failures < retryDelays.length) {
       _retry?.cancel();
       _retry = Timer(retryDelays[_failures++], () {
-        unawaited(_request(force: true).catchError((Object _) {}));
+        _requestAutomatically();
       });
       return;
     }
@@ -99,7 +102,7 @@ class SyncCoordinator {
     _periodic = Timer(interval, () {
       _periodic = null;
       if (_disposed || _session == null || !_foreground || !_online) return;
-      unawaited(_request(force: true).catchError((Object _) {}));
+      _requestAutomatically();
     });
   }
 
@@ -127,7 +130,7 @@ class SyncCoordinator {
           !_online) {
         return;
       }
-      unawaited(_request(force: true).catchError((Object _) {}));
+      _requestAutomatically();
     });
   }
 
@@ -197,18 +200,24 @@ class SyncCoordinator {
     _schedulePendingRetry();
   }
 
+  void _requestAutomatically() {
+    unawaited(
+      _request(force: true).catchError((Object error, StackTrace stack) {
+        reportFailure(FailureSite.sync, error, stack);
+      }),
+    );
+  }
+
   Future<void> _request({required bool force}) {
     if (_disposed || _session == null) return Future.value();
     final epoch = _epoch;
     final running = _inFlight;
     if (running != null) {
       if (_runningEpoch == epoch) return running;
-      return running
-          .then<void>((_) {}, onError: (Object _, StackTrace _) {})
-          .then<void>((_) {
-            if (_disposed || epoch != _epoch) return Future<void>.value();
-            return _request(force: force);
-          });
+      return settled(running).then<void>((_) {
+        if (_disposed || epoch != _epoch) return Future<void>.value();
+        return _request(force: force);
+      });
     }
     final now = _now();
     if (!force &&

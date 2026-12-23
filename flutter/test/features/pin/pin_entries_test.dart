@@ -62,6 +62,7 @@ void main() {
       },
       resolvePhotos: (_) async => {},
       publish: (_, _) {},
+      publishRenewed: (_, _) {},
     );
     container = ProviderContainer(
       overrides: [

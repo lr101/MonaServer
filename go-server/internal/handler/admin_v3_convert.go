@@ -21,6 +21,7 @@ func adminResponse(ctx context.Context, err error) (genserver.ImplResponse, erro
 	if status < http.StatusBadRequest || status > 599 {
 		status = http.StatusInternalServerError
 	}
+	logServerError(ctx, status, err)
 	code, message := v3ErrorMetadata(status)
 	return genserver.Response(status, genserver.ApiErrorDto{Code: code, Message: message}), nil
 }

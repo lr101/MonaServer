@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
@@ -163,13 +164,17 @@ class _PinLocationMapPageState extends ConsumerState<PinLocationMapPage> {
     try {
       final camera = _controller.camera;
       _controller.move(camera.center, (camera.zoom + delta).clamp(2, 18));
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.mapControls, error, stack);
+    }
   }
 
   void _recenter() {
     try {
       _controller.move(_pinLocation, 16);
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.mapControls, error, stack);
+    }
   }
 
   Future<void> _openDirections() async {

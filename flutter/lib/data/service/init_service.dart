@@ -1,9 +1,9 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/foundation.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -42,10 +42,9 @@ class InitService extends _$InitService {
           FirebaseMessaging.instance.register(),
         ).wait;
         await userApi.updateUser(userId, UserUpdateDto(messagingToken: fid));
-        if (kDebugMode) print('messagingToken updated: $fid');
         return true;
-      } catch (e) {
-        if (kDebugMode) print('Error updating messagingToken: $e');
+      } catch (error, stack) {
+        reportFailure(FailureSite.notifications, error, stack);
       }
       return false;
     } else {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
@@ -195,7 +196,7 @@ class BootstrapSeedCache {
         payload.achievements,
       );
       _achievements = list;
-      persistAchievements(userId, list);
+      unawaited(persistAchievements(userId, list));
     } else {
       _achievements ??= _readPersistedAchievements(userId);
     }
@@ -207,18 +208,22 @@ class BootstrapSeedCache {
       ..addAll(payload.groupPinDesigns);
   }
 
-  void persistAchievements(
+  Future<void> persistAchievements(
     String userId,
     List<UserAchievementsDtoInner> items,
-  ) {
+  ) async {
     final prefs = _sharedPreferences;
     if (prefs == null) return;
     try {
       final encoded = jsonEncode(
         items.map((item) => item.toJson()).toList(growable: false),
       );
-      unawaited(prefs.setString(_achievementsStorageKey(userId), encoded));
-    } catch (_) {}
+      if (!await prefs.setString(_achievementsStorageKey(userId), encoded)) {
+        throw StateError('Preferences rejected the achievements');
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.achievementCache, error, stack);
+    }
   }
 
   List<UserAchievementsDtoInner>? _readPersistedAchievements(String userId) {
@@ -231,7 +236,8 @@ class BootstrapSeedCache {
       if (decoded is! List) return null;
       final list = UserAchievementsDtoInner.listFromJson(decoded);
       return List<UserAchievementsDtoInner>.unmodifiable(list);
-    } catch (_) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.achievementCache, error, stack);
       return null;
     }
   }
@@ -286,7 +292,9 @@ final bootstrapSeedCacheProvider = Provider<BootstrapSeedCache>((ref) {
   SharedPreferences? prefs;
   try {
     prefs = ref.read(sharedPreferencesProvider);
-  } catch (_) {}
+  } catch (error, stack) {
+    reportFailure(FailureSite.preferences, error, stack);
+  }
   final cache = BootstrapSeedCache(sharedPreferences: prefs);
   ref.onDispose(cache.dispose);
   return cache;

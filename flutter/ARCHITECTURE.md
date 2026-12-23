@@ -23,7 +23,7 @@ feature-layer migrations**, not completed `domain`/`data`/`presentation` slices.
 | Local session isolation | [`AccountSession`](lib/data/database/account_session.dart) revokes old database access; [`accountDatabaseProvider`](lib/data/repository/drift_repo.dart) supplies disposable facades over the bootstrap connection. Services capture `accountOperation(ref)` before async work to suppress stale follow-up actions. | `account_cleanup_test.dart` |
 | Sync lifecycle | [`AppSyncLifecycle`](lib/app/lifecycle/sync_lifecycle.dart) owns session/resume subscriptions; the pure Dart [`SyncCoordinator`](lib/core/sync/sync_coordinator.dart) serializes triggers and revokes superseded runs. Sync provider construction is idle. | `app/sync_coordinator_test.dart`, `app/sync_lifecycle_test.dart`, `syncing_service_test.dart` |
 | Groups and sync | Group updates are awaited and preserve local activation. [`group_details_service.dart`](lib/data/service/group_details_service.dart) shares metadata, pins, and image state across entry points. Public unjoined groups load from search; media loading/failure does not block metadata or membership actions. | `group_service_test.dart`, `syncing_service_test.dart`, `group_search_test.dart`, `user_group_overview_test.dart` |
-| Feed and images | `PhotoLibrary` owns normalized photo records by stable photo ID, persisted last-good metadata, and deduplicated gallery, history, and URL requests. Sync, accepted uploads, detail history, profile/group galleries, and image renewal share this owner. Gallery discovery uses the authenticated cursor API, and expired URLs resolve in batches of at most 100 instead of one history request per pin. A transient refresh failure preserves known records and pixels; confirmed deletion or access loss clears affected records. Providers subscribe before local hydration and remote refresh, so cached entries remain visible while network metadata updates. `features/pin/data/pin_entries.dart` projects original pins and later photographs into separate feed/profile entries while map providers retain one location per pin. Profile and group pin totals count locations, not photos, and profile grids omit the update label. Feed and pin details share `FeedCardImage` for photo attribution, dates, captions, per-photo likes, and map switching. The card keeps the original photo first, shows the author badge and resolved place (coordinates only as fallback) in its overlay, overlaps user/group avatars at the overlay's upper left, and places likes with group/time below the image. Display images share `RemoteImageReference`, the asset adapters in `remote_image_source.dart`, and the `RemoteImage` package-backed widget. `RemotePinImage` is a pin convenience adapter. Grids, feed thumbnails, camera/hidden-post/map preview photos, compact avatars, and profile headers use this path. Grid/compact displays stop after the first usable thumbnail; large user/group image lists, feed/detail carousels, and profile headers retain the preview until the full image decodes, with independent bounded renewal and a preview that survives full-image failure. Flutter's lazy grid mounts visible tiles and a small nearby cache window. User and group profiles load one page of photo metadata, display the grid immediately, and request the next page as the user scrolls near the end; mounted tiles load and fade in independently. The first page carries the pin count of the whole gallery, so headers never need all pages. Original URLs and user/group variants use the authenticated batch coalescer; photo updates renew by stable photo ID through the shared batch resolver. The bounded session URL registry distinguishes freshly renewed photo metadata and lets failed mounted displays recover when sync supplies URLs later. Full and thumbnail URLs stay independent. `cached_network_image` owns loading; native file reuse belongs to `flutter_cache_manager`, web loading to the browser, and decoded frames to Flutter's `ImageCache`. Known image URLs resolve synchronously so cached grid remounts have no placeholder frame. New thumbnails fade in over 320 ms; metadata and content replacements retain the decoded frame during loading, failure, and late sync retries. Signed-query changes preserve cache keys; persisted-login namespaces isolate accounts and logins. User/group uploads publish a persisted content revision so mutable object paths replace mounted and cached pixels across restarts. Group details own metadata and pin state, while image loading belongs to widgets. Obsolete progressive/grid display-byte providers are removed. Byte adapters and repositories remain for editing, custom marker/appearance composition, explicitly retained offline pins, and native/local image inputs. Photo saving fetches bytes on demand rather than starting a second display download. See [image loading](IMAGE_LOADING.md) for policies and migration boundaries. Profile and group tiles open pin details directly, selecting the tapped photo by ID; legacy feed routes remain supported. The grid stays usable while images load. Byte streams used for composition still subscribe before refresh and preserve byte identity on metadata-only updates. | `pin_user_service_test.dart`, `features/pin/pin_entries_test.dart`, `syncing_service_test.dart`, `feed_layout_test.dart`, `image_grid_test.dart`, `image_service_test.dart`, `image_repository_test.dart`, image widget tests |
+| Feed and images | `PhotoLibrary` owns normalized photo records by stable photo ID, persisted last-good metadata, and deduplicated gallery, history, and URL requests. Sync, accepted uploads, detail history, profile/group galleries, and image renewal share this owner. Gallery discovery uses the authenticated cursor API, and expired URLs resolve in batches of at most 100 instead of one history request per pin. A transient refresh failure preserves known records and pixels; confirmed deletion or access loss clears affected records. Providers subscribe before local hydration and remote refresh, so cached entries remain visible while network metadata updates. `features/pin/data/pin_entries.dart` projects original pins and later photographs into separate feed/profile entries while map providers retain one location per pin. Profile and group pin totals count locations, not photos, and profile grids omit the update label. Feed and pin details share `FeedCardImage` for photo attribution, dates, captions, per-photo likes, and map switching. The card keeps the original photo first, shows the author badge and resolved place (coordinates only as fallback) in its overlay, overlaps user/group avatars at the overlay's upper left, and places likes with group/time below the image. Display images share `RemoteImageReference`, the URL resolution in `RemoteImageSources`, and the `RemoteImage` package-backed widget. `RemotePinImage` is a pin convenience adapter. Grids, feed thumbnails, camera/hidden-post/map preview photos, compact avatars, and profile headers use this path. Grid/compact displays stop after the first usable thumbnail; large user/group image lists, feed/detail carousels, and profile headers retain the preview until the full image decodes, with independent bounded renewal and a preview that survives full-image failure. Flutter's lazy grid mounts visible tiles and a small nearby cache window. User and group profiles load one page of photo metadata, display the grid immediately, and request the next page as the user scrolls near the end; mounted tiles load and fade in independently. The first page carries the pin count of the whole gallery, so headers never need all pages. Original URLs and user/group variants use the authenticated batch coalescer; photo updates renew by stable photo ID through the shared batch resolver. The bounded session URL registry distinguishes freshly renewed photo metadata and lets failed mounted displays recover when sync supplies URLs later. Full and thumbnail URLs stay independent. `cached_network_image` owns loading; native file reuse belongs to `flutter_cache_manager`, web loading to the browser, and decoded frames to Flutter's `ImageCache`. Known image URLs resolve synchronously so cached grid remounts have no placeholder frame. New thumbnails fade in over 320 ms; metadata and content replacements retain the decoded frame during loading, failure, and late sync retries. Signed-query changes preserve cache keys; persisted-login namespaces isolate accounts and logins. User/group uploads publish a persisted content revision so mutable object paths replace mounted and cached pixels across restarts. Group details own metadata and pin state, while image loading belongs to widgets. Obsolete progressive/grid display-byte providers are removed. Byte adapters and repositories remain for editing, custom marker/appearance composition, explicitly retained offline pins, and native/local image inputs. Photo saving fetches bytes on demand rather than starting a second display download. See [image loading](IMAGE_LOADING.md) for policies and migration boundaries. Profile and group tiles open pin details directly, selecting the tapped photo by ID; legacy feed routes remain supported. The grid stays usable while images load. Byte streams used for composition still subscribe before refresh and preserve byte identity on metadata-only updates. | `pin_user_service_test.dart`, `features/pin/pin_entries_test.dart`, `syncing_service_test.dart`, `feed_layout_test.dart`, `image_grid_test.dart`, `image_service_test.dart`, `image_repository_test.dart`, image widget tests |
 | Map and camera | Animation/zoom callbacks have lifecycle guards. Camera flows handle permission, empty device/group lists and device selection. After capture, the normal approval screen lets users select a synced nearby pin in the selected group for a photo update, or mark that pin gone with the photo. Native and web previews use a centered 3:4 frame with a cover crop, matching the normalized pin image. The group carousel has bounded width and a centered shutter target across phone and tablet layouts. Web stream resize remains supported and zoom is optional. A conditional camera platform adapter requests video permission once and enumerates devices without opening every lens. | `map_camera_lifecycle_test.dart`, `camera_layout_test.dart`, `camera_permissions_test.dart`, `camera_selector_test.dart`, `camera_web_capture_test.dart`, `camera_values_test.dart`, `browser/camera_preview_test.dart` |
 | Web and diagnostics | Web ships Wasm plus JavaScript fallback, with artifact/serving checks and safe-area handling. Local Playwright verifies login/group flows. PostHog integration was removed. | `web_shell_test.dart`, `docker/test_web_build.sh`, `e2e/` |
 
@@ -56,11 +56,14 @@ large text and relocated actions do not overlap tabs.
 flutter/
   lib/main.dart            binding initialization and launch
   lib/app/                 configuration, bootstrap, rendering, router and sync lifecycle
+  lib/core/async/          shared future continuations
+  lib/core/diagnostics/    failure sites, categories, deduplication and `reportFailure`
   lib/core/session/        pure Dart session status
   lib/core/sync/           pure Dart sync trigger coordination
   lib/data/
     config/               generated API client wiring and HTTP lifecycle
     database/             Drift schema and account-session query guards
+    diagnostics/          maps exceptions to failure categories
     entity/               cache models and DTO conversion
     repository/           cache persistence, images, credentials/preferences
     service/              feature workflows, synchronization and global state
@@ -81,6 +84,27 @@ rejects missing/invalid hosts, user info, paths, queries and fragments. The
 The combined deployment enables `API_HOST_FROM_PAGE` so its browser client
 uses the current page origin; standalone Flutter web builds retain the
 configured API host.
+
+`main.dart` starts the app through `launchWithFailureReporting`. On the web it
+runs binding initialization and `runApp` in one guarded zone, because the web
+engine never calls `PlatformDispatcher.onError`; elsewhere only the hook runs, so
+no failure is reported twice.
+`app/failure_reporting.dart` sets `FlutterError.onError` and
+`PlatformDispatcher.instance.onError` and owns the single output function.
+Release output holds only the site, the category and the error's runtime type;
+other builds add the error and stack locally and keep Flutter's own output.
+`reportFailure` in `core/diagnostics/failure_reporter.dart` reports a site and
+category at most once per five minutes. `data/diagnostics/failure_classifier.dart`
+returns no category for routine failures (offline, timeout, rate limit, gateway
+errors, cancellation, session expiry), which are therefore not reported. There is
+no external reporting provider.
+
+`test/architecture_test.dart` rejects empty `catch`, `catchError`, `handleError`
+and `onError` handlers in `lib/`, also when they only return null. Handle, propagate or report the failure. Use
+`settled` from `core/async/settled.dart` for queue continuations whose failure the
+original caller receives. A block that must stay silent states why inside it:
+`// ignore: silent_catch, <reason>`. The same test bans `print`, `debugPrint`,
+`dart:developer` and `package:logger` outside `app/failure_reporting.dart`.
 
 Web release builds run `tool/generate_offline_web.dart` after Flutter compiles.
 It versions a service worker from the complete static build so a previously
@@ -118,8 +142,11 @@ the existing theme/router wiring, web shell, `AppLinkLifecycle` and
 `AppSyncLifecycle`. Fake startup tests live in
 `test/app/bootstrap_test.dart`; native plugin initialization still needs device
 verification. `GlobalDataService` still combines session and platform concerns.
-Screens still import repositories and generated DTOs; map state still contains
-`flutter_map` markers. `test/architecture_test.dart` checks imports, exports and
+Screens still import repositories; map state still contains `flutter_map` markers.
+Only `data` folders may import `package:openapi`. `test/architecture_test.dart`
+lists the exact files that still break this rule and fails for new files and for
+entries that no longer apply. It scans directives only, so screens can still
+receive generated types through provider results. The same test checks imports, exports and
 conditional imports using the Dart analyzer. It enforces the initial app split and rules for
 `core/`, `shared/` and registered migrated features. Existing feature folders
 are not migrated just because they already use data/presentation names: add
@@ -221,7 +248,7 @@ Token expiry/transient refresh failure should pause future outbox processing,
 not delete its payloads. No production analytics or third-party crash reporting;
 keep operational diagnostics minimal and redact credentials, headers, payloads,
 images, precise coordinates and personal data. Sync no longer logs raw errors,
-account identifiers or pin payloads. Other legacy diagnostics still need review.
+account identifiers or pin payloads.
 
 [`AppSyncLifecycle`](lib/app/lifecycle/sync_lifecycle.dart), mounted at the app
 root, owns session and Flutter lifecycle subscriptions. It triggers sync when a
@@ -312,8 +339,8 @@ account changes, and interruption between each local write and remote result.
    fake-startup tests are implemented. Session expiry, safe reauthentication and
    an owned reactive router and serialized session/resume sync lifecycle are now
    implemented too. Remaining: a unified session
-   repository/observable restoring state, shared typed failures and redacted
-   diagnostics and platform ports. Native startup adapters remain in their
+   repository/observable restoring state, shared typed failures and platform
+   ports. Failure reporting is redacted. Native startup adapters remain in their
    existing structure; connectivity, scheduled retry and worker sync triggers
    await the durable upload work.
 2. **Auth and groups:** move login/signup/recovery/logout and group queries,
@@ -437,7 +464,7 @@ work; Android frame timing and the reported gallery failure still need device
 evidence.
 
 Gallery loads now treat local cache reads/writes as best effort: cache errors
-are logged by type only and do not prevent remote pagination. Completed pages
+are reported and do not prevent remote pagination. Completed pages
 are persisted before requesting the next page so a later-page failure retains
 usable metadata across restart. Transport failures (including generated-client
 wrapped I/O failures), HTTP 408, 429 and 5xx receive one immediate retry, then

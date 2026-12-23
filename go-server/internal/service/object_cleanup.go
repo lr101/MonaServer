@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lrprojects/monaserver/internal/db"
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 const objectCleanupBatchLimit = 200
@@ -75,7 +76,7 @@ func (s *ObjectCleanup) Run(ctx context.Context, interval time.Duration) {
 	defer ticker.Stop()
 	for {
 		if err := s.RunOnce(ctx); err != nil {
-			slog.WarnContext(ctx, "object cleanup deferred", "err", err)
+			slog.WarnContext(ctx, "object cleanup deferred", safelog.Err(err))
 		}
 		select {
 		case <-ctx.Done():
@@ -90,6 +91,6 @@ func tryObjectCleanup(ctx context.Context, q *db.Queries, obj ObjectRemover) {
 		return
 	}
 	if err := NewObjectCleanup(q, obj).RunOnce(ctx); err != nil {
-		slog.WarnContext(ctx, "object cleanup deferred", "err", err)
+		slog.WarnContext(ctx, "object cleanup deferred", safelog.Err(err))
 	}
 }

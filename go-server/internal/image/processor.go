@@ -8,7 +8,6 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"log"
 
 	"github.com/bbrks/go-blurhash"
 	"github.com/disintegration/imaging"
@@ -45,11 +44,11 @@ func init() {
 func mustLoad(name string) image.Image {
 	data, err := assets.ReadFile(name)
 	if err != nil {
-		log.Fatalf("loading template %s: %v", name, err)
+		panic(err)
 	}
 	img, err := png.Decode(bytes.NewReader(data))
 	if err != nil {
-		log.Fatalf("decoding template %s: %v", name, err)
+		panic(err)
 	}
 	return img
 }

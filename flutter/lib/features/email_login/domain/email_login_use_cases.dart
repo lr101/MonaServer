@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 
@@ -125,6 +126,8 @@ final class RevokeEmailLoginCredential {
   Future<void> call(EmailLoginCredentials credentials) async {
     try {
       await _port.revokeRefreshCredential(credentials);
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.revokeCredential, error, stack);
+    }
   }
 }

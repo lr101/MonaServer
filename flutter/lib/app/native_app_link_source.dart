@@ -1,10 +1,16 @@
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 
 final class NativeAppLinkSource {
   NativeAppLinkSource._() {
-    _appLinks.uriLinkStream.listen(_receive, onError: (Object _) {});
+    _appLinks.uriLinkStream.listen(
+      _receive,
+      onError: (Object error, StackTrace stack) {
+        reportFailure(FailureSite.appLinks, error, stack);
+      },
+    );
   }
 
   static final NativeAppLinkSource instance = NativeAppLinkSource._();
@@ -24,7 +30,8 @@ final class NativeAppLinkSource {
   Future<Uri?> _readInitialLink() async {
     try {
       _initialUri = await _appLinks.getInitialLink();
-    } catch (_) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.launchLink, error, stack);
       _initialUri = null;
     }
 

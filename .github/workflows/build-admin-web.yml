@@ -3,13 +3,7 @@ name: Build admin web Docker image
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    paths:
-      - "admin-web/**"
-      - "api/**"
-      - ".github/scripts/**"
-      - "mise.toml"
-      - ".github/workflows/build-admin-web.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:

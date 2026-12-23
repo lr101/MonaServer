@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/camera/data/camera_state.dart';
 import 'package:buff_lisa/features/camera/presentation/camera_group_selector.dart';
@@ -627,15 +628,16 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
   }
 
   void handleZoom(ScaleUpdateDetails scale, CameraState state) {
+    if (state.minZoom == state.maxZoom) return;
     if (scale.scale * basScaleFactor <= state.maxZoom &&
         scale.scale * basScaleFactor >= state.minZoom) {
       scaleFactor = basScaleFactor * scale.scale;
       unawaited(
         _zoomUpdates.update(scaleFactor).catchError((
           Object error,
-          StackTrace stackTrace,
+          StackTrace stack,
         ) {
-          debugPrint('Could not update camera zoom: $error');
+          reportFailure(FailureSite.cameraZoom, error, stack);
         }),
       );
     }
@@ -709,8 +711,8 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
       final image = await controller.takePicture();
       if (!mounted) return;
       await _handleImage(image, fromGallery: false);
-    } catch (e) {
-      if (kDebugMode) print(e);
+    } catch (error, stack) {
+      reportFailure(FailureSite.cameraCapture, error, stack);
     } finally {
       _m.release();
       if (mounted) {
@@ -724,32 +726,44 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     var openedReview = false;
     try {
       if (controller != null && controller.value.isInitialized) {
-        await controller.pausePreview().catchError((_) {});
+        await controller.pausePreview().catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.cameraPreview, error, stack);
+        });
       }
       if (!mounted) return;
       final croppedImage = await CustomImagePicker.autoCrop(res: file);
       if (croppedImage == null) {
         if (controller != null && controller.value.isInitialized) {
-          await controller.resumePreview().catchError((_) {});
+          await controller.resumePreview().catchError((
+            Object error,
+            StackTrace stack,
+          ) {
+            reportFailure(FailureSite.cameraPreview, error, stack);
+          });
         }
         return;
       }
 
       LatLng? coords;
       if (fromGallery) {
-        try {
-          final exif = await Exif.fromPath(file.path);
-          final coord = await exif.getLatLong();
-          if (coord != null) coords = LatLng(coord.latitude, coord.longitude);
-        } catch (e) {
-          debugPrint("Exif error: $e");
+        if (!kIsWeb) {
+          try {
+            final exif = await Exif.fromPath(file.path);
+            final coord = await exif.getLatLong();
+            if (coord != null) coords = LatLng(coord.latitude, coord.longitude);
+          } catch (error, stack) {
+            reportFailure(FailureSite.photoLocation, error, stack);
+          }
         }
       } else {
         try {
           final position = await Geolocator.getCurrentPosition();
           coords = LatLng(position.latitude, position.longitude);
-        } catch (e) {
-          debugPrint("Location error: $e");
+        } catch (error, stack) {
+          reportFailure(FailureSite.photoLocation, error, stack);
         }
       }
 
@@ -781,15 +795,20 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
         );
       }
       openedReview = true;
-    } catch (e) {
+    } catch (error, stack) {
       CustomErrorSnackBar.message(message: "Could not load or crop image");
-      debugPrint(e.toString());
+      reportFailure(FailureSite.cameraCapture, error, stack);
     } finally {
       if (!openedReview &&
           mounted &&
           controller != null &&
           controller.value.isInitialized) {
-        await controller.resumePreview().catchError((_) {});
+        await controller.resumePreview().catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.cameraPreview, error, stack);
+        });
       }
     }
   }

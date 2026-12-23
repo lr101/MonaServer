@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:buff_lisa/app/lifecycle/connectivity_source.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/core/sync/network_connectivity.dart';
 import 'package:buff_lisa/core/sync/sync_coordinator.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
@@ -50,7 +51,9 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
           if (ref.read(bootstrapSyncApiProvider) != null) {
             ref.read(bootstrapSeedCacheProvider).beginBootstrap();
           }
-        } catch (_) {}
+        } catch (error, stack) {
+          reportFailure(FailureSite.sync, error, stack);
+        }
       }
       _automatically(
         _coordinator.setSession(session.isActive ? session : null),
@@ -62,7 +65,9 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
         final hasPending = next.value?.isNotEmpty == true;
         _coordinator.setHasPendingUploads(hasPending);
       }, fireImmediately: true);
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.pendingPins, error, stack);
+    }
 
     _attachConnectivity();
 
@@ -85,7 +90,8 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
     NetworkConnectivity connectivity;
     try {
       connectivity = ref.read(networkConnectivityProvider);
-    } catch (_) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.connectivity, error, stack);
       return;
     }
     unawaited(
@@ -95,11 +101,15 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
             if (_disposed) return;
             _handleConnectivityChange(online);
           })
-          .catchError((Object _) {}),
+          .catchError((Object error, StackTrace stack) {
+            reportFailure(FailureSite.connectivity, error, stack);
+          }),
     );
     _connectivitySub = connectivity.onStatusChanged.listen(
       _handleConnectivityChange,
-      onError: (Object _) {},
+      onError: (Object error, StackTrace stack) {
+        reportFailure(FailureSite.connectivity, error, stack);
+      },
     );
   }
 
@@ -117,7 +127,11 @@ class _AppSyncLifecycleState extends ConsumerState<AppSyncLifecycle> {
   }
 
   void _automatically(Future<void> operation) {
-    unawaited(operation.catchError((Object _) {}));
+    unawaited(
+      operation.catchError((Object error, StackTrace stack) {
+        reportFailure(FailureSite.sync, error, stack);
+      }),
+    );
   }
 
   @override

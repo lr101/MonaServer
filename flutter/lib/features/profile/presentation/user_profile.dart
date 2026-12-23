@@ -10,6 +10,7 @@ import 'package:buff_lisa/features/achievement/presentation/user_achievements_ta
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_scaffold.dart';
@@ -69,7 +70,7 @@ class _UserProfileState extends ConsumerState<UserProfile>
     final currentUser = ref.watch(currentUserProvider);
 
     final xp = ref.watch(userXpProvider(userId)).value;
-    final progress = xp == null ? null : XpLevelProgress.fromDto(xp);
+    final progress = xp?.toLevelProgress();
     final isWide = MediaQuery.sizeOf(context).width >= 840;
     return CustomAvatarScaffold(
       avatarBuilder: progress == null

@@ -2,9 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/url"
 	"os"
@@ -12,22 +12,14 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/google/uuid"
-
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 	"github.com/lrprojects/monaserver/internal/image"
+	"github.com/lrprojects/monaserver/internal/safelog"
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
 const batchSize = 500
-
-type imageRecord struct {
-	photoID    uuid.UUID
-	pinID      uuid.UUID
-	imageKey   string
-	isOriginal bool
-}
 
 type backfillStats struct {
 	scanned     int
@@ -41,8 +33,9 @@ type backfillStats struct {
 func main() {
 	force := flag.Bool("force", false, "regenerate thumbnails even when they already exist and refresh blurhashes")
 	flag.Parse()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if err := run(*force); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		slog.Error("thumbnail backfill failed", safelog.Err(err))
 		os.Exit(1)
 	}
 }
@@ -50,10 +43,10 @@ func main() {
 func run(force bool) error {
 	cfg, err := config.Load()
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
+		return fmt.Errorf("%w: %w", safelog.Message("load config"), err)
 	}
 	if cfg.RustfsEndpoint == "" {
-		return errors.New("RUSTFS_ENDPOINT must be set")
+		return safelog.Message("RUSTFS_ENDPOINT must be set")
 	}
 	dsn, err := databaseURL(cfg.DatabaseURL)
 	if err != nil {
@@ -65,11 +58,11 @@ func run(force bool) error {
 
 	pool, err := db.NewPool(ctx, dsn)
 	if err != nil {
-		return fmt.Errorf("create database pool: %w", err)
+		return fmt.Errorf("%w: %w", safelog.Message("create database pool"), err)
 	}
 	defer pool.Close()
 	if err := pool.Ping(ctx); err != nil {
-		return fmt.Errorf("connect to database: %w", err)
+		return fmt.Errorf("%w: %w", safelog.Message("connect to database"), err)
 	}
 
 	objects, err := service.NewObject(
@@ -83,104 +76,41 @@ func run(force bool) error {
 		cfg.RustfsURLExpiry,
 	)
 	if err != nil {
-		return fmt.Errorf("create object store client: %w", err)
+		return fmt.Errorf("%w: %w", safelog.Message("create object store client"), err)
 	}
 	if err := objects.EnsureBucket(ctx); err != nil {
-		return fmt.Errorf("ensure object store bucket: %w", err)
+		return fmt.Errorf("%w: %w", safelog.Message("ensure object store bucket"), err)
 	}
 
-	pins := service.NewPin(db.New(pool), objects)
+	q := db.New(pool)
+	pins := service.NewPin(q, objects)
 	stats := backfillStats{}
 	lastKey := ""
 	for {
-		rows, err := pool.Query(ctx, `
-			SELECT pp.id::text, pp.pin_id::text, pp.image_key, pp.is_original
-			FROM pin_photos pp
-			JOIN pins p ON p.id = pp.pin_id
-			WHERE p.is_deleted = FALSE AND pp.image_key > $1
-			ORDER BY pp.image_key
-			LIMIT $2`, lastKey, batchSize)
+		batch, err := q.ListPinPhotosForThumbnailBackfill(ctx, lastKey, batchSize)
 		if err != nil {
-			return fmt.Errorf("list pin images: %w", err)
-		}
-
-		batch := make([]imageRecord, 0, batchSize)
-		for rows.Next() {
-			var photoIDText, pinIDText, imageKey string
-			var isOriginal bool
-			if err := rows.Scan(&photoIDText, &pinIDText, &imageKey, &isOriginal); err != nil {
-				rows.Close()
-				return fmt.Errorf("read pin image: %w", err)
-			}
-			photoID, err := uuid.Parse(photoIDText)
-			if err != nil {
-				rows.Close()
-				return fmt.Errorf("parse photo ID %q: %w", photoIDText, err)
-			}
-			pinID, err := uuid.Parse(pinIDText)
-			if err != nil {
-				rows.Close()
-				return fmt.Errorf("parse pin ID %q: %w", pinIDText, err)
-			}
-			batch = append(batch, imageRecord{
-				photoID:    photoID,
-				pinID:      pinID,
-				imageKey:   imageKey,
-				isOriginal: isOriginal,
-			})
-			lastKey = imageKey
-		}
-		queryErr := rows.Err()
-		rows.Close()
-		if queryErr != nil {
-			return fmt.Errorf("read pin images: %w", queryErr)
+			return fmt.Errorf("%w: %w", safelog.Message("list pin images"), err)
 		}
 		if len(batch) == 0 {
 			break
 		}
+		lastKey = batch[len(batch)-1].ImageKey
 
-		for _, record := range batch {
+		for _, photo := range batch {
 			if err := ctx.Err(); err != nil {
-				printStats(stats)
-				return fmt.Errorf("thumbnail backfill interrupted: %w", err)
+				logStats(stats)
+				return fmt.Errorf("%w: %w", safelog.Message("thumbnail backfill interrupted"), err)
 			}
 			stats.scanned++
-			if force {
-				thumbnail, created, regenerated, available, err := pins.RegenerateThumbnail(ctx, record.pinID, record.imageKey)
-				if err != nil {
-					stats.failed++
-					fmt.Fprintf(os.Stderr, "thumbnail backfill failed for %s: %v\n", record.imageKey, err)
-					continue
-				}
-				if available && len(thumbnail) > 0 {
-					if hash, hashErr := image.PinImageBlurhash(thumbnail); hashErr == nil {
-						_, _ = pool.Exec(ctx, `UPDATE pin_photos SET image_blurhash = $2 WHERE id = $1`, record.photoID, hash)
-						if record.isOriginal {
-							_, _ = pool.Exec(ctx, `UPDATE pins SET image_blurhash = $2, update_date = NOW() WHERE id = $1 AND is_deleted = FALSE`, record.pinID, hash)
-						}
-					}
-				}
-				switch {
-				case created:
-					stats.created++
-				case regenerated:
-					stats.regenerated++
-				case available:
-					stats.existing++
-				default:
-					stats.missing++
-				}
-				continue
-			}
-			created, available, err := pins.BackfillThumbnail(ctx, record.pinID, record.imageKey)
-			if err != nil {
-				stats.failed++
-				fmt.Fprintf(os.Stderr, "thumbnail backfill failed for %s: %v\n", record.imageKey, err)
-				continue
-			}
+			created, regenerated, available, err := backfillPhoto(ctx, q, pins, photo, force)
 			switch {
+			case err != nil:
+				stats.failed++
+				slog.Error("thumbnail backfill failed for an image", "image", stats.scanned, safelog.Err(err))
 			case created:
 				stats.created++
+			case regenerated:
+				stats.regenerated++
 			case available:
 				stats.existing++
 			default:
@@ -189,11 +119,27 @@ func run(force bool) error {
 		}
 	}
 
-	printStats(stats)
+	logStats(stats)
 	if stats.failed > 0 {
-		return fmt.Errorf("thumbnail backfill finished with %d failure(s)", stats.failed)
+		return safelog.Message("some images failed, the summary has their number")
 	}
 	return nil
+}
+
+func backfillPhoto(ctx context.Context, q *db.Queries, pins *service.Pin, photo db.ThumbnailBackfillPhoto, force bool) (created, regenerated, available bool, err error) {
+	if !force {
+		created, available, err = pins.BackfillThumbnail(ctx, photo.PinID, photo.ImageKey)
+		return created, false, available, err
+	}
+	thumbnail, created, regenerated, available, err := pins.RegenerateThumbnail(ctx, photo.PinID, photo.ImageKey)
+	if err != nil || !available || len(thumbnail) == 0 {
+		return created, regenerated, available, err
+	}
+	hash, err := image.PinImageBlurhash(thumbnail)
+	if err != nil {
+		return false, false, false, err
+	}
+	return created, regenerated, available, q.ReplaceImageBlurhash(ctx, photo, hash)
 }
 
 func databaseURL(configured string) (string, error) {
@@ -203,7 +149,7 @@ func databaseURL(configured string) (string, error) {
 	username := strings.TrimSpace(os.Getenv("POSTGRES_USER"))
 	password := os.Getenv("POSTGRES_PASSWORD")
 	if username == "" || password == "" {
-		return "", errors.New("DATABASE_URL is required, or set POSTGRES_USER and POSTGRES_PASSWORD")
+		return "", safelog.Message("DATABASE_URL is required, or set POSTGRES_USER and POSTGRES_PASSWORD")
 	}
 	host := strings.TrimSpace(os.Getenv("POSTGRES_HOST"))
 	if host == "" {
@@ -229,7 +175,7 @@ func databaseURL(configured string) (string, error) {
 	return dsn.String(), nil
 }
 
-func printStats(stats backfillStats) {
-	fmt.Printf("pin thumbnail backfill: scanned=%d created=%d regenerated=%d existing=%d missing-original=%d failed=%d\n",
-		stats.scanned, stats.created, stats.regenerated, stats.existing, stats.missing, stats.failed)
+func logStats(stats backfillStats) {
+	slog.Info("thumbnail backfill summary", "scanned", stats.scanned, "created", stats.created, "regenerated", stats.regenerated,
+		"existing", stats.existing, "missing_original", stats.missing, "failed", stats.failed)
 }

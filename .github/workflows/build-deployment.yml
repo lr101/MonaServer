@@ -3,19 +3,7 @@ name: Build and publish combined deployment
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    paths:
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'compose.yaml'
-      - '.env.example'
-      - 'deploy/**'
-      - 'admin-web/**'
-      - 'go-server/**'
-      - 'flutter/**'
-      - 'api/**'
-      - '.github/scripts/**'
-      - '.github/workflows/build-deployment.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +40,7 @@ DateTime? jwtExpiresAt(String token) {
       }
     }
   } catch (_) {
+    // ignore: silent_catch, an opaque or malformed token only means its expiry is unknown
     return null;
   }
   return null;
@@ -181,7 +183,9 @@ class AccessTokenManager {
     _clearCredentials();
     try {
       await _onInvalidCredentials?.call();
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.sessionExpiry, error, stack);
+    }
     throw const InvalidRefreshCredentialsException();
   }
 
@@ -225,7 +229,9 @@ class OpenApiConfig extends _$OpenApiConfig {
     ISecureStorage? storage;
     try {
       storage = ref.read(secureStorageProvider);
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.secureStorage, error, stack);
+    }
     final refreshApiClient = ApiClient(basePath: session.host);
     final issued = global.issuedAccessToken;
     final effectiveInitialToken = issued?.token.isNotEmpty == true
@@ -247,7 +253,9 @@ class OpenApiConfig extends _$OpenApiConfig {
                   key: GlobalDataRepository.accessTokenKey,
                   value: accessToken,
                 )
-                .catchError((Object _) {}),
+                .catchError((Object error, StackTrace stack) {
+                  reportFailure(FailureSite.accessTokenStorage, error, stack);
+                }),
           );
         }
       },

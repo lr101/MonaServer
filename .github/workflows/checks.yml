@@ -3,7 +3,7 @@ name: Check repository rules
 on:
   push:
     branches: [main, develop]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:
