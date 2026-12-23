@@ -47,6 +47,7 @@ generate_dart_client() {
 }
 
 generate_dart_sources() {
+  mise run flutter-setup
   cd flutter
   mise exec -- dart run build_runner build --delete-conflicting-outputs >"$work_dir/build_runner.log" 2>&1 ||
     { cat "$work_dir/build_runner.log" >&2; return 1; }
