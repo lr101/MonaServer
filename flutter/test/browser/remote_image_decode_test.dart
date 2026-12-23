@@ -4,7 +4,6 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,7 +31,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
         ],
         child: MaterialApp(
           home: Center(

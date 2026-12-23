@@ -5,8 +5,8 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_location_map.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
@@ -52,7 +52,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             groupProfilePictureSmallByIdProvider('group')
                 .overrideWith((ref) => Stream.value(kTransparentImage)),
             feedMapBuilderProvider.overrideWithValue(

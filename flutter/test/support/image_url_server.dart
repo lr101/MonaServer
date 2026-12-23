@@ -9,6 +9,7 @@ import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:openapi/api.dart';
@@ -91,17 +92,27 @@ ProviderContainer imageUrlContainer(ImageUrlServer server) {
   final database = AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
   final container = ProviderContainer(
-    overrides: [
-      accountDatabaseProvider.overrideWithValue(database),
-      openApiConfigProvider.overrideWithValue(server),
-      globalDataServiceProvider.overrideWithValue(
-        const GlobalDataDto(userId: 'alice', refreshToken: 'one', cameras: []),
-      ),
-    ],
+    overrides: imageUrlOverrides(server, database, refreshToken: 'one'),
   );
   addTearDown(container.dispose);
   return container;
 }
+
+List<Override> imageUrlOverrides(
+  ImageUrlServer server,
+  AppDatabase database, {
+  required String refreshToken,
+}) => [
+  accountDatabaseProvider.overrideWithValue(database),
+  openApiConfigProvider.overrideWithValue(server),
+  globalDataServiceProvider.overrideWithValue(
+    GlobalDataDto(
+      userId: 'alice',
+      refreshToken: refreshToken,
+      cameras: const [],
+    ),
+  ),
+];
 
 PinPhotoDto servedPhoto(
   String id, {

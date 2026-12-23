@@ -1,5 +1,5 @@
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +14,7 @@ void main() {
   late PinImageTestCache cache;
   late SuppliedImageUrlRegistry registry;
   late BatchReadCoalescer batch;
-  late PinImageSources sources;
+  late RemoteImageSources sources;
   var renewals = 0;
   setUp(() {
     PaintingBinding.instance.imageCache.clear();
@@ -32,7 +32,7 @@ void main() {
       ],
     );
     renewals = 0;
-    sources = PinImageSources(
+    sources = RemoteImageSources(
       registry: registry,
       batch: batch,
       namespace: 'session',
@@ -67,7 +67,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(sources),
+          remoteImageSourcesProvider.overrideWithValue(sources),
           imageSessionNamespaceProvider.overrideWithValue(sources.namespace),
         ],
         child: MaterialApp(
@@ -206,7 +206,7 @@ void main() {
       photoId: 'photo',
       thumb: 'https://example.test/thumb.png',
     );
-    sources = PinImageSources(
+    sources = RemoteImageSources(
       registry: registry,
       batch: batch,
       namespace: 'new-session',
@@ -228,7 +228,7 @@ void main() {
       const expired = 'https://example.test/shared.png?signature=expired';
       const renewed = 'https://example.test/shared.png?signature=renewed';
       cache.statuses[expired] = 403;
-      sources = PinImageSources(
+      sources = RemoteImageSources(
         registry: registry,
         batch: batch,
         namespace: 'session',

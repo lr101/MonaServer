@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -44,19 +47,14 @@ class RemoteImageReference {
       Object.hash(kind, id, photoId, thumbnailUrl, imageUrl, contentRevision);
 }
 
-class RemoteImageSources {
-  RemoteImageSources({
-    required this.pins,
-    required this.registry,
-    required this.batch,
-  });
-  final PinImageSources pins;
-  final SuppliedImageUrlRegistry registry;
-  final BatchReadCoalescer batch;
+class RemoteImageSource {
+  const RemoteImageSource({required this.url, required this.cacheKey});
+  final String url;
+  final String cacheKey;
+}
 
-  void invalidate(RemoteImageReference image, int attempt, String url) {
-    final small = attempt.isEven;
-    final kind = switch (image.kind) {
+BatchReadKind _variantKind(RemoteImageKind kind, {required bool small}) =>
+    switch (kind) {
       RemoteImageKind.pin =>
         small ? BatchReadKind.pinImageThumbnail : BatchReadKind.pinImage,
       RemoteImageKind.user =>
@@ -65,93 +63,138 @@ class RemoteImageSources {
         small ? BatchReadKind.groupImageSmall : BatchReadKind.groupImage,
       RemoteImageKind.groupPin => BatchReadKind.groupPinImage,
     };
-    final id = image.photoId == null
-        ? image.id
-        : 'photo:${image.id}:${image.photoId}';
-    registry.invalidate(kind, id, url);
+
+String _resourceId(RemoteImageKind kind, String id, String? photoId) =>
+    kind == RemoteImageKind.pin && photoId != null ? 'photo:$id:$photoId' : id;
+
+class RemoteImageSources {
+  RemoteImageSources({
+    required this.registry,
+    required this.batch,
+    required this.renewPhoto,
+    required this.namespace,
+  });
+
+  final SuppliedImageUrlRegistry registry;
+  final BatchReadCoalescer batch;
+  final Future<PinPhotoDto?> Function(String) renewPhoto;
+  final String namespace;
+
+  BatchReadKey _variantKey(RemoteImageReference image, int attempt) =>
+      BatchReadKey(
+        _variantKind(image.kind, small: attempt.isEven),
+        _resourceId(image.kind, image.id, image.photoId),
+      );
+
+  void invalidate(RemoteImageReference image, int attempt, String url) {
+    final key = _variantKey(image, attempt);
+    registry.invalidate(key.kind, key.id, url);
   }
 
-  FutureOr<PinImageSource?> resolve(
+  FutureOr<RemoteImageSource?> resolve(
     RemoteImageReference image, {
     required int attempt,
     String revision = '',
   }) {
-    if (image.kind == RemoteImageKind.pin) {
-      final result = pins.resolve((
-        pinId: image.id,
-        photoId: image.photoId,
-        thumbnailUrl: image.thumbnailUrl,
-        imageUrl: image.imageUrl,
-        attempt: attempt,
-      ));
-      PinImageSource? withRevision(PinImageSource? source) {
-        if (source == null ||
-            revision.isEmpty && image.contentRevision.isEmpty) {
-          return source;
-        }
-        return PinImageSource(
-          url: source.url,
-          cacheKey: '${source.cacheKey}:${image.contentRevision}:$revision',
-        );
-      }
-
-      return result is Future<PinImageSource?>
-          ? result.then(withRevision)
-          : withRevision(result);
+    final key = _variantKey(image, attempt);
+    if (attempt < 2) {
+      final supplied = attempt.isEven ? image.thumbnailUrl : image.imageUrl;
+      final url =
+          registry.lookup(key.kind, key.id) ??
+          (supplied == null || isPresignedUrlExpired(supplied)
+              ? null
+              : supplied);
+      if (url != null && url.isNotEmpty) return _source(image, url, revision);
     }
-    final small = attempt.isEven;
-    final kind = switch (image.kind) {
-      RemoteImageKind.user =>
-        small ? BatchReadKind.userImageSmall : BatchReadKind.userImage,
-      RemoteImageKind.group =>
-        small ? BatchReadKind.groupImageSmall : BatchReadKind.groupImage,
-      RemoteImageKind.groupPin => BatchReadKind.groupPinImage,
-      RemoteImageKind.pin => throw StateError('Pin adapter handled above'),
-    };
-    String? url = attempt < 2 ? registry.lookup(kind, image.id) : null;
-    if (url == null && attempt < 2) {
-      final supplied = small ? image.thumbnailUrl : image.imageUrl;
-      if (supplied != null && !isPresignedUrlExpired(supplied)) {
-        url = supplied;
-      }
-    }
-    if (url != null && url.isNotEmpty) return _source(image, url, revision);
-    return _resolveRemote(image, kind, revision);
+    return _resolveRemote(image, key, attempt, revision);
   }
 
-  Future<PinImageSource?> _resolveRemote(
+  Future<RemoteImageSource?> _resolveRemote(
     RemoteImageReference image,
-    BatchReadKind kind,
+    BatchReadKey key,
+    int attempt,
     String revision,
   ) async {
-    String? url;
-    try {
-      url = (await batch.readKey(BatchReadKey(kind, image.id))).imageUrl;
-    } on BatchReadFailure catch (error) {
-      if (error.status != 404) rethrow;
+    final String? url;
+    if (image.kind == RemoteImageKind.pin) {
+      final renewed = attempt < 2
+          ? null
+          : registry.lookup(key.kind, key.id, renewedOnly: true);
+      url = renewed ?? await _renewPinUrl(image, key, attempt);
+    } else {
+      url = await _batchUrl(key);
     }
     if (url == null || url.isEmpty) return null;
     return _source(image, url, revision);
   }
 
-  PinImageSource _source(
+  Future<String?> _renewPinUrl(
+    RemoteImageReference image,
+    BatchReadKey key,
+    int attempt,
+  ) async {
+    final PinPhotoDto? photo;
+    try {
+      photo = await renewPhoto(image.photoId ?? image.id);
+    } catch (error, stack) {
+      if (error is BatchReadDisposedException || image.photoId != null) {
+        rethrow;
+      }
+      try {
+        return (await batch.readKey(key)).imageUrl;
+      } catch (_) {
+        Error.throwWithStackTrace(error, stack);
+      }
+    }
+    final url = attempt.isEven ? photo?.imageThumbnail : photo?.image;
+    if (image.photoId != null || url != null && url.isNotEmpty) return url;
+    return await _batchUrl(key);
+  }
+
+  Future<String?> _batchUrl(BatchReadKey key) async {
+    try {
+      return (await batch.readKey(key)).imageUrl;
+    } on BatchReadFailure catch (error) {
+      if (error.status != 404) rethrow;
+      return null;
+    }
+  }
+
+  RemoteImageSource _source(
     RemoteImageReference image,
     String url,
     String revision,
   ) {
     final object = Uri.parse(url).replace(query: '', fragment: '');
-    return PinImageSource(
+    final plainPin =
+        image.kind == RemoteImageKind.pin &&
+        image.contentRevision.isEmpty &&
+        revision.isEmpty;
+    final revisions = plainPin ? '' : ':${image.contentRevision}:$revision';
+    return RemoteImageSource(
       url: url,
-      cacheKey: '${pins.namespace}:$object:${image.contentRevision}:$revision',
+      cacheKey: '$namespace:$object$revisions',
     );
   }
 }
 
+final imageSessionNamespaceProvider = Provider<String>((ref) {
+  final session = watchSession(ref);
+  return session.userId != null && session.refreshToken != null
+      ? sha256
+            .convert(
+              utf8.encode('v2:${session.userId}:${session.refreshToken}'),
+            )
+            .toString()
+      : const Uuid().v4();
+});
+
 final remoteImageSourcesProvider = Provider<RemoteImageSources>(
   (ref) => RemoteImageSources(
-    pins: ref.watch(pinImageSourcesProvider),
-    registry: ref.watch(pinImageSourcesProvider).registry,
-    batch: ref.watch(pinImageSourcesProvider).batch,
+    registry: ref.watch(suppliedImageUrlRegistryProvider),
+    batch: ref.watch(batchReadCoalescerProvider),
+    renewPhoto: ref.watch(photoLibraryProvider).renew,
+    namespace: ref.watch(imageSessionNamespaceProvider),
   ),
 );
 
@@ -208,7 +251,7 @@ final remoteImageRetrySignalProvider =
 String imageRevisionKey(RemoteImageKind kind, String id) => '${kind.name}:$id';
 
 final remoteImageSourceProvider = FutureProvider.autoDispose
-    .family<PinImageSource?, ({RemoteImageReference image, int attempt})>((
+    .family<RemoteImageSource?, ({RemoteImageReference image, int attempt})>((
       ref,
       request,
     ) {
@@ -219,30 +262,6 @@ final remoteImageSourceProvider = FutureProvider.autoDispose
               '',
         ),
       );
-      if (request.image.kind == RemoteImageKind.pin) {
-        final image = request.image;
-        final provider = pinImageSourceProvider((
-          pinId: image.id,
-          photoId: image.photoId,
-          thumbnailUrl: image.thumbnailUrl,
-          imageUrl: image.imageUrl,
-          attempt: request.attempt,
-        ));
-        PinImageSource? withRevision(PinImageSource? source) {
-          if (source == null ||
-              revision.isEmpty && image.contentRevision.isEmpty) {
-            return source;
-          }
-          return PinImageSource(
-            url: source.url,
-            cacheKey: '${source.cacheKey}:${image.contentRevision}:$revision',
-          );
-        }
-
-        final state = ref.watch(provider);
-        if (state.hasValue) return withRevision(state.value);
-        return ref.watch(provider.future).then(withRevision);
-      }
       return ref
           .watch(remoteImageSourcesProvider)
           .resolve(request.image, attempt: request.attempt, revision: revision);
@@ -253,33 +272,18 @@ final remoteImageMetadataProvider = StreamProvider.autoDispose
       ({BatchReadKey key, int sequence}),
       ({RemoteImageKind kind, String id, String? photoId})
     >((ref, image) {
-      final registry = ref.watch(pinImageSourcesProvider).registry;
+      final registry = ref.watch(remoteImageSourcesProvider).registry;
       var sequence = 0;
-      final id = image.photoId == null
-          ? image.id
-          : 'photo:${image.id}:${image.photoId}';
-      final kinds = switch (image.kind) {
-        RemoteImageKind.pin => {
-          BatchReadKind.pinImageThumbnail,
-          BatchReadKind.pinImage,
-        },
-        RemoteImageKind.user => {
-          BatchReadKind.userImageSmall,
-          BatchReadKind.userImage,
-        },
-        RemoteImageKind.group => {
-          BatchReadKind.groupImageSmall,
-          BatchReadKind.groupImage,
-        },
-        RemoteImageKind.groupPin => {BatchReadKind.groupPinImage},
-      };
       return registry
-          .watchKeys(id, kinds)
+          .watchKeys(_resourceId(image.kind, image.id, image.photoId), {
+            _variantKind(image.kind, small: true),
+            _variantKind(image.kind, small: false),
+          })
           .map((key) => (key: key, sequence: ++sequence));
     });
 
 ImageProvider<Object> remoteImageProvider(
-  PinImageSource source, {
+  RemoteImageSource source, {
   int? cacheWidth,
 }) => ResizeImage.resizeIfNeeded(
   cacheWidth,
@@ -295,26 +299,8 @@ Future<void> replaceRemoteImage(
   String? imageUrl,
 }) async {
   final registry = ref.read(suppliedImageUrlRegistryProvider);
-  final kinds = switch (kind) {
-    RemoteImageKind.user => (
-      BatchReadKind.userImageSmall,
-      BatchReadKind.userImage,
-    ),
-    RemoteImageKind.group => (
-      BatchReadKind.groupImageSmall,
-      BatchReadKind.groupImage,
-    ),
-    RemoteImageKind.groupPin => (
-      BatchReadKind.groupPinImage,
-      BatchReadKind.groupPinImage,
-    ),
-    RemoteImageKind.pin => (
-      BatchReadKind.pinImageThumbnail,
-      BatchReadKind.pinImage,
-    ),
-  };
-  registry.register(kinds.$1, id, thumbnailUrl);
-  registry.register(kinds.$2, id, imageUrl);
+  registry.register(_variantKind(kind, small: true), id, thumbnailUrl);
+  registry.register(_variantKind(kind, small: false), id, imageUrl);
   await ref
       .read(imageContentRevisionsProvider.notifier)
       .replace(imageRevisionKey(kind, id));

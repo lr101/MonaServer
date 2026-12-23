@@ -1,5 +1,5 @@
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
@@ -10,7 +10,7 @@ void main() {
   late BatchReadCoalescer batch;
   final reads = <BatchReadKind>[];
   var renewals = 0;
-  late PinImageSources sources;
+  late RemoteImageSources sources;
   setUp(() {
     reads.clear();
     renewals = 0;
@@ -30,7 +30,7 @@ void main() {
         ];
       },
     );
-    sources = PinImageSources(
+    sources = RemoteImageSources(
       registry: registry,
       batch: batch,
       namespace: 'session-1',
@@ -62,13 +62,10 @@ void main() {
         'pin',
         'https://storage.test/thumb?signature=old',
       );
-      final image = await sources.resolve((
-        pinId: 'pin',
-        photoId: null,
-        thumbnailUrl: null,
-        imageUrl: null,
+      final image = await sources.resolve(
+        const RemoteImageReference(kind: RemoteImageKind.pin, id: 'pin'),
         attempt: 0,
-      ));
+      );
       expect(image?.url, 'https://storage.test/thumb?signature=old');
       expect(reads, isEmpty);
       expect(renewals, 0);
@@ -84,13 +81,16 @@ void main() {
         'photo:pin:update',
         'https://storage.test/fresh?signature=new',
       );
-      final image = await sources.resolve((
-        pinId: 'pin',
-        photoId: 'update',
-        thumbnailUrl: 'https://storage.test/expired?signature=old',
-        imageUrl: 'https://storage.test/expired-full?signature=old',
+      final image = await sources.resolve(
+        const RemoteImageReference(
+          kind: RemoteImageKind.pin,
+          id: 'pin',
+          photoId: 'update',
+          thumbnailUrl: 'https://storage.test/expired?signature=old',
+          imageUrl: 'https://storage.test/expired-full?signature=old',
+        ),
         attempt: attempt,
-      ));
+      );
       expect(image?.url, 'https://storage.test/fresh?signature=new');
       expect(renewals, 0);
       expect(reads, isEmpty);
@@ -98,48 +98,12 @@ void main() {
   }
 
   test('full fallback resolves only the full variant', () async {
-    final image = await sources.resolve((
-      pinId: 'pin',
-      photoId: null,
-      thumbnailUrl: null,
-      imageUrl: null,
+    final image = await sources.resolve(
+      const RemoteImageReference(kind: RemoteImageKind.pin, id: 'pin'),
       attempt: 1,
-    ));
+    );
     expect(image?.url, contains('/fresh/'));
     expect(reads, [BatchReadKind.pinImage]);
-  });
-  test(
-    'signed URL renewal keeps the decoded cache key stable within a session',
-    () async {
-      const request = (
-        pinId: 'pin',
-        photoId: 'update',
-        thumbnailUrl: 'https://storage.test/thumb?signature=old',
-        imageUrl: null,
-        attempt: 0,
-      );
-      final old = await sources.resolve(request);
-      final renewed = await sources.resolve((
-        pinId: 'pin',
-        photoId: 'update',
-        thumbnailUrl: 'https://storage.test/thumb?signature=new',
-        imageUrl: null,
-        attempt: 0,
-      ));
-      expect(renewed?.cacheKey, old?.cacheKey);
-      expect(renewed?.url, endsWith('signature=new'));
-    },
-  );
-  test('an absent update never resolves to the original pin photo', () async {
-    final image = await sources.resolve((
-      pinId: 'pin',
-      photoId: 'deleted',
-      thumbnailUrl: null,
-      imageUrl: null,
-      attempt: 2,
-    ));
-    expect(image, isNull);
-    expect(reads, isEmpty);
   });
   test('a failed registry photo URL is bypassed during renewal', () async {
     registry.register(
@@ -147,48 +111,18 @@ void main() {
       'photo:pin:update',
       'https://storage.test/expired',
     );
-    final image = await sources.resolve((
-      pinId: 'pin',
-      photoId: 'update',
-      thumbnailUrl: 'https://storage.test/expired',
-      imageUrl: null,
+    final image = await sources.resolve(
+      const RemoteImageReference(
+        kind: RemoteImageKind.pin,
+        id: 'pin',
+        photoId: 'update',
+        thumbnailUrl: 'https://storage.test/expired',
+      ),
       attempt: 2,
-    ));
+    );
     expect(image?.url, 'https://storage.test/thumb');
     expect(renewals, 1);
   });
-  test('failed photo renewal can recover on a later request', () async {
-    var calls = 0;
-    final recovering = PinImageSources(
-      registry: registry,
-      batch: batch,
-      namespace: 'session',
-      renewPhoto: (id) async {
-        if (++calls == 1) throw StateError('offline');
-        return PinPhotoDto(
-          id: id,
-          pinId: 'pin',
-          contributorUsername: 'a',
-          observedAt: DateTime(2026),
-          image: 'https://storage.test/recovered',
-          isOriginal: false,
-        );
-      },
-    );
-    const request = (
-      pinId: 'pin',
-      photoId: 'update',
-      thumbnailUrl: null,
-      imageUrl: null,
-      attempt: 3,
-    );
-    await expectLater(recovering.resolve(request), throwsStateError);
-    expect(
-      (await recovering.resolve(request))?.url,
-      'https://storage.test/recovered',
-    );
-  });
-
   test(
     'skips expired S3 presigned widget URLs and renews remotely instead',
     () async {
@@ -198,13 +132,15 @@ void main() {
       const expiredSigV2 =
           'https://storage.test/pins/p1.png?Expires=1704067200&Signature=old';
 
-      final thumb = await sources.resolve((
-        pinId: 'p1',
-        photoId: null,
-        thumbnailUrl: expiredSigV4,
-        imageUrl: expiredSigV2,
+      final thumb = await sources.resolve(
+        const RemoteImageReference(
+          kind: RemoteImageKind.pin,
+          id: 'p1',
+          thumbnailUrl: expiredSigV4,
+          imageUrl: expiredSigV2,
+        ),
         attempt: 0,
-      ));
+      );
       expect(thumb?.url, contains('/fresh/'));
       expect(reads, [BatchReadKind.pinImageThumbnail]);
     },

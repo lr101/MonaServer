@@ -47,7 +47,7 @@ owner coalesces concurrent requests, resolves at most 100 URLs per call, and
 publishes new URL metadata without changing decoded-image identity. Only two
 places put renewed URLs into the session registry: `PhotoLibrary` for photos and
 `batchReadCoalescerProvider` for batch results. Resolvers only read it, so a
-request that finishes late cannot restore the URLs of a removed pin. Detail
+photo request that finishes late cannot restore the URLs of a removed pin. Detail
 history and accepted uploads update the same owner, so an older gallery
 response cannot remove a newly accepted photo. Confirmed deletion or group
 access loss clears the affected persisted records and original/update URL
@@ -57,16 +57,19 @@ After a membership ends, open user galleries and that group's gallery reload,
 because pins of public groups stay visible to non-members. Gallery providers
 outlive their screens and refresh stale data when a profile is reopened.
 
-`remoteImageSourceProvider` supplies URL/cache-key pairs. Known URL metadata
-resolves synchronously so remounting a cached tile does not flash a placeholder.
-Pin originals and updates use the shared supplied-URL registry. Update photos
-renew by stable photo ID through the batched resolver. User, group, and group-pin artwork
-adapt their corresponding batch kinds. All displays share the existing package
+`RemoteImageSources` is the only place that turns a reference and an attempt
+into a URL and a cache key. `remoteImageSourceProvider` is its only provider
+family, so a retry invalidates that one. Known URL metadata resolves
+synchronously so remounting a cached tile does not flash a placeholder. All
+kinds read the shared supplied-URL registry first. Pin photos then renew by
+stable photo ID through `PhotoLibrary`; only an original falls back to the
+batch. User, group, and group-pin artwork use their batch kinds. All displays share the existing package
 cache; `remoteImageProvider(source, cacheWidth: ...)` exposes the same provider
 identity for consumers that need an `ImageProvider`.
 
 Cache keys exclude signed query strings and fragments. Pin originals and photo
 history references therefore reuse the same cached object when its path matches.
+Installed apps hold files under these keys, so their format must not change.
 The persisted login scopes cache entries, and a different login replaces the
 widget's retained frame as well as its provider identity.
 
