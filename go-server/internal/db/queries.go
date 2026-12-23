@@ -15,10 +15,9 @@ import (
 )
 
 type Queries struct {
-	pool   *pgxpool.Pool
-	runner dbgen.DBTX
-	g      *dbgen.Queries
-	inTx   bool
+	pool *pgxpool.Pool
+	g    *dbgen.Queries
+	inTx bool
 }
 
 func (q *Queries) ClaimPinCreate(ctx context.Context, callerID, key uuid.UUID, hash []byte) (*uuid.UUID, []byte, error) {
@@ -54,7 +53,7 @@ func (q *Queries) FinishPinCreate(ctx context.Context, callerID, key, pinID uuid
 }
 
 func New(pool *pgxpool.Pool) *Queries {
-	return &Queries{pool: pool, runner: pool, g: dbgen.New(pool)}
+	return &Queries{pool: pool, g: dbgen.New(pool)}
 }
 
 func (q *Queries) Pool() *pgxpool.Pool {
@@ -73,7 +72,7 @@ func (q *Queries) InTx(ctx context.Context, fn func(*Queries) error) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	txQueries := &Queries{runner: tx, g: q.g.WithTx(tx), inTx: true}
+	txQueries := &Queries{g: q.g.WithTx(tx), inTx: true}
 	if err := fn(txQueries); err != nil {
 		return err
 	}
@@ -1101,6 +1100,45 @@ func (q *Queries) GetPinPhotoByIdempotencyKey(ctx context.Context, contributorID
 	return &photo, nil
 }
 
+type ThumbnailBackfillPhoto struct {
+	ID         uuid.UUID
+	PinID      uuid.UUID
+	ImageKey   string
+	IsOriginal bool
+}
+
+func (q *Queries) ListPinPhotosForThumbnailBackfill(ctx context.Context, afterKey string, limit int32) ([]ThumbnailBackfillPhoto, error) {
+	rows, err := q.g.ListPinPhotosForThumbnailBackfill(ctx, dbgen.ListPinPhotosForThumbnailBackfillParams{
+		AfterKey: afterKey, Lim: limit,
+	})
+	if err != nil {
+		return nil, err
+	}
+	photos := make([]ThumbnailBackfillPhoto, 0, len(rows))
+	for _, row := range rows {
+		photos = append(photos, ThumbnailBackfillPhoto{
+			ID: goUUID(row.ID), PinID: goUUID(row.PinID), ImageKey: row.ImageKey, IsOriginal: row.IsOriginal,
+		})
+	}
+	return photos, nil
+}
+
+func (q *Queries) ReplaceImageBlurhash(ctx context.Context, photo ThumbnailBackfillPhoto, hash string) error {
+	return q.InTx(ctx, func(tx *Queries) error {
+		if err := tx.g.ReplacePinPhotoImageBlurhash(ctx, dbgen.ReplacePinPhotoImageBlurhashParams{
+			ID: pgUUID(photo.ID), ImageBlurhash: pgTextS(hash),
+		}); err != nil {
+			return err
+		}
+		if !photo.IsOriginal {
+			return nil
+		}
+		return tx.g.ReplacePinImageBlurhash(ctx, dbgen.ReplacePinImageBlurhashParams{
+			ID: pgUUID(photo.PinID), ImageBlurhash: pgTextS(hash),
+		})
+	})
+}
+
 func (q *Queries) SetPinPhotoImageBlurhash(ctx context.Context, photoID uuid.UUID, hash string) (bool, error) {
 	rows, err := q.g.SetPinPhotoImageBlurhash(ctx, dbgen.SetPinPhotoImageBlurhashParams{
 		ID: pgUUID(photoID), ImageBlurhash: pgText(&hash),
@@ -1559,26 +1597,14 @@ func (q *Queries) GetSelectedUserAchievementID(ctx context.Context, userID uuid.
 	if err != nil {
 		return nil, err
 	}
-	def, ok := achievementDefinition(id)
-	if !ok {
-		if err := q.g.ReconcileUserAchievementClaim(ctx, dbgen.ReconcileUserAchievementClaimParams{
-			ID: pgUUID(userID), AchievementID: id,
-		}); err != nil {
-			return nil, err
-		}
-		return nil, nil
-	}
-	current, err := q.runAchievementQuery(ctx, def, userID)
+	current, err := q.CheckAchievementClaimable(ctx, id, userID)
 	if err != nil {
 		return nil, err
 	}
-	if current < int(def.Threshold) {
-		if err := q.g.ReconcileUserAchievementClaim(ctx, dbgen.ReconcileUserAchievementClaimParams{
+	if !current {
+		return nil, q.g.ReconcileUserAchievementClaim(ctx, dbgen.ReconcileUserAchievementClaimParams{
 			ID: pgUUID(userID), AchievementID: id,
-		}); err != nil {
-			return nil, err
-		}
-		return nil, nil
+		})
 	}
 	return &id, nil
 }

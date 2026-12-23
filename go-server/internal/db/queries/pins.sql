@@ -280,3 +280,21 @@ WHERE p.is_deleted = FALSE AND g.is_deleted = FALSE
       AND m.user_id = sqlc.arg('caller_id')::uuid AND m.is_deleted = FALSE))
   AND (sqlc.narg('group_id')::uuid IS NULL OR p.group_id = sqlc.narg('group_id')::uuid)
   AND (sqlc.narg('contributor_id')::uuid IS NULL OR pp.contributor_id = sqlc.narg('contributor_id')::uuid);
+
+-- name: ListPinPhotosForThumbnailBackfill :many
+SELECT pp.id, pp.pin_id, pp.image_key, pp.is_original
+FROM pin_photos pp
+JOIN pins p ON p.id = pp.pin_id
+WHERE p.is_deleted = FALSE AND pp.image_key > sqlc.arg('after_key')
+ORDER BY pp.image_key
+LIMIT sqlc.arg('lim');
+
+-- name: ReplacePinPhotoImageBlurhash :exec
+UPDATE pin_photos
+SET image_blurhash = $2
+WHERE id = $1;
+
+-- name: ReplacePinImageBlurhash :exec
+UPDATE pins
+SET image_blurhash = $2, update_date = NOW()
+WHERE id = $1 AND is_deleted = FALSE;

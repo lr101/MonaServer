@@ -77,3 +77,83 @@ WITH claim AS (
 )
 SELECT claim.user_id
 FROM claim;
+
+-- name: GetUserAchievementMetrics :one
+SELECT
+  CASE WHEN sqlc.arg('track')::text IN ('', 'places') THEN (
+    SELECT COUNT(DISTINCT b.gid_0) FROM pins p
+    JOIN admin2_boundaries b ON b.id = p.state_province_id
+    WHERE p.is_deleted = FALSE AND b.gid_0 IS NOT NULL AND b.gid_0 <> ''
+      AND (p.creator_id = sqlc.arg('user_id')::uuid OR EXISTS (
+        SELECT 1 FROM pin_photos pp
+        WHERE pp.pin_id = p.id AND pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE))
+  ) ELSE 0 END::int AS places,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'groups') THEN (
+    SELECT COUNT(DISTINCT m.group_id) FROM members m
+    JOIN groups g ON g.id = m.group_id
+    WHERE m.user_id = sqlc.arg('user_id')::uuid AND m.is_deleted = FALSE AND g.is_deleted = FALSE
+  ) ELSE 0 END::int AS joined_groups,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'sticks') THEN (
+    SELECT COUNT(*) FROM (
+      SELECT p.id FROM pins p
+      WHERE p.creator_id = sqlc.arg('user_id')::uuid AND p.is_deleted = FALSE
+      UNION
+      SELECT pp.pin_id FROM pin_photos pp
+      JOIN pins p ON p.id = pp.pin_id
+      WHERE pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE AND p.is_deleted = FALSE
+    ) contributed_pins
+  ) ELSE 0 END::int AS sticks,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'likes_given') THEN (
+    SELECT COUNT(*) FROM likes l
+    JOIN pins p ON p.id = l.pin_id
+    LEFT JOIN pin_photos pp ON pp.id = l.photo_id
+    WHERE l.user_id = sqlc.arg('user_id')::uuid
+      AND CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END IS DISTINCT FROM l.user_id
+      AND p.is_deleted = FALSE AND l.like_all = TRUE
+  ) ELSE 0 END::int AS likes_given,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'likes_received') THEN (
+    SELECT COUNT(*) FROM likes l
+    JOIN pins p ON p.id = l.pin_id
+    LEFT JOIN pin_photos pp ON pp.id = l.photo_id
+    WHERE CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END = sqlc.arg('user_id')::uuid
+      AND l.user_id <> sqlc.arg('user_id')::uuid
+      AND p.is_deleted = FALSE AND l.like_all = TRUE
+  ) ELSE 0 END::int AS likes_received,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'contributing_groups') THEN (
+    SELECT COUNT(DISTINCT p.group_id) FROM pins p
+    JOIN groups g ON g.id = p.group_id
+    WHERE p.is_deleted = FALSE AND p.is_gone = FALSE AND g.is_deleted = FALSE
+      AND (p.creator_id = sqlc.arg('user_id')::uuid OR EXISTS (
+        SELECT 1 FROM pin_photos pp
+        WHERE pp.pin_id = p.id AND pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE))
+  ) ELSE 0 END::int AS contributing_groups,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'photos') THEN (
+    SELECT COUNT(DISTINCT pp.pin_id) FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    WHERE p.creator_id = sqlc.arg('user_id')::uuid AND p.is_deleted = FALSE AND p.is_gone = FALSE
+  ) ELSE 0 END::int AS photos,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'updates') THEN (
+    SELECT COUNT(*) FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    WHERE pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE AND p.is_deleted = FALSE
+  ) ELSE 0 END::int AS updates,
+  CASE WHEN sqlc.arg('track')::text IN ('', 'gone_pins') THEN (
+    SELECT COUNT(DISTINCT report.pin_id) FROM pin_gone_reports report
+    JOIN pins p ON p.id = report.pin_id
+    WHERE report.user_id = sqlc.arg('user_id')::uuid AND p.is_deleted = FALSE
+  ) ELSE 0 END::int AS gone_pins;
+
+-- name: HasUserAchievementActivitySince :one
+SELECT (
+  EXISTS (SELECT 1 FROM pins WHERE creator_id = sqlc.arg('user_id')::uuid AND update_date > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM pin_photos WHERE contributor_id = sqlc.arg('user_id')::uuid AND observed_at > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM members WHERE user_id = sqlc.arg('user_id')::uuid AND update_date > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM user_achievement WHERE user_id = sqlc.arg('user_id')::uuid AND update_date > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM likes WHERE user_id = sqlc.arg('user_id')::uuid AND update_date > sqlc.arg('since')::timestamptz)
+  OR EXISTS (
+    SELECT 1 FROM likes l
+    JOIN pins p ON p.id = l.pin_id
+    WHERE p.creator_id = sqlc.arg('user_id')::uuid AND l.update_date > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM pin_gone_reports WHERE user_id = sqlc.arg('user_id')::uuid AND reported_at > sqlc.arg('since')::timestamptz)
+  OR EXISTS (SELECT 1 FROM delete_log WHERE creation_date > sqlc.arg('since')::timestamptz)
+)::bool AS changed;
