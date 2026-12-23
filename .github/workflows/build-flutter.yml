@@ -37,12 +37,10 @@ jobs:
           version="$(bash .github/scripts/read_release_version.sh)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Install Flutter from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
+          install_args: flutter
 
       - name: Detect API generator changes
         id: generator
@@ -132,12 +130,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Install Flutter from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
+          install_args: flutter
 
       - name: Build web release
         working-directory: flutter
@@ -212,12 +208,10 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES" | base64 --decode > flutter/android/app/google-services.json
           fi
 
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - name: Install Flutter from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          channel: stable
-          flutter-version: 3.50.1
-          cache: true
+          install_args: flutter
 
       - name: Set up Java
         uses: actions/setup-java@v6

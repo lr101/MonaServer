@@ -37,14 +37,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
+      - name: Install Go from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          go-version: '1.27.4'
-          # Keep validation dependency caches separate from the Docker image cache.
-          cache-dependency-path: |
-            go-server/go.sum
-            .github/workflows/build-go-docker.yml
+          install_args: go
+
+      - name: Cache Go modules and build output
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go-server/go.sum') }}
 
       - name: Go vet
         working-directory: go-server

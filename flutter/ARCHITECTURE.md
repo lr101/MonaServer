@@ -360,8 +360,7 @@ Flutter/package build; use Samsung Galaxy S26 on Android 16 as the first real
 Android target and record its installed build/One UI patch. Also test the resolved
 Android lower bound and supported browser lower/current versions.
 
-Use pinned build configuration: `mise.toml`, GitHub Actions, Codemagic, and the
-standalone web Dockerfile use Flutter 3.50.1. Web production release remains
+`mise.toml` pins the Flutter version for every build. Web production release remains
 independent of Android testing/promotion; staging is optional.
 Existing German privacy and retention requirements remain in force.
 
