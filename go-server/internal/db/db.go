@@ -5,9 +5,12 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
+	"log/slog"
 
 	"github.com/golang-migrate/migrate/v4"
+	"github.com/golang-migrate/migrate/v4/database"
 	"github.com/golang-migrate/migrate/v4/database/pgx/v5"
+	"github.com/golang-migrate/migrate/v4/source"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -44,9 +47,35 @@ func RunMigrations(dsn string) error {
 		return err
 	}
 	defer m.Close()
-	if err := m.Up(); err != nil && !errors.Is(err, migrate.ErrNoChange) {
-		return err
-	}
 	_ = pgx.ErrNilConfig
-	return nil
+	err = m.Up()
+	if err == nil || errors.Is(err, migrate.ErrNoChange) {
+		return nil
+	}
+	version, dirty, versionErr := m.Version()
+	newest, sourceErr := newestVersion(src)
+	if errors.Is(err, fs.ErrNotExist) && versionErr == nil && sourceErr == nil && !dirty && version > newest {
+		slog.Warn("database is newer than this server", "database_version", version, "server_version", newest)
+		return nil
+	}
+	slog.Error("database migration stopped", "database_version", version, "dirty", dirty, "server_version", newest)
+	var failed database.Error
+	if errors.As(err, &failed) {
+		return errors.Join(err, failed.OrigErr)
+	}
+	return err
+}
+
+func newestVersion(migrations source.Driver) (uint, error) {
+	version, err := migrations.First()
+	for err == nil {
+		var next uint
+		if next, err = migrations.Next(version); err == nil {
+			version = next
+		}
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return version, nil
+	}
+	return version, err
 }
