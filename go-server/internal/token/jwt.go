@@ -43,7 +43,7 @@ func NewEphemeralHelper(accessTTL time.Duration) (*Helper, error) {
 	if _, err := rand.Read(secret); err != nil {
 		return nil, fmt.Errorf("generate JWT signing key: %w", err)
 	}
-	return &Helper{secret: secret, accessTTL: accessTTL}, nil
+	return NewHelper(string(secret), accessTTL), nil
 }
 
 // GenerateAccessToken preserves the legacy no-generation shape when called

@@ -1226,15 +1226,14 @@ type DurableLoginLinkEnqueuer struct {
 	payloadTTL time.Duration
 }
 
-func NewDurableLoginLinkEnqueuer(keys *DeliveryKeyRing, callback string, clock func() time.Time, payloadTTL ...time.Duration) *DurableLoginLinkEnqueuer {
+func NewDurableLoginLinkEnqueuer(keys *DeliveryKeyRing, callback string, clock func() time.Time, payloadTTL time.Duration) *DurableLoginLinkEnqueuer {
 	if clock == nil {
 		clock = time.Now
 	}
-	ttl := loginDeliveryPayloadTTL
-	if len(payloadTTL) > 0 && payloadTTL[0] > 0 {
-		ttl = payloadTTL[0]
+	if payloadTTL <= 0 {
+		payloadTTL = loginDeliveryPayloadTTL
 	}
-	return &DurableLoginLinkEnqueuer{keys: keys, callback: callback, clock: clock, payloadTTL: ttl}
+	return &DurableLoginLinkEnqueuer{keys: keys, callback: callback, clock: clock, payloadTTL: payloadTTL}
 }
 
 func (e *DurableLoginLinkEnqueuer) EnqueueLoginLink(ctx context.Context, tx *db.Queries, request LoginLinkDeliveryRequest) (*uuid.UUID, error) {

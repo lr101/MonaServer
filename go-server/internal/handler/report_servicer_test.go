@@ -113,7 +113,7 @@ func TestReportErrorResponseExposesConflictAndRateLimit(t *testing.T) {
 
 func TestCreateReportPersistsWithoutSMTPAndRejectsForgedReporter(t *testing.T) {
 	q, reporterID, _ := setupReportHandlerDB(t)
-	servicer := NewReportServicer(nil, q)
+	servicer := NewReportServicer(nil, q, service.ReportServiceConfig{})
 	ctx := middleware.WithUser(context.Background(), reporterID, middleware.RoleUser)
 
 	response, err := servicer.CreateReport(ctx, genserver.ReportDto{UserId: reporterID.String(), Report: "Bug", Message: "details"}, "explicit-key")
@@ -201,7 +201,7 @@ func TestReportTargetFromDTOCarriesExplicitKind(t *testing.T) {
 
 func TestCreateReportRejectsInvalidTargetBeforePersistence(t *testing.T) {
 	userID := uuid.New()
-	servicer := NewReportServicer(nil, nil)
+	servicer := NewReportServicer(nil, nil, service.ReportServiceConfig{})
 	ctx := middleware.WithUser(context.Background(), userID, middleware.RoleUser)
 
 	for _, test := range []struct {
@@ -243,7 +243,7 @@ func TestCreateReportPersistsStructuredTarget(t *testing.T) {
 	targetIDText := targetID.String()
 	targetKind := "user"
 
-	response, err := NewReportServicer(nil, q).CreateReport(
+	response, err := NewReportServicer(nil, q, service.ReportServiceConfig{}).CreateReport(
 		middleware.WithUser(context.Background(), reporterID, middleware.RoleUser),
 		genserver.ReportDto{UserId: reporterID.String(), Report: "Bug", Message: "target details", TargetId: &targetIDText, TargetKind: &targetKind},
 		"structured-target-key",
@@ -274,7 +274,7 @@ func stringPointer(value string) *string {
 }
 
 func TestCreateReportAuthenticatedWithoutRepositoryDoesNotMailOnly(t *testing.T) {
-	servicer := NewReportServicer(nil, nil)
+	servicer := NewReportServicer(nil, nil, service.ReportServiceConfig{})
 	userID := uuid.New()
 	response, err := servicer.CreateReport(middleware.WithUser(context.Background(), userID, middleware.RoleUser), genserver.ReportDto{
 		UserId: userID.String(), Report: "Bug", Message: "details",
@@ -314,7 +314,7 @@ func TestCaptureReportRequestCarriesIdempotencyAndClientIP(t *testing.T) {
 
 func TestAdminReportHandlerSupportsReviewWorkflow(t *testing.T) {
 	q, reporterID, _ := setupReportHandlerDB(t)
-	reports := service.NewReportService(q)
+	reports := service.NewReportService(q, service.ReportServiceConfig{})
 	created, err := reports.Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "review details"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
@@ -358,7 +358,7 @@ func TestAdminReportHandlerSupportsReviewWorkflow(t *testing.T) {
 
 func TestAdminReportUpdateExplicitNullClearsAssignee(t *testing.T) {
 	q, reporterID, _ := setupReportHandlerDB(t)
-	reports := service.NewReportService(q)
+	reports := service.NewReportService(q, service.ReportServiceConfig{})
 	created, err := reports.Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "assignment clear"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
@@ -405,14 +405,14 @@ func TestAdminReportUpdateExplicitNullClearsAssignee(t *testing.T) {
 
 func TestAdminReportGeneratedControllerBindsCursorAndPath(t *testing.T) {
 	q, reporterID, _ := setupReportHandlerDB(t)
-	created, err := service.NewReportService(q).Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "controller details"})
+	created, err := service.NewReportService(q, service.ReportServiceConfig{}).Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "controller details"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
 	}
-	if _, err := service.NewReportService(q).AddNote(context.Background(), service.ReportNoteInput{ReportID: created.ID, Body: "history note"}); err != nil {
+	if _, err := service.NewReportService(q, service.ReportServiceConfig{}).AddNote(context.Background(), service.ReportNoteInput{ReportID: created.ID, Body: "history note"}); err != nil {
 		t.Fatalf("add history note: %v", err)
 	}
-	controller := genserver.NewAdminReportsAPIController(NewAdminReportsServicer(q))
+	controller := genserver.NewAdminReportsAPIController(NewAdminReportsServicer(q, service.NewReportService(q, service.ReportServiceConfig{})))
 	router := chi.NewRouter()
 	for _, route := range controller.OrderedRoutes() {
 		router.Method(route.Method, route.Pattern, route.HandlerFunc)

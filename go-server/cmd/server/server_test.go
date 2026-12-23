@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,15 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
-	"github.com/lrprojects/monaserver/internal/handler"
-	"github.com/lrprojects/monaserver/internal/middleware"
 	"github.com/lrprojects/monaserver/internal/service"
 	"github.com/lrprojects/monaserver/internal/token"
 )
@@ -202,75 +199,14 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 	tok := token.NewHelper("test-secret", cfg.AccessTokenExpiry)
 	mailSvc := service.NewEmail(cfg, nil)
 	authSvc := service.NewAuth(q, tok, cfg, mailSvc)
-	guardSvc := service.NewGuard(q)
-	userSvc := service.NewUser(q, nil, tok, authSvc, mailSvc)
-	groupSvc := service.NewGroup(q, nil, userSvc)
-	pinSvc := service.NewPin(q, pinStore)
-	memberSvc := service.NewMember(q, nil, groupSvc)
-	likeSvc := service.NewLike(q)
-	rankSvc := service.NewRanking(q)
-
-	authServicer := handler.NewAuthServicer(authSvc, q, mailSvc)
-	groupsServicer := handler.NewGroupsServicer(groupSvc, guardSvc)
-	pinsServicer := handler.NewPinsServicer(pinSvc, groupSvc, guardSvc, q)
-	membersServicer := handler.NewMembersServicer(memberSvc, guardSvc)
-	likesServicer := handler.NewLikesServicer(likeSvc, guardSvc)
-	rankingServicer := handler.NewRankingServicer(rankSvc)
-	reportServicer := handler.NewReportServicer(mailSvc, q, service.ReportServiceConfig{
-		HMACKey:   []byte("server-test-report-quota-key"),
-		HMACKeyID: "server-test-report-v1",
-	})
-	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
-	groupPinDesignCatalog := service.NewGroupPinDesignCatalogService(q)
-	groupPinDesignsServicer := handler.NewGroupPinDesignsServicer(groupPinDesignCatalog, groupSvc, guardSvc)
-	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
-	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
-
-	authCtrl := genserver.NewAuthAPIController(authServicer)
-	groupsCtrl := genserver.NewGroupsAPIController(groupsServicer)
-	groupPinDesignsCtrl := genserver.NewGroupPinDesignsAPIController(groupPinDesignsServicer, genserver.WithGroupPinDesignsAPIErrorHandler(handler.V3ErrorHandler))
-	pinsCtrl := genserver.NewPinsAPIController(pinsServicer)
-	galleryCtrl := genserver.NewGalleryAPIController(pinsServicer)
-	membersCtrl := genserver.NewMembersAPIController(membersServicer)
-	likesCtrl := genserver.NewLikesAPIController(likesServicer)
-	rankingCtrl := genserver.NewRankingAPIController(rankingServicer)
-	reportCtrl := genserver.NewReportAPIController(reportServicer)
-	usersCtrl := genserver.NewUsersAPIController(usersServicer)
-	bootstrapCtrl := genserver.NewBootstrapAPIController(bootstrapServicer)
-	batchCtrl := genserver.NewBatchAPIController(batchServicer, genserver.WithBatchAPIErrorHandler(handler.BatchAPIErrorHandler))
-
-	r := chi.NewRouter()
-	r.Use(middleware.TrustedRealIP(cfg.TrustedProxyCIDRs))
-	r.Use(chimw.Recoverer)
-	r.Use(chimw.Compress(5))
-
-	// Mirror the route wiring in main.go.
-	r.Group(func(r chi.Router) {
-		registerRoutes(r, authCtrl, isPublicRoute)
-		registerRoutes(r, authCtrl, isDeleteCodeRoute)
-	})
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.JWT(tok, authSvc))
-		r.Use(middleware.RequireRole(middleware.RoleUser))
-		r.Use(requireCompatibilityJSONFields)
-		r.Use(validateCoupledQueryParameters)
-		r.Use(unpagedWhenPageMissing)
-		r.Use(validateBatchReadJSON)
-		registerRoutes(r, groupsCtrl, alwaysTrue)
-		registerRoutes(r, groupPinDesignsCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CapturePinCreateIdempotency), pinsCtrl, alwaysTrue)
-		registerRoutes(r, galleryCtrl, alwaysTrue)
-		registerRoutes(r, membersCtrl, alwaysTrue)
-		registerRoutes(r, likesCtrl, alwaysTrue)
-		registerRoutes(r, rankingCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CaptureReportRequest), reportCtrl, alwaysTrue)
-		registerRoutes(r, usersCtrl, alwaysTrue)
-		registerRoutes(r, bootstrapCtrl, alwaysTrue)
-		registerRoutes(r, batchCtrl, alwaysTrue)
-	})
-	registerV3Routes(r, cfg, tok, authSvc, nil, authSvc.Security())
-
-	server := httptest.NewServer(r)
+	server := httptest.NewServer(newPublicRouter(publicRouterDeps{
+		cfg: cfg, log: slog.New(slog.DiscardHandler), q: q, tok: tok, auth: authSvc, mail: mailSvc,
+		pinObjects: pinStore,
+		reportConfig: service.ReportServiceConfig{
+			HMACKey:   []byte("server-test-report-quota-key"),
+			HMACKeyID: "server-test-report-v1",
+		},
+	}))
 	testQueriesByServer.Store(server.URL, q)
 	t.Cleanup(func() { testQueriesByServer.Delete(server.URL) })
 	return server, q

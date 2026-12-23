@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
-	"github.com/lrprojects/monaserver/internal/jobs"
 )
 
 var (
@@ -90,106 +88,6 @@ func ValidateRecoveryPassword(value string) error {
 	return nil
 }
 
-// DurableRecoveryEnqueuer creates the restricted action and encrypted
-// delivery attempt inside T03's containment transaction. It never invokes a
-// provider and reports manual recovery when no current owned destination is
-// available.
-type DurableRecoveryEnqueuer struct {
-	security   *AccountSecurity
-	keys       *DeliveryKeyRing
-	callback   string
-	clock      func() time.Time
-	payloadTTL time.Duration
-}
-
-func NewDurableRecoveryEnqueuer(security *AccountSecurity, keys *DeliveryKeyRing, callback string, clock func() time.Time, payloadTTL ...time.Duration) *DurableRecoveryEnqueuer {
-	if clock == nil {
-		clock = time.Now
-	}
-	ttl := recoveryTokenTTL
-	if len(payloadTTL) > 0 && payloadTTL[0] > 0 {
-		ttl = payloadTTL[0]
-	}
-	return &DurableRecoveryEnqueuer{security: security, keys: keys, callback: callback, clock: clock, payloadTTL: ttl}
-}
-
-func (e *DurableRecoveryEnqueuer) EnqueueRecovery(ctx context.Context, tx *db.Queries, request RecoveryEnqueueRequest) (RecoveryEnqueueResult, error) {
-	if e == nil || e.security == nil || e.keys == nil || tx == nil || request.AccountID == uuid.Nil || request.VerifiedEmail == nil {
-		if request.VerifiedEmail == nil {
-			return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, nil
-		}
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, ErrEmailDeliveryUnavailable
-	}
-	canonical := db.CanonicalEmail(*request.VerifiedEmail)
-	if canonical == "" {
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, nil
-	}
-	state, err := tx.LockUserSecurity(ctx, request.AccountID)
-	if err != nil {
-		return RecoveryEnqueueResult{}, err
-	}
-	if state == nil || state.IsDeleted || state.AuthGeneration != request.AuthGeneration || state.Email == nil ||
-		!state.EmailConfirmed || db.CanonicalEmail(*state.Email) != canonical {
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, nil
-	}
-	claim, err := tx.LockEmailLoginClaim(ctx, canonical)
-	if err != nil {
-		return RecoveryEnqueueResult{}, err
-	}
-	if !recoveryEmailMatches(state, claim, canonical, request.AccountID) {
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, nil
-	}
-	if err := e.ensureKeyAvailable(); err != nil {
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, err
-	}
-	// Issue the token only after key/destination validation. If a later
-	// durable write fails, revoke the just-created recovery capability before
-	// returning so containment remains fenced and retries mint no stale token.
-	action, err := e.security.issueActionTokenLocked(ctx, tx, state, db.ActionTokenPurposeRecovery, &canonical, recoveryTokenTTL)
-	if err != nil {
-		return RecoveryEnqueueResult{}, err
-	}
-	user, err := tx.GetUserByID(ctx, request.AccountID)
-	if err != nil || user == nil {
-		_ = tx.RevokeAccountActionTokens(ctx, request.AccountID, db.ActionTokenPurposeRecovery)
-		return RecoveryEnqueueResult{}, err
-	}
-	content := recoveryEmailContent(user.Username, canonical, action.Token, e.callback)
-	when := e.clock()
-	if when.IsZero() {
-		when = time.Now()
-	}
-	metadata := authenticatedDeliveryMetadata{
-		ActionTokenID:  action.ID,
-		TokenHash:      sha256Bytes(action.Token),
-		Purpose:        db.ActionTokenPurposeRecovery,
-		AccountID:      request.AccountID,
-		AuthGeneration: request.AuthGeneration,
-		CanonicalEmail: canonical,
-	}
-	plaintext, err := marshalAuthenticatedEmailPayload(content, metadata)
-	if err != nil {
-		_ = tx.RevokeAccountActionTokens(ctx, request.AccountID, db.ActionTokenPurposeRecovery)
-		return RecoveryEnqueueResult{}, err
-	}
-	ttl, ok := boundedDeliveryTTL(e.payloadTTL, action.ExpiresAt, when)
-	if !ok {
-		_ = tx.RevokeAccountActionTokens(ctx, request.AccountID, db.ActionTokenPurposeRecovery)
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, ErrEmailDeliveryUnavailable
-	}
-	envelope, err := e.keys.EncryptPayload(plaintext, when, ttl)
-	if err != nil {
-		_ = tx.RevokeAccountActionTokens(ctx, request.AccountID, db.ActionTokenPurposeRecovery)
-		return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, ErrEmailDeliveryUnavailable
-	}
-	attemptID, err := enqueueEncryptedEmail(ctx, tx, request.AccountID, "recovery:"+action.ID.String(), KindRecoveryDelivery, content, envelope, when)
-	if err != nil {
-		_ = tx.RevokeAccountActionTokens(ctx, request.AccountID, db.ActionTokenPurposeRecovery)
-		return RecoveryEnqueueResult{}, err
-	}
-	return RecoveryEnqueueResult{AttemptID: attemptID, Status: RecoveryEnqueueQueued}, nil
-}
-
 // recoveryEmailMatches applies the trusted-address binding required to leave
 // containment. Recovery is deliberately allowed to run while the account is
 // compromised/password-disabled; the normal login predicate would reject the
@@ -208,65 +106,4 @@ func recoveryEmailMatches(state *db.UserSecurityState, claim *db.EmailLoginClaim
 	default:
 		return false
 	}
-}
-
-func (e *DurableRecoveryEnqueuer) ensureKeyAvailable() error {
-	if e == nil || e.keys == nil {
-		return ErrEmailDeliveryUnavailable
-	}
-	return nil
-}
-
-func recoveryEmailContent(username, to, rawToken, callback string) EmailContent {
-	callback = strings.TrimRight(callback, "&?")
-	if strings.Contains(callback, "token=") {
-		callback += rawToken
-	} else if strings.HasSuffix(callback, "=") {
-		callback += rawToken
-	} else if strings.Contains(callback, "?") {
-		callback += "&token=" + rawToken
-	} else {
-		callback += "?token=" + rawToken
-	}
-	document := actionEmail(actionEmailData{
-		Heading: "Recover your account",
-		Name:    username,
-		Intro:   "Use this link to choose a new password for your Stick-It account. It expires in 10 minutes.",
-		Button:  "Recover account",
-		URL:     callback,
-		Note:    "If you didn’t request this, you can ignore this email.",
-	})
-	return EmailContent{
-		To: to, Subject: "Recover your Stick-It account",
-		Body:     "Use this restricted recovery link to choose a new Stick-It password: " + callback,
-		Document: &document,
-	}
-}
-
-func enqueueEncryptedEmail(ctx context.Context, tx *db.Queries, accountID uuid.UUID, idempotencyKey, kind string, _ EmailContent, envelope EncryptedDeliveryPayload, now time.Time) (*uuid.UUID, error) {
-	if tx == nil || accountID == uuid.Nil || idempotencyKey == "" || kind == "" || now.IsZero() {
-		return nil, ErrEmailDeliveryUnavailable
-	}
-	attemptID := uuid.New()
-	if err := tx.CreateDeliveryAttempt(ctx, db.DeliveryAttemptParams{
-		ID: attemptID, Channel: "email", AccountID: &accountID, Status: DeliveryStatusPending,
-		AttemptNumber: 0, EncryptedPayload: envelope.Ciphertext, DeliveryKeyID: &envelope.KeyID,
-		PayloadExpiresAt: &envelope.ExpiresAt,
-	}); err != nil {
-		return nil, err
-	}
-	payload, err := json.Marshal(DeliveryJobPayload{AttemptID: attemptID})
-	if err != nil {
-		return nil, err
-	}
-	// Keep the job JSON in PostgreSQL's jsonb output form. The shared durable
-	// enqueue adapter compares its read-back bytes when checking idempotency.
-	payload = []byte(strings.Replace(string(payload), `":`, `": `, 1))
-	if _, err := jobs.EnqueueDurableJob(ctx, tx, jobs.EnqueueRequest{
-		Kind: kind, IdempotencyKey: idempotencyKey, Payload: payload,
-		Priority: 100, AvailableAt: now, MaxAttempts: 5,
-	}); err != nil {
-		return nil, err
-	}
-	return &attemptID, nil
 }

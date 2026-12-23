@@ -212,7 +212,7 @@ func TestRegisterTypedHandlerDecodesPayloadAndCompletesLease(t *testing.T) {
 	}
 
 	job := testJob(emailPayload{To: "person@example.test"}, 1, 3)
-	if err := w.process(context.Background(), job); err != nil {
+	if err := w.Process(context.Background(), job); err != nil {
 		t.Fatalf("process job: %v", err)
 	}
 	if got != "person@example.test" {
@@ -240,7 +240,7 @@ func TestTransientHandlerResultUsesExponentialBackoffAndStopsAtAttemptLimit(t *t
 	}
 
 	first := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
-	if err := w.process(context.Background(), first); err != nil {
+	if err := w.Process(context.Background(), first); err != nil {
 		t.Fatalf("first process: %v", err)
 	}
 	if len(store.released) != 1 || !store.released[0].availableAt.Equal(now.Add(2*time.Second)) {
@@ -249,7 +249,7 @@ func TestTransientHandlerResultUsesExponentialBackoffAndStopsAtAttemptLimit(t *t
 
 	second := first
 	second.AttemptCount = 2
-	if err := w.process(context.Background(), second); err != nil {
+	if err := w.Process(context.Background(), second); err != nil {
 		t.Fatalf("second process: %v", err)
 	}
 	if len(store.released) != 2 || !store.released[1].availableAt.Equal(now.Add(4*time.Second)) {
@@ -258,7 +258,7 @@ func TestTransientHandlerResultUsesExponentialBackoffAndStopsAtAttemptLimit(t *t
 
 	third := first
 	third.AttemptCount = 3
-	if err := w.process(context.Background(), third); err != nil {
+	if err := w.Process(context.Background(), third); err != nil {
 		t.Fatalf("final process: %v", err)
 	}
 	if len(store.finished) != 1 || store.finished[0].status != StatusFailed {
@@ -281,7 +281,7 @@ func TestWorkerCancellationReleasesInFlightLease(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
 	done := make(chan error, 1)
-	go func() { done <- w.process(ctx, job) }()
+	go func() { done <- w.Process(ctx, job) }()
 	<-started
 	cancel()
 	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
@@ -307,7 +307,7 @@ func TestProcessHeartbeatsLeaseDuringLongHandler(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
 	done := make(chan error, 1)
-	go func() { done <- w.process(ctx, job) }()
+	go func() { done <- w.Process(ctx, job) }()
 	<-started
 	deadline := time.After(250 * time.Millisecond)
 	for {
@@ -351,7 +351,7 @@ func TestProcessFencesHandlerWhenLeaseHeartbeatFails(t *testing.T) {
 
 	job := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
 	done := make(chan error, 1)
-	go func() { done <- w.process(context.Background(), job) }()
+	go func() { done <- w.Process(context.Background(), job) }()
 	<-started
 	select {
 	case <-cancelled:
@@ -381,7 +381,7 @@ func TestCancelledProcessUsesIndependentCleanupContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- w.process(ctx, testJob(map[string]string{"to": "person@example.test"}, 1, 3)) }()
+	go func() { done <- w.Process(ctx, testJob(map[string]string{"to": "person@example.test"}, 1, 3)) }()
 	<-started
 	cancel()
 	if err := <-done; err != nil {

@@ -217,7 +217,7 @@ func TestAdminRouterManagesCampaignsAndReports(t *testing.T) {
 	f.send(http.MethodPost, "/api/v3/admin/campaigns", `{}`, http.StatusBadRequest, nil)
 	f.send(http.MethodDelete, "/api/v3/admin/campaigns/"+campaign.Id, `{"expectedRevision":1}`, http.StatusNoContent, nil)
 
-	report, err := service.NewReportService(f.q).Submit(context.Background(), service.ReportSubmission{ReporterID: reporter, Body: "router report"})
+	report, err := service.NewReportService(f.q, service.ReportServiceConfig{}).Submit(context.Background(), service.ReportSubmission{ReporterID: reporter, Body: "router report"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
 	}

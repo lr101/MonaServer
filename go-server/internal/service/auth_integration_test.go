@@ -68,7 +68,7 @@ func setup(t *testing.T) *Auth {
 	q := db.New(pool)
 	tok := token.NewHelper("test-secret", time.Minute)
 	cfg := &config.Config{MaxLoginAttempts: 5, RefreshTokenExpiry: time.Hour}
-	return NewAuth(q, tok, cfg)
+	return NewAuth(q, tok, cfg, nil)
 }
 
 func TestAuthSignupLoginRefresh(t *testing.T) {
@@ -134,7 +134,7 @@ func TestRefreshTokenSurvivesEphemeralAccessKeyRotation(t *testing.T) {
 	cfg := &config.Config{MaxLoginAttempts: 5, RefreshTokenExpiry: time.Hour}
 	ctx := context.Background()
 
-	beforeRestart := NewAuth(q, oldKey, cfg)
+	beforeRestart := NewAuth(q, oldKey, cfg, nil)
 	pair, err := beforeRestart.Signup(ctx, "key_rotation_user", "pw12345", nil)
 	if err != nil {
 		t.Fatalf("signup: %v", err)
@@ -143,7 +143,7 @@ func TestRefreshTokenSurvivesEphemeralAccessKeyRotation(t *testing.T) {
 		t.Fatal("new signing key accepted an access token from before restart")
 	}
 
-	afterRestart := NewAuth(q, newKey, cfg)
+	afterRestart := NewAuth(q, newKey, cfg, nil)
 	refreshed, err := afterRestart.Refresh(ctx, pair.RefreshToken, pair.UserID)
 	if err != nil {
 		t.Fatalf("refresh with rotated access key: %v", err)

@@ -42,8 +42,8 @@ func reportResponseWriter(ctx context.Context) (http.ResponseWriter, bool) {
 	return w, ok && w != nil
 }
 
-func NewReportServicer(email *service.Email, q *db.Queries, configs ...service.ReportServiceConfig) *ReportServicer {
-	return &ReportServicer{email: email, q: q, reports: service.NewReportService(q, configs...)}
+func NewReportServicer(email *service.Email, q *db.Queries, config service.ReportServiceConfig) *ReportServicer {
+	return &ReportServicer{email: email, q: q, reports: service.NewReportService(q, config)}
 }
 
 // CaptureReportRequest carries the normalized client address through the
@@ -204,15 +204,8 @@ type AdminReportsServicer struct {
 	reports *service.ReportService
 }
 
-func NewAdminReportsServicer(q *db.Queries, reports ...*service.ReportService) *AdminReportsServicer {
-	var reportService *service.ReportService
-	if len(reports) > 0 {
-		reportService = reports[0]
-	}
-	if reportService == nil {
-		reportService = service.NewReportService(q)
-	}
-	return &AdminReportsServicer{q: q, reports: reportService}
+func NewAdminReportsServicer(q *db.Queries, reports *service.ReportService) *AdminReportsServicer {
+	return &AdminReportsServicer{q: q, reports: reports}
 }
 
 func (s *AdminReportsServicer) ListAdminReports(ctx context.Context, cursor string, limit int32, status genserver.AdminReportStatus, search string) (genserver.ImplResponse, error) {

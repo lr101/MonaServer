@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
 	"github.com/lrprojects/monaserver/internal/service"
@@ -28,15 +29,8 @@ type Views struct {
 	publicWebURL string
 }
 
-func NewViews(q *db.Queries, tok *token.Helper, publicWebURL string, security ...*service.AccountSecurity) *Views {
-	var coordinator *service.AccountSecurity
-	if len(security) > 0 {
-		coordinator = security[0]
-	}
-	if coordinator == nil {
-		coordinator = service.NewAccountSecurity(q)
-	}
-	return &Views{q: q, tok: tok, security: coordinator, publicWebURL: publicWebURL}
+func NewViews(q *db.Queries, tok *token.Helper, publicWebURL string, security *service.AccountSecurity) *Views {
+	return &Views{q: q, tok: tok, security: security, publicWebURL: publicWebURL}
 }
 
 func (v *Views) RecoverPassword(w http.ResponseWriter, r *http.Request) {

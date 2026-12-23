@@ -35,7 +35,7 @@ func setupServices(t *testing.T) (*db.Queries, *Auth, *User, *Like, *Pin, *Group
 	_, q := setupPool(t)
 	tok := token.NewHelper("test-secret", time.Minute)
 	cfg := &config.Config{MaxLoginAttempts: 5, RefreshTokenExpiry: time.Hour}
-	authSvc := NewAuth(q, tok, cfg)
+	authSvc := NewAuth(q, tok, cfg, nil)
 	userSvc := NewUser(q, nil, tok, authSvc, nil)
 	likeSvc := NewLike(q)
 	pinSvc := NewPin(q, nil)

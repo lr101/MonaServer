@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
@@ -32,12 +33,8 @@ type Auth struct {
 	security *AccountSecurity
 }
 
-func NewAuth(q *db.Queries, tok *token.Helper, cfg *config.Config, mail ...*Email) *Auth {
-	var email *Email
-	if len(mail) > 0 {
-		email = mail[0]
-	}
-	return &Auth{q: q, tok: tok, cfg: cfg, mail: email, security: NewAccountSecurity(q)}
+func NewAuth(q *db.Queries, tok *token.Helper, cfg *config.Config, mail *Email) *Auth {
+	return &Auth{q: q, tok: tok, cfg: cfg, mail: mail, security: NewAccountSecurity(q)}
 }
 
 // Security exposes the shared account-security coordinator for composition

@@ -43,7 +43,7 @@ func TestAdminAuditListsNewestFirstAcrossPagesAndFilters(t *testing.T) {
 			t.Fatalf("insert audit event: %v", err)
 		}
 	}
-	audit := NewAdminAuditService(NewProductionAdminStore(q))
+	audit := NewAdminAuditService(NewProductionAdminStore(q, nil))
 
 	var actions []string
 	seen := map[uuid.UUID]bool{}

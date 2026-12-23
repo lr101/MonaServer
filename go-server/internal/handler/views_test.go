@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 	"github.com/lrprojects/monaserver/internal/service"
@@ -19,7 +20,7 @@ import (
 
 func TestRootRedirectUsesPublicWebHost(t *testing.T) {
 	cfg := &config.Config{WebHost: "stick-it.example.com/"}
-	view := NewViews(nil, nil, cfg.PublicWebURL())
+	view := NewViews(nil, nil, cfg.PublicWebURL(), nil)
 	rec := httptest.NewRecorder()
 	view.Root(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if rec.Code != http.StatusPermanentRedirect {
@@ -47,7 +48,7 @@ func TestRecoverPasswordViewDoesNotGrantBearerJWT(t *testing.T) {
 		t.Fatalf("truncate: %v", err)
 	}
 	q := db.New(pool)
-	auth := service.NewAuth(q, token.NewHelper("test-secret", time.Minute), &config.Config{MaxLoginAttempts: 5})
+	auth := service.NewAuth(q, token.NewHelper("test-secret", time.Minute), &config.Config{MaxLoginAttempts: 5}, nil)
 	email := "legacy-recovery-view@example.test"
 	pair, err := auth.Signup(context.Background(), "legacy_recovery_view", "password123", &email)
 	if err != nil {
@@ -112,7 +113,7 @@ func TestRecoverPasswordViewOpensForNormalAccount(t *testing.T) {
 	}
 	q := db.New(pool)
 	security := service.NewAccountSecurity(q)
-	auth := service.NewAuth(q, token.NewHelper("test-secret", time.Minute), &config.Config{MaxLoginAttempts: 5})
+	auth := service.NewAuth(q, token.NewHelper("test-secret", time.Minute), &config.Config{MaxLoginAttempts: 5}, nil)
 	email := "normal-recovery-view@example.test"
 	pair, err := auth.Signup(context.Background(), "normal_recovery_view", "password123", &email)
 	if err != nil {

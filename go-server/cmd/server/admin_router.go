@@ -42,7 +42,7 @@ func newAdminRouter(log *slog.Logger, q *db.Queries, emailLogin *service.EmailLo
 		handler.NewAdminCampaignsServicer(service.NewCampaignService(service.NewProductionCampaignStore(q))),
 		genserver.WithAdminCampaignsAPIErrorHandler(onError)), alwaysTrue)
 	registerRoutes(r, genserver.NewAdminReportsAPIController(
-		handler.NewAdminReportsServicer(q), genserver.WithAdminReportsAPIErrorHandler(onError)), alwaysTrue)
+		handler.NewAdminReportsServicer(q, service.NewReportService(q, service.ReportServiceConfig{})), genserver.WithAdminReportsAPIErrorHandler(onError)), alwaysTrue)
 	registerRoutes(r, genserver.NewAdminAuditAPIController(
 		handler.NewAdminAuditServicer(service.NewAdminAuditService(store)), genserver.WithAdminAuditAPIErrorHandler(onError)), alwaysTrue)
 	return r

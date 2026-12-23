@@ -42,7 +42,8 @@ func TestContainAccountCommitsDisabledStateWhenRecoveryQueueFails(t *testing.T) 
 	q, auth, _, _, _, _, _, _, _ := setupServices(t)
 	ctx := context.Background()
 	userID := createTestUser(t, auth, "containment_queue_failure")
-	security := NewAccountSecurity(q, failingRecoveryEnqueuer{})
+	security := NewAccountSecurity(q)
+	security.enqueuer = failingRecoveryEnqueuer{}
 
 	result, err := security.ContainAccount(ctx, ContainmentRequest{
 		AccountID: userID,
@@ -139,7 +140,8 @@ func TestContainmentRetriesRecoveryEnqueueAfterAProviderFailure(t *testing.T) {
 		t.Fatalf("confirm email: %v", err)
 	}
 	enqueuer := &retryingRecoveryEnqueuer{}
-	security := NewAccountSecurity(q, enqueuer)
+	security := NewAccountSecurity(q)
+	security.enqueuer = enqueuer
 	first, err := security.ContainAccount(ctx, ContainmentRequest{AccountID: pair.UserID, Reason: "retry test"})
 	if err != nil {
 		t.Fatalf("first containment: %v", err)

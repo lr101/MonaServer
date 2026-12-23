@@ -187,11 +187,7 @@ func (c ReportServiceConfig) Validate() error {
 	return nil
 }
 
-func NewReportService(q *db.Queries, configs ...ReportServiceConfig) *ReportService {
-	cfg := ReportServiceConfig{}
-	if len(configs) > 0 {
-		cfg = configs[0]
-	}
+func NewReportService(q *db.Queries, cfg ReportServiceConfig) *ReportService {
 	if cfg.SubmissionLimit <= 0 {
 		cfg.SubmissionLimit = 10
 	}

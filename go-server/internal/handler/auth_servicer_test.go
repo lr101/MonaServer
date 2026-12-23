@@ -34,7 +34,7 @@ func setupAuthServicer(t *testing.T) (*AuthServicer, *service.Auth) {
 	auth := service.NewAuth(q, token.NewHelper("test-secret", time.Minute), &config.Config{
 		MaxLoginAttempts:   5,
 		RefreshTokenExpiry: time.Hour,
-	})
+	}, nil)
 	return NewAuthServicer(auth, q, nil), auth
 }
 

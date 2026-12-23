@@ -35,22 +35,11 @@ type Object struct {
 	urlExpiry     time.Duration
 }
 
-// NewObject creates an Object service.
-// endpoint is the internal S3 address used for API calls (e.g. "rustfs:9000").
-// externalEndpoint is the address clients will use to download presigned URLs
-// (e.g. "10.0.2.2:9000"). When empty, endpoint is used for both.
-// Using separate clients ensures the presigned URL's Host and its HMAC signature
-// are both computed over the external address, so the signature remains valid
-// when the client actually fetches the URL.
-func NewObject(endpoint, externalEndpoint, accessKey, secretKey, bucket string, useSSL bool, urlExpiry time.Duration) (*Object, error) {
-	return NewObjectWithExternalSSL(endpoint, externalEndpoint, accessKey, secretKey, bucket, useSSL, useSSL, urlExpiry)
-}
-
-// NewObjectWithExternalSSL creates an Object service with independent TLS
+// NewObject creates an Object service with independent TLS
 // settings for the internal S3 client and externally returned presigned URLs.
 // This supports TLS termination at a proxy while the server reaches local
 // RustFS over HTTP.
-func NewObjectWithExternalSSL(endpoint, externalEndpoint, accessKey, secretKey, bucket string, useSSL, externalUseSSL bool, urlExpiry time.Duration) (*Object, error) {
+func NewObject(endpoint, externalEndpoint, accessKey, secretKey, bucket string, useSSL, externalUseSSL bool, urlExpiry time.Duration) (*Object, error) {
 	client, err := newS3Client(endpoint, accessKey, secretKey, useSSL)
 	if err != nil {
 		return nil, err

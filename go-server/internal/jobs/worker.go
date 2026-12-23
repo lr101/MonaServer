@@ -257,11 +257,7 @@ func (w *Worker) handlesKind(kind string) bool {
 	return false
 }
 
-// Process executes one already-claimed job.  It is exported for queue
-// adapters and deterministic tests; normal callers should use Run or Start.
-func (w *Worker) Process(ctx context.Context, job Job) error { return w.process(ctx, job) }
-
-func (w *Worker) process(ctx context.Context, job Job) error {
+func (w *Worker) Process(ctx context.Context, job Job) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -473,7 +469,7 @@ func (w *Worker) Run(ctx context.Context) error {
 					go func(job Job) {
 						defer w.handlersWG.Done()
 						defer func() { <-semaphore }()
-						if err := w.process(ctx, job); err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
+						if err := w.Process(ctx, job); err != nil && !errors.Is(err, ErrLeaseLost) && ctx.Err() == nil {
 							w.cfg.Logger.Warn("durable job processing failed", "worker", w.cfg.WorkerID, "job_id", job.ID, "kind", job.Kind, "err", safeError(err))
 						}
 					}(job)

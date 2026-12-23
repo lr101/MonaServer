@@ -78,23 +78,8 @@ type AccountSecurity struct {
 	now      func() time.Time
 }
 
-func NewAccountSecurity(q *db.Queries, enqueuer ...RecoveryEnqueuer) *AccountSecurity {
-	var e RecoveryEnqueuer = noOpRecoveryEnqueuer{}
-	if len(enqueuer) > 0 && enqueuer[0] != nil {
-		e = enqueuer[0]
-	}
-	return &AccountSecurity{q: q, enqueuer: e, now: time.Now}
-}
-
-// SetRecoveryEnqueuer wires the durable adapter at composition time. The
-// default implementation records a deterministic status and performs no
-// provider I/O, which keeps containment useful before T04 is integrated.
-func (s *AccountSecurity) SetRecoveryEnqueuer(enqueuer RecoveryEnqueuer) {
-	if enqueuer == nil {
-		s.enqueuer = noOpRecoveryEnqueuer{}
-		return
-	}
-	s.enqueuer = enqueuer
+func NewAccountSecurity(q *db.Queries) *AccountSecurity {
+	return &AccountSecurity{q: q, enqueuer: noOpRecoveryEnqueuer{}, now: time.Now}
 }
 
 // SetClock is intended for deterministic service tests and local harnesses.

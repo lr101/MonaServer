@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
 	"github.com/lrprojects/monaserver/internal/config"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
 	"github.com/lrprojects/monaserver/internal/service"
@@ -26,7 +27,7 @@ type smtpMessage struct {
 }
 
 func TestCreateReportReturnsUnavailableWithoutMail(t *testing.T) {
-	servicer := NewReportServicer(nil, nil)
+	servicer := NewReportServicer(nil, nil, service.ReportServiceConfig{})
 	resp, err := servicer.CreateReport(context.Background(), genserver.ReportDto{
 		UserId: "00000000-0000-0000-0000-000000000001",
 		Report: "spam", Message: "details",
@@ -42,7 +43,7 @@ func TestCreateReportReturnsUnavailableWithoutMail(t *testing.T) {
 func TestCreateReportRejectsUnknownUser(t *testing.T) {
 	authHandler, _ := setupAuthServicer(t)
 	mail := service.NewEmail(&config.Config{MailUsername: "reports@example.com"}, nil)
-	servicer := NewReportServicer(mail, authHandler.q)
+	servicer := NewReportServicer(mail, authHandler.q, service.ReportServiceConfig{})
 	resp, err := servicer.CreateReport(context.Background(), genserver.ReportDto{
 		UserId: uuid.NewString(), Report: "spam", Message: "details",
 	}, "")
@@ -133,7 +134,7 @@ func TestCreateReportSendsMailToConfiguredInbox(t *testing.T) {
 		MailHost: host, MailPort: port, MailUsername: "reports@example.com",
 		MailPassword: "password", MailFrom: "server@example.com",
 	}, nil)
-	servicer := NewReportServicer(mail, nil)
+	servicer := NewReportServicer(mail, nil, service.ReportServiceConfig{})
 	resp, err := servicer.CreateReport(context.Background(), genserver.ReportDto{
 		UserId: "00000000-0000-0000-0000-000000000001",
 		Report: "spam", Message: "details",

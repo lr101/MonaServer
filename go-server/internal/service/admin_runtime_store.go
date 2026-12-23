@@ -19,12 +19,8 @@ type ProductionAdminStore struct {
 	mail    *Email
 }
 
-func NewProductionAdminStore(queries *db.Queries, mail ...*Email) *ProductionAdminStore {
-	store := &ProductionAdminStore{queries: queries}
-	if len(mail) > 0 {
-		store.mail = mail[0]
-	}
-	return store
+func NewProductionAdminStore(queries *db.Queries, mail *Email) *ProductionAdminStore {
+	return &ProductionAdminStore{queries: queries, mail: mail}
 }
 
 func (s *ProductionAdminStore) ListUsers(ctx context.Context, query AdminUserQuery) (AdminUserPage, error) {
