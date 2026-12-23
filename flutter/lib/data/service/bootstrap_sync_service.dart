@@ -9,7 +9,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Parsed payload from `GET /api/v3/sync/bootstrap`.
 class BootstrapSyncPayload {
   const BootstrapSyncPayload({
     required this.syncCursor,
@@ -108,15 +107,12 @@ Map<String, Object?> _decodeBootstrapJsonObject(String raw) {
   return decoded;
 }
 
-/// Typed adapter for `GET /api/v3/sync/bootstrap` over the authenticated client.
 class BootstrapSyncApi {
   BootstrapSyncApi(this.client);
 
   final ApiClient client;
   bool _unsupported = false;
 
-  // Offload JSON decoding to a worker isolate on native platforms when the
-  // response exceeds 32 KB so large initial snapshots do not drop UI frames.
   static const int _isolateDecodeThresholdBytes = 32 * 1024;
 
   Future<BootstrapSyncPayload> fetch({DateTime? since}) async {
@@ -151,11 +147,6 @@ class BootstrapSyncApi {
   }
 }
 
-/// Session-scoped in-memory cache populated by the consolidated bootstrap sync.
-///
-/// Prevents startup widget trees (MapTopBar, FastMapClusterLayer, UserProfile)
-/// from firing redundant per-resource REST calls while bootstrap is in flight
-/// or immediately after it finishes.
 class BootstrapSeedCache {
   BootstrapSeedCache({this._sharedPreferences});
 
@@ -174,8 +165,6 @@ class BootstrapSeedCache {
   bool get isBootstrapping =>
       _pendingBootstrap != null && !_pendingBootstrap!.isCompleted;
 
-  /// Marks the beginning of a bootstrap sync pass. Callers awaiting initial
-  /// user/group metadata coalesce onto this single in-flight request.
   void beginBootstrap() {
     if (_disposed) return;
     if (_pendingBootstrap == null || _pendingBootstrap!.isCompleted) {
@@ -183,7 +172,6 @@ class BootstrapSeedCache {
     }
   }
 
-  /// Resolves the in-flight bootstrap barrier.
   void finishBootstrap({required bool succeeded}) {
     final pending = _pendingBootstrap;
     if (pending != null && !pending.isCompleted) {
@@ -191,14 +179,12 @@ class BootstrapSeedCache {
     }
   }
 
-  /// Waits for an in-flight bootstrap sync if one is currently running.
   Future<bool> waitForPendingBootstrap() {
     final pending = _pendingBootstrap;
     if (pending == null) return Future<bool>.value(false);
     return pending.future;
   }
 
-  /// Stores the consolidated payload for immediate consumption by UI providers.
   void seed(BootstrapSyncPayload payload) {
     if (_disposed) return;
     final userId = payload.user.userId;
@@ -221,9 +207,6 @@ class BootstrapSeedCache {
       ..addAll(payload.groupPinDesigns);
   }
 
-  /// Persists the latest achievement list in [SharedPreferences] so a warm
-  /// restart receiving `achievementsUnchanged: true` can hydrate without a
-  /// separate `/achievements` round-trip.
   void persistAchievements(
     String userId,
     List<UserAchievementsDtoInner> items,
@@ -235,9 +218,7 @@ class BootstrapSeedCache {
         items.map((item) => item.toJson()).toList(growable: false),
       );
       unawaited(prefs.setString(_achievementsStorageKey(userId), encoded));
-    } catch (_) {
-      // Best-effort cache; falling back to the live endpoint is safe.
-    }
+    } catch (_) {}
   }
 
   List<UserAchievementsDtoInner>? _readPersistedAchievements(String userId) {
@@ -255,8 +236,6 @@ class BootstrapSeedCache {
     }
   }
 
-  /// Returns and consumes the bootstrapped XP once for [userId]. Subsequent
-  /// invalidations hit the live endpoint as usual.
   UserXpDto? consumeUserXp(String userId) {
     if (_seededUserId != userId) return null;
     final xp = _userXp;
@@ -264,7 +243,6 @@ class BootstrapSeedCache {
     return xp;
   }
 
-  /// Returns and consumes the bootstrapped achievements once for [userId].
   List<UserAchievementsDtoInner>? consumeAchievements(String userId) {
     if (_seededUserId != userId) return null;
     final items = _achievements;
@@ -272,9 +250,6 @@ class BootstrapSeedCache {
     return items;
   }
 
-  /// Returns and consumes a cached pin design catalog once for a synced group,
-  /// or null if this group was not part of bootstrap (e.g., an unjoined group)
-  /// or was already consumed so a subsequent invalidation fetches fresh data.
   GroupPinDesignCatalogDto? consumeGroupPinDesignCatalog(String groupId) {
     if (!_syncedGroupIds.remove(groupId)) return null;
     final custom = _groupPinDesigns.remove(groupId);
@@ -311,9 +286,7 @@ final bootstrapSeedCacheProvider = Provider<BootstrapSeedCache>((ref) {
   SharedPreferences? prefs;
   try {
     prefs = ref.read(sharedPreferencesProvider);
-  } catch (_) {
-    // Isolated unit tests may omit sharedPreferencesProvider.
-  }
+  } catch (_) {}
   final cache = BootstrapSeedCache(sharedPreferences: prefs);
   ref.onDispose(cache.dispose);
   return cache;

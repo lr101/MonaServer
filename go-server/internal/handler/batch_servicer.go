@@ -31,7 +31,6 @@ var batchReadKinds = map[string]struct{}{
 	"groupProgression":  {},
 }
 
-// BatchServicer composes existing read servicers without making loopback HTTP calls.
 type BatchServicer struct {
 	pins   *PinsServicer
 	users  *UsersServicer
@@ -44,7 +43,6 @@ func NewBatchServicer(pins *PinsServicer, users *UsersServicer, groups *GroupsSe
 	return &BatchServicer{pins: pins, users: users, groups: groups, likes: likes, guard: guard}
 }
 
-// BatchAPIErrorHandler maps generated request parsing and required-field errors to 400.
 func BatchAPIErrorHandler(w http.ResponseWriter, r *http.Request, err error, result *genserver.ImplResponse) {
 	if result == nil {
 		code := http.StatusBadRequest

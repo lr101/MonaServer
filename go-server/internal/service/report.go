@@ -22,8 +22,6 @@ import (
 )
 
 const (
-	// These limits are intentionally at or below the limits in the frozen API
-	// DTOs. The service remains safe when called without the generated handler.
 	MaxReportBodyBytes          = 10000
 	MaxReportLegacyBytes        = 10000
 	MaxReportNoteBytes          = 2000
@@ -39,9 +37,6 @@ var (
 	ErrReportRateLimited = apperrors.New(http.StatusTooManyRequests, "too many reports")
 )
 
-// ReportSubmission contains the server-owned fields of a legacy report. The
-// reporter is supplied by the authenticated request boundary; callers must
-// never copy a user id from an untrusted report body into ReporterID.
 type ReportSubmission struct {
 	ID            uuid.UUID
 	ReporterID    uuid.UUID
@@ -60,10 +55,8 @@ type ReportReviewInput struct {
 	ExpectedRevision int64
 	Status           string
 	AssigneeUserID   *uuid.UUID
-	// AssigneeSet distinguishes an omitted assignment from an explicit clear.
-	// A non-nil AssigneeUserID implies set for compatibility with older callers.
-	AssigneeSet bool
-	Note        *string
+	AssigneeSet      bool
+	Note             *string
 }
 
 type ReportNoteInput struct {
@@ -99,8 +92,6 @@ type ReportNotePage struct {
 	NextCursor *string
 }
 
-// ReportService owns report persistence and review transitions. SMTP is kept
-// outside this service so a provider outage cannot roll back a saved report.
 type ReportService struct {
 	q   *db.Queries
 	cfg ReportServiceConfig
@@ -110,9 +101,6 @@ type ReportService struct {
 type reportRequestIDContextKey struct{}
 type reportClientIPContextKey struct{}
 
-// WithReportRequestID lets the HTTP adapter pass an Idempotency-Key through
-// the generated service signature. The raw value is used only as a bounded
-// database key and is never included in audit metadata or mail.
 func WithReportRequestID(ctx context.Context, value string) context.Context {
 	return context.WithValue(ctx, reportRequestIDContextKey{}, value)
 }
@@ -138,8 +126,6 @@ func ReportClientIP(ctx context.Context) string {
 }
 
 type ReportServiceConfig struct {
-	// HMACKey is required by the always-on HTTP report route. Direct service
-	// callers may omit it when they do not need quota admission.
 	HMACKey           []byte
 	HMACKeyID         string
 	SubmissionLimit   int64
@@ -147,9 +133,6 @@ type ReportServiceConfig struct {
 	SubmissionWindow  time.Duration
 }
 
-// ReportRateLimitError keeps the quota window boundary at the service edge so
-// HTTP adapters can expose the same retry duration in the response envelope
-// and Retry-After header.
 type ReportRateLimitError struct {
 	RetryAt time.Time
 	Now     time.Time
@@ -177,9 +160,6 @@ func (e *ReportRateLimitError) RetryAfterSeconds() int32 {
 	return int32(seconds)
 }
 
-// Validate checks the configuration required to protect report quota keys.
-// The HTTP route is always mounted, so its composition must fail closed when
-// the deployment has not supplied a secret.
 func (c ReportServiceConfig) Validate() error {
 	if len(bytes.TrimSpace(c.HMACKey)) == 0 {
 		return errors.New("report HMAC key is required")
@@ -223,10 +203,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 	var stored *db.Report
 	err := s.q.InTxRetry(ctx, func(tx *db.Queries) error {
 		insert := input
-		// Read and lock the user row before acquiring the report-target advisory
-		// lock. User.Delete already holds this row lock when it enters
-		// HardDeleteUser, so this order prevents a report submission and account
-		// deletion from waiting on each other in opposite orders.
 		if insert.TargetID != nil && isReportUserTarget(insert.TargetKind) {
 			target, err := tx.GetReportTargetSnapshot(ctx, *insert.TargetID)
 			if err != nil {
@@ -242,8 +218,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 				}
 				insert.TargetDeleted = target.Deleted
 			} else {
-				// A hard-deleted target cannot provide a name, but its identity is
-				// still a deleted target in the review record.
 				insert.TargetDeleted = true
 			}
 		}
@@ -255,9 +229,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 			return err
 		}
 		if !inserted {
-			// The unique request key was committed by another transaction while
-			// this insert waited. Read it in a new statement snapshot and compare
-			// only the caller-owned payload fields before replaying it.
 			if insert.RequestID == nil {
 				return db.ErrIdempotencyConflict
 			}
@@ -271,9 +242,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 			stored = existing
 			return nil
 		}
-		// Quota admission is inside the same transaction as the winning insert.
-		// A replay or a loser never reaches this call, and a rejected winner
-		// rolls back its quota increment together with the report row.
 		if err := s.admitSubmissionTx(ctx, tx, insert); err != nil {
 			return err
 		}
@@ -376,9 +344,6 @@ func (s *ReportService) Get(ctx context.Context, id uuid.UUID, noteLimit int) (*
 	return &ReportDetail{Report: report, Notes: notes}, nil
 }
 
-// ListNotes exposes the complete append-only note history through a newest
-// first keyset page. The detail DTO remains bounded while this endpoint lets a
-// client continue until every note has been read.
 func (s *ReportService) ListNotes(ctx context.Context, input ReportNoteListInput) (*ReportNotePage, error) {
 	if s == nil || s.q == nil {
 		return nil, apperrors.ErrUnavailable
@@ -588,8 +553,6 @@ func reportActionForTransition(previous, current string) string {
 	return "report_update"
 }
 
-// createReportAudit records actor when a signed-in app user caused the event;
-// admin actions pass nil.
 func createReportAudit(ctx context.Context, q *db.Queries, actor *uuid.UUID, report *db.Report, action string) error {
 	if q == nil || report == nil || action == "" {
 		return apperrors.ErrBadRequest

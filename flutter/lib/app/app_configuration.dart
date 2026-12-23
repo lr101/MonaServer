@@ -1,4 +1,3 @@
-/// A safe error: never retains the rejected value, which may contain secrets.
 class AppConfigurationException implements Exception {
   const AppConfigurationException();
 

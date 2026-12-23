@@ -14,8 +14,6 @@ const _pinSize = Size(
   CustomMarkerContent.markerHeight,
 );
 
-/// A non-square, high-contrast picture so fit, zoom and clipping mistakes
-/// show up as pixel differences.
 ui.Image _groupImage() {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -41,8 +39,6 @@ Future<Uint8List> _pixels(ui.Image image) async {
   return data!.buffer.asUint8List();
 }
 
-/// Mean absolute channel difference (0–255) and share of pixels that differ
-/// by more than a quarter of the range in any channel.
 Future<(double, double)> _difference(ui.Image a, ui.Image b) async {
   expect(a.width, b.width);
   expect(a.height, b.height);
@@ -121,7 +117,6 @@ void main() {
         tester,
       ) async {
         final groupImage = _groupImage();
-        // Leave room for the shadow, like the bitmap margin.
         const margin = MapMarkerBitmaps.pinMargin;
         final canvasSize = Size(
           _pinSize.width + margin * 2,

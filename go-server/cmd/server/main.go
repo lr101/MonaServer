@@ -198,7 +198,6 @@ func newMailService(cfg *config.Config) *service.Email {
 	return service.NewEmail(cfg, nil)
 }
 
-// decodeKey accepts key material as hex, base64, or raw bytes.
 func decodeKey(raw string) []byte {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -230,7 +229,6 @@ func newReportServiceConfig(cfg *config.Config) (service.ReportServiceConfig, er
 	return reportConfig, nil
 }
 
-// registerRoutes registers controller routes into r, filtered by predicate on the pattern.
 func registerRoutes(r chi.Router, ctrl genserver.Router, pred func(string) bool) {
 	for _, route := range ctrl.OrderedRoutes() {
 		if pred(route.Pattern) {
@@ -248,8 +246,6 @@ func consumerCORS() func(http.Handler) http.Handler {
 	})
 }
 
-// registerV3Routes installs the public email-login surface behind its feature
-// flag. Admin routes are never registered here; see newAdminRouter.
 func registerV3Routes(r chi.Router, cfg *config.Config, tok *token.Helper, lookup middleware.UserLookup, emailLogin *service.EmailLogin, emailSecurity *service.AccountSecurity, recovery *service.AccountRecovery) {
 	publicAuthCtrl := genserver.NewPublicAuthAPIController(handler.NewPublicAuthServicer(emailLogin, recovery), genserver.WithPublicAuthAPIErrorHandler(handler.PublicAuthV3ErrorHandler))
 	sessionAuthCtrl := genserver.NewSessionAuthAPIController(handler.NewSessionAuthServicer(emailSecurity), genserver.WithSessionAuthAPIErrorHandler(handler.PublicAuthV3ErrorHandler))
@@ -270,7 +266,6 @@ func registerV3Routes(r chi.Router, cfg *config.Config, tok *token.Helper, looku
 		registerRoutes(r, publicAuthCtrl, func(pattern string) bool { return !isRecoveryRoute(pattern) })
 	})
 
-	// Own-session revoke uses a consumer Bearer credential.
 	r.Group(func(r chi.Router) {
 		r.Use(v3FeatureFlag(cfg.PublicEmailLogin))
 		r.Use(middleware.JWT(tok, lookup))
@@ -441,12 +436,6 @@ func must(err error, context string) {
 	}
 }
 
-// requestLogger logs method, path, status code, and duration for every request.
-// Legacy action links carry their bearer-equivalent secret in the path. Keep
-// the public route shape while replacing that segment before structured logs
-// are emitted. Reverse proxies should apply the same rules to
-// /public/recover/*, /public/delete-account/* (except /code), and
-// /public/email-confirmation/* before forwarding access logs.
 func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

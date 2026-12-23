@@ -441,27 +441,13 @@ final class PinGroupServiceFamily extends $Family
   String toString() => r'pinGroupServiceProvider';
 }
 
-/// Locally known group pins, including unsent drafts, for live displays such
-/// as the map and feed. A failed server refresh must not hide them: the
-/// refresh error stays visible through [pinGroupServiceProvider] for views
-/// that present group totals.
-
 @ProviderFor(pinGroupLocalPins)
 final pinGroupLocalPinsProvider = PinGroupLocalPinsFamily._();
-
-/// Locally known group pins, including unsent drafts, for live displays such
-/// as the map and feed. A failed server refresh must not hide them: the
-/// refresh error stays visible through [pinGroupServiceProvider] for views
-/// that present group totals.
 
 final class PinGroupLocalPinsProvider
     extends
         $FunctionalProvider<List<PinEntity>, List<PinEntity>, List<PinEntity>>
     with $Provider<List<PinEntity>> {
-  /// Locally known group pins, including unsent drafts, for live displays such
-  /// as the map and feed. A failed server refresh must not hide them: the
-  /// refresh error stays visible through [pinGroupServiceProvider] for views
-  /// that present group totals.
   PinGroupLocalPinsProvider._({
     required PinGroupLocalPinsFamily super.from,
     required String super.argument,
@@ -515,11 +501,6 @@ final class PinGroupLocalPinsProvider
 
 String _$pinGroupLocalPinsHash() => r'5b1fb0d5ed29ce252d25e2a259e15a3c93457a41';
 
-/// Locally known group pins, including unsent drafts, for live displays such
-/// as the map and feed. A failed server refresh must not hide them: the
-/// refresh error stays visible through [pinGroupServiceProvider] for views
-/// that present group totals.
-
 final class PinGroupLocalPinsFamily extends $Family
     with $FunctionalFamilyOverride<List<PinEntity>, String> {
   PinGroupLocalPinsFamily._()
@@ -530,11 +511,6 @@ final class PinGroupLocalPinsFamily extends $Family
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
-
-  /// Locally known group pins, including unsent drafts, for live displays such
-  /// as the map and feed. A failed server refresh must not hide them: the
-  /// refresh error stays visible through [pinGroupServiceProvider] for views
-  /// that present group totals.
 
   PinGroupLocalPinsProvider call(String groupId) =>
       PinGroupLocalPinsProvider._(argument: groupId, from: this);

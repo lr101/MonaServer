@@ -195,8 +195,6 @@ func TestAccountRecoveryRejectsChangedOrBlockedEmail(t *testing.T) {
 	if err != nil {
 		t.Fatalf("issue: %v", err)
 	}
-	// ChangeUserEmail intentionally rejects restricted accounts. Simulate the
-	// post-issuance mutation used by an integration race and block the claim.
 	if _, err := q.Pool().Exec(ctx, `UPDATE email_login_claims SET state = 'blocked', owner_user_id = NULL, is_ambiguous = TRUE WHERE canonical_email = $1`, email); err != nil {
 		t.Fatalf("block claim: %v", err)
 	}

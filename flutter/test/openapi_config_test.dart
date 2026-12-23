@@ -314,7 +314,6 @@ void main() {
           onDone: finished.complete,
         );
 
-        // Queue bytes before closure, without yielding to the wrapper's listener.
         body.add([42]);
         if (sourceCompletes) unawaited(body.close());
         closed = true;
@@ -649,7 +648,6 @@ void main() {
       expect(refreshes, 0);
       expect(manager.accessToken, validJwt);
 
-      // Within 30s of expiry, refresh runs automatically.
       currentTime = now.add(const Duration(minutes: 9, seconds: 45));
       expect(manager.needsRefresh, isTrue);
       await manager.refresh();

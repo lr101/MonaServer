@@ -93,7 +93,6 @@ void main() {
         expect(await container.read(provider.future), isEmpty);
         first.close();
         await container.pump();
-        // Losing a membership is one way for the loaded gallery to go stale.
         await owner.removeGroup('group');
         fetch = (_, _) async => GalleryPhotoPage(
           items: [
@@ -148,8 +147,6 @@ void main() {
           'update',
           'place',
         ]);
-        // A loaded gallery is not flagged for a transient refresh failure;
-        // the UI keeps the complete grid without an error banner.
         expect(owner.gallery(scope).error, isNull);
         expect(container.read(provider).hasError, isFalse);
         fail = false;
@@ -362,12 +359,9 @@ void main() {
       );
     };
 
-    // Simulate a failed refresh while cached entries already exist in DB.
     await owner.refreshGallery(scope);
     expect(owner.gallery(scope).error, isA<ApiException>());
 
-    // Freshly mounting the provider must still expose the cached entries
-    // (hasValue == true) rather than hiding them behind a full-screen error.
     final provider = userPinEntriesProvider('author');
     final sub = container.listen(provider, (_, _) {});
     addTearDown(sub.close);
@@ -377,7 +371,6 @@ void main() {
     expect(state.hasValue, isTrue);
     expect(state.value!.map((entry) => entry.entryId), ['place']);
 
-    // Retrying must immediately clear the stale error while the request is in flight.
     pendingRetry = Completer<GalleryPhotoPage>();
     fail = false;
     final retryFuture = owner.refreshGallery(scope);

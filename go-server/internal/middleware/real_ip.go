@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-// TrustedRealIP normalizes RemoteAddr only when the direct peer is in the
-// configured proxy networks. Forwarded headers from an untrusted peer are
-// ignored, so an attacker cannot choose the per-IP authentication quota key.
-// TRUSTED_PROXY_CIDRS is a comma-separated list of CIDR blocks.
 func TrustedRealIP(cidrs string) func(http.Handler) http.Handler {
 	trusted := parseTrustedNetworks(cidrs)
 	return func(next http.Handler) http.Handler {
@@ -68,9 +64,6 @@ func remoteHost(remote string) string {
 }
 
 func forwardedClientIP(r *http.Request, trusted []*net.IPNet) string {
-	// X-Forwarded-For is a right-to-left chain. Select the first valid address
-	// that is not itself a configured trusted proxy; malformed values cause us
-	// to fall back to the direct peer instead of trusting attacker input.
 	xForwardedFor := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
 	if xForwardedFor == "" {
 		if ip := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); ip != nil {

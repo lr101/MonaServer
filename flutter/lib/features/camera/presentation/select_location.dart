@@ -78,7 +78,6 @@ class _SelectLocationState extends ConsumerState<SelectLocation> {
               child: Card(
                 child: Stack(
                   children: [
-                    // Flutter Map widget
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: FlutterMap(
@@ -102,7 +101,6 @@ class _SelectLocationState extends ConsumerState<SelectLocation> {
                         ],
                       ),
                     ),
-                    // Center Pin Icon
                     Center(
                       child: SizedBox(
                         width: 40,

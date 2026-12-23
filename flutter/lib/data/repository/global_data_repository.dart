@@ -66,8 +66,6 @@ class GlobalDataRepository {
   static const String orderKey = "orderKey";
   static const String langKey = "langKey";
   static const String expandKey = "expandKey";
-  // Versioned: cache clears in earlier releases kept the old watermark although
-  // the data was gone. A new key makes those installations sync fully once.
   static const String lastSeenKey = "lastSeenKeyV2";
   static const String groupPinSyncPrefix = 'groupPinSync:';
   static const String bootstrapAchievementsPrefix =
@@ -135,8 +133,6 @@ class GlobalDataRepository {
 
   Future<void> expireSession() async {
     final storage = ref.read(secureStorageProvider);
-    // Either persisted signal prevents rejected credentials being restored.
-    // Attempt both writes even if one store is temporarily unavailable.
     await Future.wait([
       requirePreferenceWrite(sharedPreferences.setBool(sessionExpired, true)),
       storage.delete(key: tokenKey),
@@ -147,8 +143,7 @@ class GlobalDataRepository {
   Future<void> logout() async {
     final storage = ref.read(secureStorageProvider);
     Future<void> clearPreferences() async {
-      // SharedPreferences updates its in-memory map even when a platform write
-      // fails. Reload durable keys so a retry cannot overlook a failed removal.
+      // External: SharedPreferences updates memory even when the platform write fails, so reload before retrying a removal.
       await sharedPreferences.reload();
       await Future.wait([
         for (final key in sharedPreferences.getKeys())
@@ -173,8 +168,7 @@ class GlobalDataRepository {
     String? accessToken,
   }) async {
     final storage = ref.watch(secureStorageProvider);
-    // Write sequentially so flutter_secure_storage_web initializes its shared
-    // WebCrypto key once on the first write instead of racing across writes.
+    // External: flutter_secure_storage_web creates its key on the first write and races when writes overlap.
     await storage.write(key: usernameKey, value: username);
     await storage.write(key: userIdKey, value: userId);
     await storage.write(key: tokenKey, value: token);

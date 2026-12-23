@@ -12,7 +12,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'achievement_provider.g.dart';
 
-/// Reads earned achievements for another user's public profile.
 final publicUserAchievementsProvider =
     FutureProvider.family<List<UserAchievementsDtoInner>, String>((
       ref,

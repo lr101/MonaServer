@@ -1,5 +1,3 @@
--- Ranking and map queries (PostGIS).
-
 -- name: GetUserRanking :many
 SELECT post.creator_id, u.username, u.description, u.selected_batch_color,
        COUNT(post.creator_id)::int AS points,

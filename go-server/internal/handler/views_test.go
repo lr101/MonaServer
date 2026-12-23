@@ -62,8 +62,6 @@ func TestRecoverPasswordViewDoesNotGrantBearerJWT(t *testing.T) {
 	if _, err := security.ContainAccount(context.Background(), service.ContainmentRequest{AccountID: pair.UserID, Reason: "legacy view setup"}); err != nil {
 		t.Fatalf("contain account: %v", err)
 	}
-	// A legacy URL may still be present in an old database row. The adapter
-	// must bind it to the current restricted generation before rendering.
 	if err := q.SetUserResetPasswordUrl(context.Background(), pair.UserID, legacyURL, time.Now().Add(time.Minute)); err != nil {
 		t.Fatalf("set reset URL: %v", err)
 	}

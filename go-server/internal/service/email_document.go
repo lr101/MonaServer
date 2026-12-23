@@ -9,19 +9,17 @@ import (
 	"github.com/wneessen/go-mail"
 )
 
-// The email palette follows the light color scheme of the app
-// (flutter/lib/util/theme/data/material_theme.dart).
 const (
-	emailPage       = "#F3F5F8" // surface
-	emailCard       = "#FFFFFF" // surfaceContainer
-	emailLine       = "#DCE2E9" // outlineVariant
-	emailText       = "#171C22" // onSurface
-	emailMuted      = "#525B66" // onSurfaceVariant
-	emailButton     = "#E88F1D" // primaryContainer, the filled button
-	emailButtonText = "#1F0E00" // onPrimaryContainer
-	emailAccent     = "#8A4B00" // primaryOnSurface
-	emailCode       = "#FFE9D8" // primary at 30% on white, the selected chip
-	emailCodeText   = "#422100" // onPrimary
+	emailPage       = "#F3F5F8"
+	emailCard       = "#FFFFFF"
+	emailLine       = "#DCE2E9"
+	emailText       = "#171C22"
+	emailMuted      = "#525B66"
+	emailButton     = "#E88F1D"
+	emailButtonText = "#1F0E00"
+	emailAccent     = "#8A4B00"
+	emailCode       = "#FFE9D8"
+	emailCodeText   = "#422100"
 )
 
 const emailLogoContentID = "stick-it-logo"
@@ -29,8 +27,6 @@ const emailLogoContentID = "stick-it-logo"
 //go:embed assets/email-logo.png
 var emailLogo []byte
 
-// EmailDocument is the structured content of one email. It holds plain text
-// only: the shared layout escapes every value, so no caller can add markup.
 type EmailDocument struct {
 	Heading string       `json:"heading"`
 	Blocks  []EmailBlock `json:"blocks"`
@@ -40,22 +36,20 @@ type EmailBlockKind string
 
 const (
 	EmailParagraph  EmailBlockKind = "paragraph"
-	EmailNote       EmailBlockKind = "note"        // muted small print
-	EmailCode       EmailBlockKind = "code"        // one-time code on its own row
-	EmailButton     EmailBlockKind = "button"      // the main action
-	EmailLinkButton EmailBlockKind = "link_button" // an alternative to the main action
-	EmailFallback   EmailBlockKind = "fallback"    // the button's address, to copy
+	EmailNote       EmailBlockKind = "note"
+	EmailCode       EmailBlockKind = "code"
+	EmailButton     EmailBlockKind = "button"
+	EmailLinkButton EmailBlockKind = "link_button"
+	EmailFallback   EmailBlockKind = "fallback"
 )
 
 type EmailBlock struct {
-	Kind EmailBlockKind `json:"kind"`
-	Text string         `json:"text,omitempty"`
-	URL  string         `json:"url,omitempty"`
-	// Inlines replaces Text in paragraphs that contain a code or link.
-	Inlines []EmailInline `json:"inlines,omitempty"`
+	Kind    EmailBlockKind `json:"kind"`
+	Text    string         `json:"text,omitempty"`
+	URL     string         `json:"url,omitempty"`
+	Inlines []EmailInline  `json:"inlines,omitempty"`
 }
 
-// EmailInline is a run of text, a one-time code, or a link when URL is set.
 type EmailInline struct {
 	Text string `json:"text"`
 	Code bool   `json:"code,omitempty"`
@@ -69,11 +63,8 @@ func (b EmailBlock) Content() []EmailInline {
 	return []EmailInline{{Text: b.Text}}
 }
 
-// Lines lets the layout keep line breaks inside a run of text.
 func (i EmailInline) Lines() []string { return strings.Split(i.Text, "\n") }
 
-// Preheader is the hidden text mail apps show next to the subject. Codes are
-// left out so they do not appear in notifications because of it.
 func (d EmailDocument) Preheader() string {
 	const limit = 120
 	var words []string
@@ -94,12 +85,11 @@ func (d EmailDocument) Preheader() string {
 	return string(text)
 }
 
-// PlainText is the text alternative for clients that do not show HTML.
 func (d EmailDocument) PlainText() string {
 	var parts []string
 	for _, block := range d.Blocks {
 		switch block.Kind {
-		case EmailFallback: // the button already prints its address
+		case EmailFallback:
 		case EmailButton, EmailLinkButton:
 			parts = append(parts, block.Text+":\n"+block.URL)
 		default:
@@ -116,7 +106,6 @@ func (d EmailDocument) PlainText() string {
 	return strings.Join(parts, "\n\n")
 }
 
-// textDocument lays out plain text, with blank lines separating paragraphs.
 func textDocument(heading, text string) EmailDocument {
 	document := EmailDocument{Heading: heading}
 	for _, paragraph := range splitParagraphs(text) {
@@ -150,8 +139,7 @@ func (d EmailDocument) HTML() (string, error) {
 	return output.String(), nil
 }
 
-// setEmailBody adds the text and HTML versions, and the logo when the HTML
-// uses it. The logo travels with the email because mail apps block remote images.
+// External: mail apps block remote images, so the logo is attached.
 func setEmailBody(message *mail.Msg, text, htmlBody string) error {
 	if text == "" {
 		message.SetBodyString(mail.TypeTextHTML, htmlBody)
@@ -175,12 +163,7 @@ var emailColors = strings.NewReplacer(
 	"$font", "Signika,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
 )
 
-// Mail apps ignore most stylesheets, so the layout uses tables and inline
-// styles. The mso comments give Outlook on Windows a fixed width, because it
-// does not support max-width.
-//
-// The admin email editor previews this layout. After changing it, run
-// go test ./internal/service -run TestAdminEmailPreview -update
+// External: mail apps ignore most stylesheets, and Outlook on Windows ignores max-width, hence tables, inline styles and mso comments.
 var emailLayout = template.Must(template.New("email").Funcs(template.FuncMap{
 	"outlookStart": func() template.HTML {
 		return `<!--[if mso]><table role="presentation" width="560" align="center" cellpadding="0" cellspacing="0"><tr><td><![endif]-->`

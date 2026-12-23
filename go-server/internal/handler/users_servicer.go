@@ -12,7 +12,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// UsersServicer implements genserver.UsersAPIServicer.
 type UsersServicer struct {
 	user  *service.User
 	guard *service.Guard
@@ -206,8 +205,6 @@ func (s *UsersServicer) GetUserAchievements(ctx context.Context, userID string) 
 	dtos := make([]genserver.UserAchievementsDtoInner, 0, len(items))
 	for _, a := range items {
 		if !isOwner {
-			// Public profiles show earned achievements only. Hide live activity
-			// progress and reward details from other users.
 			dtos = append(dtos, genserver.UserAchievementsDtoInner{
 				AchievementId:  a.ID,
 				Name:           a.Name,

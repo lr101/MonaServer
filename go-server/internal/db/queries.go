@@ -1,6 +1,3 @@
-// Package db provides a thin, idiomatic-Go facade over the sqlc-generated
-// queries in internal/gen/db (dbgen). All raw SQL lives in queries/*.sql; this
-// file is pure type plumbing — no SQL strings.
 package db
 
 import (
@@ -21,14 +18,9 @@ type Queries struct {
 	pool   *pgxpool.Pool
 	runner dbgen.DBTX
 	g      *dbgen.Queries
-	// inTx is true for a facade backed by a caller-owned transaction.  Methods
-	// that need an atomic claim/security update can start a transaction only at
-	// the outer edge and never accidentally nest one.
-	inTx bool
+	inTx   bool
 }
 
-// ClaimPinCreate serializes retries for one caller and key in the caller's
-// transaction. A committed row always has a pin ID.
 func (q *Queries) ClaimPinCreate(ctx context.Context, callerID, key uuid.UUID, hash []byte) (*uuid.UUID, []byte, error) {
 	inserted, err := q.g.ClaimPinCreateIdempotency(ctx, dbgen.ClaimPinCreateIdempotencyParams{
 		CallerID: pgUUID(callerID), IdempotencyKey: pgUUID(key), RequestHash: hash,
@@ -65,8 +57,6 @@ func New(pool *pgxpool.Pool) *Queries {
 	return &Queries{pool: pool, runner: pool, g: dbgen.New(pool)}
 }
 
-// Pool returns the root connection pool.  A transaction facade deliberately
-// has no pool so callbacks cannot escape their caller-owned transaction.
 func (q *Queries) Pool() *pgxpool.Pool {
 	if q.inTx {
 		return nil
@@ -89,8 +79,6 @@ func (q *Queries) InTx(ctx context.Context, fn func(*Queries) error) error {
 	}
 	return tx.Commit(ctx)
 }
-
-// ---- conversion helpers ----
 
 func pgUUID(id uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: id, Valid: true} }
 func pgUUIDPtr(id *uuid.UUID) pgtype.UUID {
@@ -134,8 +122,6 @@ func goTZ(p pgtype.Timestamptz) *time.Time {
 	v := p.Time
 	return &v
 }
-
-// ---- Users ----
 
 type User struct {
 	ID                      uuid.UUID
@@ -240,7 +226,6 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (*User
 	if err != nil {
 		return nil, err
 	}
-	// reuse converter by copying into the wider row shape
 	return &User{
 		ID:                      goUUID(row.ID),
 		Username:                row.Username.String,
@@ -424,8 +409,6 @@ func (q *Queries) ConfirmUserEmail(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// ---- Refresh tokens ----
-
 func (q *Queries) CreateRefreshToken(ctx context.Context, userID uuid.UUID) (uuid.UUID, error) {
 	tok := uuid.New()
 	err := q.g.CreateRefreshToken(ctx, dbgen.CreateRefreshTokenParams{
@@ -460,8 +443,6 @@ func (q *Queries) DeleteRefreshToken(ctx context.Context, token uuid.UUID) error
 func (q *Queries) InvalidateUserTokens(ctx context.Context, userID uuid.UUID) error {
 	return q.g.InvalidateUserTokens(ctx, pgUUID(userID))
 }
-
-// ---- Groups ----
 
 type Group struct {
 	ID           uuid.UUID
@@ -619,7 +600,7 @@ type GroupSearch struct {
 	Search       *string
 	UpdatedAfter *time.Time
 	UserID       *uuid.UUID
-	WithUser     *bool // nil = any; true = only user's; false = only not-user's
+	WithUser     *bool
 	Limit        int32
 	Offset       int32
 }
@@ -735,15 +716,12 @@ const (
 	DeletedEntityUser
 )
 
-// LogDeletion records an entity removal for incremental sync clients.
 func (q *Queries) LogDeletion(ctx context.Context, entityType int16, id uuid.UUID) error {
 	return q.g.LogDeletion(ctx, dbgen.LogDeletionParams{
 		DeletedEntityType: entityType,
 		DeletedEntityID:   pgUUID(id),
 	})
 }
-
-// ---- Members ----
 
 func (q *Queries) AddMember(ctx context.Context, groupID, userID uuid.UUID) error {
 	return q.g.AddMember(ctx, dbgen.AddMemberParams{GroupID: pgUUID(groupID), UserID: pgUUID(userID)})
@@ -808,8 +786,6 @@ func (q *Queries) GetGroupRanking(ctx context.Context, groupID uuid.UUID) ([]Gro
 	}
 	return out, nil
 }
-
-// ---- Ranking / Map ----
 
 type UserRankingRow struct {
 	UserID             uuid.UUID
@@ -929,8 +905,6 @@ func (q *Queries) GetMapInfo(ctx context.Context, lat, lng float64) (*MapInfoRow
 	}, nil
 }
 
-// ---- Guards ----
-
 func (q *Queries) IsGroupAdmin(ctx context.Context, groupID, userID uuid.UUID) (bool, error) {
 	return q.g.IsGroupAdmin(ctx, dbgen.IsGroupAdminParams{ID: pgUUID(groupID), AdminID: pgUUID(userID)})
 }
@@ -949,8 +923,6 @@ func (q *Queries) IsPinGroupAdmin(ctx context.Context, pinID, userID uuid.UUID) 
 func (q *Queries) IsPinPublicOrMember(ctx context.Context, pinID, userID uuid.UUID) (bool, error) {
 	return q.g.IsPinPublicOrMember(ctx, dbgen.IsPinPublicOrMemberParams{ID: pgUUID(pinID), UserID: pgUUID(userID)})
 }
-
-// ---- Pins ----
 
 type Pin struct {
 	ID              uuid.UUID
@@ -1384,8 +1356,6 @@ func (q *Queries) FindBoundaryForPoint(ctx context.Context, lat, lng float64) (*
 	return &u, nil
 }
 
-// ---- Likes ----
-
 type UserLikedPin struct {
 	PinID   uuid.UUID
 	PhotoID uuid.UUID
@@ -1405,7 +1375,6 @@ func (q *Queries) GetLikeByUserAndPin(ctx context.Context, userID, photoID uuid.
 	return &LikeFlags{LikeAll: row.LikeAll}, nil
 }
 
-// PinIDForLikeTarget accepts an original pin ID or an update photo ID.
 func (q *Queries) PinIDForLikeTarget(ctx context.Context, targetID uuid.UUID) (uuid.UUID, error) {
 	if pinID, err := q.g.GetPinIDForPhoto(ctx, pgUUID(targetID)); err == nil {
 		return goUUID(pinID), nil
@@ -1456,8 +1425,6 @@ func (q *Queries) ListUserLikedPins(ctx context.Context, userID uuid.UUID) ([]Us
 	}
 	return out, nil
 }
-
-// ---- Seasons ----
 
 func (q *Queries) GetMaxSeasonNumber(ctx context.Context) (int, error) {
 	n, err := q.g.GetMaxSeasonNumber(ctx)
@@ -1557,8 +1524,6 @@ func (q *Queries) GetBestGroupSeasonsByGroupIDs(ctx context.Context, groupIDs []
 	return out, nil
 }
 
-// ---- Notifications ----
-
 type NotificationTarget struct {
 	UserID        uuid.UUID
 	FirebaseToken string
@@ -1580,8 +1545,6 @@ func (q *Queries) FindUsersWithNewPins(ctx context.Context) ([]NotificationTarge
 	}
 	return out, nil
 }
-
-// ---- Achievements ----
 
 type UserAchievement struct {
 	AchievementID int32

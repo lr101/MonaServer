@@ -8,8 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import 'package:uuid/uuid.dart';
 
-/// Attempts are thumbnail, full fallback, renewed thumbnail, renewed full.
-/// Bytes, download deduplication and decoding belong to the image package.
 typedef PinImageRequest = ({
   String pinId,
   String? photoId,
@@ -24,8 +22,6 @@ class PinImageSource {
   final String cacheKey;
 }
 
-/// Shared URL policy for web and native clients. No database or byte I/O is
-/// needed to display an image whose URL has already arrived with metadata.
 class PinImageSources {
   PinImageSources({
     required this.registry,
@@ -51,8 +47,6 @@ class PinImageSources {
       final cacheId = request.photoId == null
           ? request.pinId
           : 'photo:${request.pinId}:${request.photoId}';
-      // A neighbouring display may already have renewed this photo. Prefer
-      // its shared URL to the older snapshot retained by a grid entry.
       final supplied = small ? request.thumbnailUrl : request.imageUrl;
       final freshSupplied =
           supplied != null &&
@@ -224,18 +218,12 @@ class PinImageSources {
       }
     }
     if (url == null || url.isEmpty) return null;
-    // A signed URL rotation is metadata, not new pixels. The object path
-    // changes when an image is replaced; signatures only change its query.
     return _source(url);
   }
 }
 
 final imageSessionNamespaceProvider = Provider<String>((ref) {
   final session = watchSession(ref);
-  // Persisted logins reuse native disk entries across restarts. A new login
-  // gets a different namespace; credentials never appear in cache keys.
-  // Bump the version prefix when server-side thumbnail normalization changes
-  // so clients re-fetch regenerated thumbnails instead of serving stale bytes.
   return session.userId != null && session.refreshToken != null
       ? sha256
             .convert(

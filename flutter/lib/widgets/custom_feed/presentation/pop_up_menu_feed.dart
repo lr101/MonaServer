@@ -24,7 +24,6 @@ class PopUpMenuFeed extends ConsumerWidget {
   final VoidCallback? onDownloadPhoto;
   final VoidCallback? onCopyCoordinates;
 
-  /// Closes the current route stack and focuses the pin on the Map tab.
   final VoidCallback? onShowOnMap;
   final bool isDownloadingPhoto;
   final String tooltip;

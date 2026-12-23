@@ -110,7 +110,6 @@ func toTokenResponseDto(p *service.TokenPair) genserver.TokenResponseDto {
 	}
 }
 
-// serviceErrResp converts a service/domain error to the tagged server's plain-text response.
 func serviceErrResp(ctx context.Context, err error) genserver.ImplResponse {
 	status := apperrors.HTTPStatus(err)
 	if status >= 500 {
@@ -123,12 +122,10 @@ func serviceErrResp(ctx context.Context, err error) genserver.ImplResponse {
 	return genserver.Response(status, []byte(apperrors.Message(err)))
 }
 
-// ctxUserID extracts the authenticated user's UUID from context.
 func ctxUserID(ctx context.Context) (uuid.UUID, bool) {
 	return middleware.UserID(ctx)
 }
 
-// ctxIsAdmin reports whether the authenticated caller has the ADMIN role.
 func ctxIsAdmin(ctx context.Context) bool {
 	return middleware.Role(ctx) == middleware.RoleAdmin
 }

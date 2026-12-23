@@ -1,6 +1,3 @@
--- Content-only campaign persistence. Campaigns have no audience, provider,
--- queue, recipient, or delivery state in this release.
-
 -- name: CreateCampaign :one
 INSERT INTO campaigns (id, name, channel, subject, title, body, status, created_by_user_id)
 VALUES (

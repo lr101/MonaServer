@@ -9,7 +9,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// RankingServicer implements genserver.RankingAPIServicer.
 type RankingServicer struct {
 	svc *service.Ranking
 }

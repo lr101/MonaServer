@@ -166,7 +166,6 @@ func (q *Queries) GetMapInfo(ctx context.Context, arg GetMapInfoParams) (GetMapI
 }
 
 const getUserRanking = `-- name: GetUserRanking :many
-
 SELECT post.creator_id, u.username, u.description, u.selected_batch_color,
        COUNT(post.creator_id)::int AS points,
        ua.achievement_id
@@ -212,7 +211,6 @@ type GetUserRankingRow struct {
 	AchievementID      pgtype.Int4 `json:"achievement_id"`
 }
 
-// Ranking and map queries (PostGIS).
 func (q *Queries) GetUserRanking(ctx context.Context, arg GetUserRankingParams) ([]GetUserRankingRow, error) {
 	rows, err := q.db.Query(ctx, getUserRanking,
 		arg.Gid0,

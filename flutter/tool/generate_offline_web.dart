@@ -3,19 +3,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-/// Build identifier served without caching; see [generateOfflineWeb].
 const versionFile = 'app-version.json';
 
-/// Page-side update protocol injected into the release `index.html`.
-///
-/// The page reads [versionFile] with a unique URL, so no HTTP cache between
-/// browser and server can hide a deployment, and registers the worker under
-/// `offline-sw.js?v=<build>`. A changed URL makes the browser install the new
-/// worker even if an intermediary still holds the old script. The installed
-/// worker waits until the app is safe to replace: before Flutter draws its
-/// first frame, or while the page is hidden. While the app is visible, it
-/// offers the reload in a popup through `window.__stickItAppUpdate` instead.
-/// Activation then reloads every open page onto the new build.
 const _registrationScript = r'''
 (function () {
   if (!('serviceWorker' in navigator)) return;
@@ -124,11 +113,6 @@ const _registrationScript = r'''
 })();
 ''';
 
-/// Writes a service worker for the exact Flutter release bundle in [build].
-///
-/// The worker caches every file of this build under a content-derived version
-/// and verifies each file's SHA-256 while installing, so a stale copy from any
-/// intermediate cache cannot mix builds. [versionFile] publishes that version.
 Future<void> generateOfflineWeb(Directory build, {File? workerTemplate}) async {
   final index = File('${build.path}/index.html');
   final source = await index.readAsString();
@@ -193,7 +177,6 @@ Future<void> generateOfflineWeb(Directory build, {File? workerTemplate}) async {
         jsonEncode({for (final path in paths) path: assets[path]}),
       );
   await File('${build.path}/offline-sw.js').writeAsString(worker);
-  // Open pages poll this uncached file to learn about a newer deployment.
   await File('${build.path}/$versionFile')
       .writeAsString('${jsonEncode({'version': version})}\n');
 }

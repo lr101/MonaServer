@@ -11,12 +11,27 @@ import 'package:buff_lisa/widgets/custom_marker/presentation/map_marker_bitmaps.
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Grayscale filter applied to the group image of a pin marked gone.
 const ColorFilter pinGoneColorFilter = ColorFilter.matrix([
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0.2126, 0.7152, 0.0722, 0, 0, //
-  0, 0, 0, 1, 0, //
+  0.2126,
+  0.7152,
+  0.0722,
+  0,
+  0,
+  0.2126,
+  0.7152,
+  0.0722,
+  0,
+  0,
+  0.2126,
+  0.7152,
+  0.0722,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  0,
 ]);
 
 String pinMarkerSemanticsLabel({
@@ -88,7 +103,6 @@ class PinMarkerImage extends StatelessWidget {
           final overlayDiameter = headDiameter * .64;
           final overlayLeft = (width - overlayDiameter) / 2;
           final overlayTop = headCenterY - overlayDiameter / 2;
-          // Keep round markers framed like the round group profile image.
           final markerImage = resolvedDesign.shape == 'circle'
               ? Stack(
                   fit: StackFit.expand,
@@ -105,7 +119,6 @@ class PinMarkerImage extends StatelessWidget {
                   scale: resolvedDesign.imageZoom,
                   child: pinImage,
                 );
-          // Keep preview bounds from stretching the canvas beyond this geometry.
           return Align(
             widthFactor: 1,
             heightFactor: 1,
@@ -225,8 +238,6 @@ class _CustomMarkerContentState extends ConsumerState<CustomMarkerContent> {
     final Uint8List imageBytes =
         ref.watch(groupProfilePictureSmallByIdProvider(pinDto.groupId)).value ??
         ref.read(defaultErrorImageProvider);
-    // Dense maps repaint every visible marker on each pan/zoom frame, so draw
-    // a cached bitmap once the group image is decoded.
     final bitmap = MapMarkerBitmaps.pin(
       imageBytes: imageBytes,
       design: design,

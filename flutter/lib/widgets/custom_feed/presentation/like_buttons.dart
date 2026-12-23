@@ -30,13 +30,11 @@ class FeedCardSubtitle extends ConsumerWidget {
     final theme = Theme.of(context);
     final pinLike = ref.watch(likeServiceProvider(pin.entryId));
     final userId = ref.watch(globalDataServiceProvider).userId;
-    // Watch the group data to display the name
     final groupAsync = ref.watch(groupMetadataProvider(pin.groupId));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. ACTION ROW (Likes, etc.)
         Row(
           children: [
             LikeButtonAnimated(
@@ -163,7 +161,6 @@ class FeedCardSubtitle extends ConsumerWidget {
                 ),
               ),
 
-              // Separator dot
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 child: Text(
@@ -180,14 +177,11 @@ class FeedCardSubtitle extends ConsumerWidget {
                 ),
               ),
 
-              // Time Ago
               Text(
                 _formatTimeAgo(pin.creationDate),
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: MediaQuery.sizeOf(context).width >= 720
-                      ? 14.5
-                      : 13,
+                  fontSize: MediaQuery.sizeOf(context).width >= 720 ? 14.5 : 13,
                 ),
               ),
             ],
@@ -204,7 +198,6 @@ class FeedCardSubtitle extends ConsumerWidget {
     );
   }
 
-  // Simple helper to format time like "2h", "5d"
   String _formatTimeAgo(DateTime date) {
     final diff = DateTime.now().difference(date);
     if (diff.inDays > 365) return "${(diff.inDays / 365).floor()}y";

@@ -4,13 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Index of the Profile destination in the main navigation.
 const int profileNavigationIndex = 4;
 
-/// Shows the signed-in user's profile from the navigation bar.
-///
-/// Any routes stacked above the home shell are closed first, so there is only
-/// ever one instance of the user's own profile.
 void openOwnProfile(
   BuildContext context,
   WidgetRef ref, {
@@ -26,8 +21,6 @@ void openOwnProfile(
   }
 }
 
-/// Opens [userId]'s profile: the navigation Profile tab for the signed-in
-/// user and the public profile route for everybody else.
 void openUserProfile(
   BuildContext context,
   WidgetRef ref, {

@@ -1,6 +1,3 @@
--- Aggregate dashboard counts. Windows are relative to the supplied instant so
--- every number in one response describes the same moment.
-
 -- name: GetAdminMetrics :one
 WITH bounds AS (
     SELECT sqlc.arg('now')::timestamptz AS now_at,

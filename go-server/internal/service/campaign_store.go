@@ -8,8 +8,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-// ProductionCampaignStore adapts the bounded campaign facade to the service
-// boundary. It does not add delivery behavior or any cross-resource work.
 type ProductionCampaignStore struct {
 	queries *db.Queries
 }

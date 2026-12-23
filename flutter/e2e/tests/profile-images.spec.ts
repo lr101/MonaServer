@@ -54,7 +54,6 @@ async function login(page: Page) {
   await semantics.focus();
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Sign in with password', exact: true }).click();
-  // The native autofill fields keep stable IDs across the auth-mode switch.
   await page.locator('#stick-it-login-password').waitFor();
   for (const [id, value] of [['username', data.username], ['password', data.password]]) {
     const input = page.locator(`#stick-it-login-${id}`);
@@ -174,7 +173,6 @@ test('group profile loads a complete gallery snapshot then fetches visible thumb
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
-    // Hold the group page's complete gallery snapshot until its grid is mounted.
     if (path === '/api/v2/gallery/photos' && url.searchParams.get('groupId') === data.groupId) {
       galleryPages++;
       await historyGate;
@@ -193,8 +191,6 @@ test('group profile loads a complete gallery snapshot then fetches visible thumb
     }
   });
   try {
-    // Gate any background group refresh as well as the page's initial read.
-    // This fixture uses a fresh browser context and isolated preview database.
     await login(page);
     await page.getByRole('tab', { name: 'Groups', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(data.groupName) }).click();
@@ -329,8 +325,6 @@ test('missing thumbnails fall back to full photos without renewing metadata', as
     await route.continue();
   });
   page.on('response', (response) => {
-    // Startup may resolve an original pin before its gallery metadata arrives.
-    // Missing update thumbnails already have full URLs and need no renewal.
     if (new URL(response.url()).pathname === '/api/v2/photos/resolve' &&
         response.request().postDataJSON().photoIds.some((id: string) => updateIds.has(id))) resolveCalls++;
     if (isPhoto(response.url()) && !new URL(response.url()).pathname.endsWith('.thumbnail.jpg') && response.status() === 200) {
@@ -442,7 +436,6 @@ test('profile update photo pixels survive opening details and returning', async 
   const tile = page.getByRole('tabpanel').getByRole('button').first();
   await expect(tile).toBeVisible();
   await expect.poll(() => loaded.size).toBeGreaterThan(0);
-  // Let the thumbnail finish its fade before comparing the displayed pixels.
   await page.waitForTimeout(800);
   const before = await tile.screenshot();
   expect(before.length, 'fixture photograph must be visible before navigation').toBeGreaterThan(2000);

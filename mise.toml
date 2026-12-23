@@ -115,10 +115,18 @@ run = ["node scripts/checks/unused.mjs", "bash scripts/checks/unused-go.sh"]
 description = "Fail when a Dockerfile or workflow pins another tool version than mise.toml"
 run = "node scripts/checks/versions.mjs"
 
+[tasks.check-comments]
+description = "Fail on comments that explain our own code"
+run = "node scripts/checks/comments.mjs"
+
+[tasks.fix-comments]
+description = "Remove comments that explain our own code"
+run = "node scripts/checks/comments.mjs --fix"
+
 [tasks.check-scripts]
 description = "Test the fixture seeder and the browser test helpers"
 run = ["node --test testdata/seed.test.mjs", "node --test flutter/e2e/test-data-path.test.js flutter/e2e/test-config.test.js flutter/e2e/static_server.test.mjs"]
 
 [tasks.check-repo]
 description = "Run the repository-wide checks that CI runs on every pull request"
-depends = ["check-unused", "check-versions", "check-scripts"]
+depends = ["check-unused", "check-versions", "check-comments", "check-scripts"]

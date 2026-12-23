@@ -11,7 +11,6 @@ AppDatabase driftRepo(Ref ref) {
   throw UnimplementedError();
 }
 
-/// Repositories use a disposable facade; cleanup uses the bootstrap database.
 final accountDatabaseProvider = Provider<AppDatabase>((ref) {
   final database = ref.watch(driftRepoProvider);
   final session = ref.watch(accountSessionProvider);
@@ -28,7 +27,6 @@ class AccountDatabase extends AppDatabase {
   final AccountSession session;
 }
 
-/// Capture this before an async gap when a service later reads other providers.
 bool Function() accountOperation(Ref ref) {
   final session = ref.read(accountSessionProvider);
   return () => session.isActive;

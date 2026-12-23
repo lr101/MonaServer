@@ -2,8 +2,6 @@ import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 import 'package:openapi/api.dart';
 
-/// Converts the generated public-auth client into the bounded email-login
-/// ports. Generated DTOs and transport details do not escape this boundary.
 class PublicAuthEmailLoginAdapter
     implements
         EmailLinkRequestPort,

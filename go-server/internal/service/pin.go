@@ -23,7 +23,6 @@ const CreatePinXP = 5
 const CreateGroupPinXP = 5
 const maxPinPhotoBytes = 8 << 20
 
-// PinObjectStore is the subset of the object service used by pin photos.
 type PinObjectStore interface {
 	Put(context.Context, string, []byte, string) error
 	Remove(context.Context, string) error
@@ -31,7 +30,6 @@ type PinObjectStore interface {
 	PresignedGet(context.Context, string) (string, error)
 }
 
-// Pin service — mirrors PinServiceImpl.
 type Pin struct {
 	q   *db.Queries
 	obj PinObjectStore
@@ -47,7 +45,6 @@ func NewPin(q *db.Queries, obj PinObjectStore) *Pin {
 	return &Pin{q: q, obj: obj}
 }
 
-// PinDTO is the shape returned by pin endpoints.
 type PinDTO struct {
 	ID            uuid.UUID  `json:"id"`
 	Latitude      float64    `json:"latitude"`
@@ -78,7 +75,6 @@ func (s *Pin) toDTO(ctx context.Context, p *db.Pin, withImage bool) *PinDTO {
 	return out
 }
 
-// CreatePinInput mirrors PinRequestDto.
 type CreatePinInput struct {
 	Latitude       float64    `json:"latitude"`
 	Longitude      float64    `json:"longitude"`
@@ -345,8 +341,6 @@ func (s *Pin) ImageURL(ctx context.Context, id uuid.UUID) (*string, error) {
 	return s.imageURLForKey(ctx, PinKey(id))
 }
 
-// ThumbnailImageURL returns the cached small preview, creating it on first
-// access for images stored before thumbnails were introduced.
 func (s *Pin) ThumbnailImageURL(ctx context.Context, id uuid.UUID) (*string, error) {
 	if s.obj == nil {
 		return nil, nil
@@ -364,8 +358,6 @@ func (s *Pin) ThumbnailImageURL(ctx context.Context, id uuid.UUID) (*string, err
 	return s.imageURLForKey(ctx, thumbnailKey)
 }
 
-// BackfillThumbnail creates a missing thumbnail for an existing pin image.
-// It returns (created, available), skipping pins deleted during the backfill.
 func (s *Pin) BackfillThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string) (created, available bool, err error) {
 	if s.obj == nil {
 		return false, false, nil
@@ -380,9 +372,6 @@ func (s *Pin) BackfillThumbnail(ctx context.Context, pinID uuid.UUID, imageKey s
 	return created, available, nil
 }
 
-// RegenerateThumbnail rebuilds the thumbnail for an existing pin image from its
-// stored original even when a thumbnail object already exists, returning the
-// refreshed thumbnail bytes alongside (created, regenerated, available).
 func (s *Pin) RegenerateThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string) (thumbnail []byte, created, regenerated, available bool, err error) {
 	if s.obj == nil {
 		return nil, false, false, false, nil
@@ -518,10 +507,6 @@ func (s *Pin) ensurePinThumbnail(ctx context.Context, pinID uuid.UUID, imageKey 
 	return thumbnail, available, created, nil
 }
 
-// ensureImageBlurhash backfills placeholders for images created before the
-// hash was stored on the pin. Failure is best-effort so thumbnail delivery
-// remains available when an old object is unreadable or the metadata update
-// cannot be saved.
 func (s *Pin) ensureImageBlurhash(ctx context.Context, id uuid.UUID, thumbnail []byte) {
 	if s.obj == nil {
 		return
@@ -549,8 +534,6 @@ func (s *Pin) LatestImageURL(ctx context.Context, id uuid.UUID) (*string, error)
 	return imageURL, err
 }
 
-// LatestImageAndBlurhash returns metadata for the same selected photo so
-// callers never display a placeholder generated from a different image.
 func (s *Pin) LatestImageAndBlurhash(ctx context.Context, id uuid.UUID) (*string, *string, error) {
 	photos, err := s.q.ListPinPhotos(ctx, id)
 	if err != nil {
@@ -782,9 +765,6 @@ func (s *Pin) photoDTO(ctx context.Context, photo db.PinPhoto) (*PinPhotoDTO, er
 	return s.photoDTOWithOptions(ctx, photo, nil, true)
 }
 
-// photoDTOFast signs URLs locally without performing synchronous S3 reads or
-// blurhash backfills, keeping bulk gallery and resolve endpoints fast and
-// immune to request timeouts on legacy rows with NULL image_blurhash.
 func (s *Pin) photoDTOFast(ctx context.Context, photo db.PinPhoto, fallbackBlurhash *string) (*PinPhotoDTO, error) {
 	return s.photoDTOWithOptions(ctx, photo, fallbackBlurhash, false)
 }

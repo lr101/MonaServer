@@ -851,7 +851,6 @@ void main() {
           registry.lookup(BatchReadKind.pinImage, 'photo:server-pin:update'),
           isNotNull,
         );
-        // No later gallery request can mask a missing purge by clearing metadata.
         f.api.galleryErrors[const PhotoScope(userId: 'alice')] = ApiException(
           503,
           'offline',

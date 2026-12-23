@@ -28,7 +28,6 @@ class _GroupImageFeedState extends ConsumerState<GroupImageFeed> {
   @override
   void initState() {
     super.initState();
-    // These links can address any photo, not only one on the first page.
     unawaited(
       ref
           .read(photoLibraryProvider)

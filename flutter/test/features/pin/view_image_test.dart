@@ -139,7 +139,6 @@ void main() {
 
       expect(findTooltip('Photo information'), findsNothing);
 
-      // The location preview expands into a navigable full-screen map.
       final preview = find.byType(ExpandablePinMapPreview);
       await tester.ensureVisible(preview);
       await tester.pumpAndSettle();

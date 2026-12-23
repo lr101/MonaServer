@@ -8,8 +8,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// AdminAuditServicer exposes the append-only audit projection. Redaction is
-// performed in the service before this adapter copies metadata into DTOs.
 type AdminAuditServicer struct {
 	audit *service.AdminAuditService
 }

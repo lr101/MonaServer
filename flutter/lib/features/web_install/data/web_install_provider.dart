@@ -24,8 +24,6 @@ final webInstallPreferencesProvider = Provider<SharedPreferences?>((ref) {
   try {
     return ref.watch(sharedPreferencesProvider);
   } catch (_) {
-    // Isolated widget tests often mount screens without overriding
-    // sharedPreferencesProvider; degrade to in-memory dismissal state.
     return null;
   }
 });
@@ -103,8 +101,7 @@ class WebInstallController extends Notifier<WebInstallState> {
       state = state.copyWith(
         isPrompting: false,
         isInstalled: bridge.isStandalone,
-        canPromptNativeInstall:
-            bridge.canPromptInstall && !bridge.isStandalone,
+        canPromptNativeInstall: bridge.canPromptInstall && !bridge.isStandalone,
       );
       return WebInstallOutcome.unavailable;
     }

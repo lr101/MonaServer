@@ -5,7 +5,6 @@ const subscribeToHash = (listener) => {
   return () => window.removeEventListener('hashchange', listener);
 };
 
-/** The hash route as [page, id]. */
 export function useRoute() {
   const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash);
   const [page = '', id = ''] = hash.replace(/^#\/?/, '').split('/');
@@ -14,7 +13,6 @@ export function useRoute() {
 
 export const go = (path) => { window.location.hash = `#/${path}`; };
 
-/** Loads data when a dependency changes. Results of superseded loads are dropped. */
 export function useLoad(load, dependencies) {
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const latest = useRef(0);
@@ -37,7 +35,6 @@ export function useLoad(load, dependencies) {
   return { ...state, reload, setData };
 }
 
-/** A cursor-paged list that restarts when a filter changes. */
 export function usePages(list, filters) {
   const key = JSON.stringify(filters);
   const first = useLoad(() => list(filters), [key]);
@@ -56,7 +53,6 @@ export function usePages(list, filters) {
   return { ...first, more, loadMore };
 }
 
-/** Runs one change at a time and keeps its result message. */
 export function useAction() {
   const [state, setState] = useState({ busy: false, notice: null, error: null });
   const run = async (operation, notice) => {

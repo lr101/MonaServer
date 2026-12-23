@@ -208,17 +208,14 @@ void main() {
       await tester.pump(const Duration(minutes: 2));
       expect(runs, 3);
 
-      // Backgrounding pauses periodic ticks.
       coordinator.setForeground(false);
       await tester.pump(const Duration(minutes: 6));
       expect(runs, 3);
 
-      // Returning to foreground re-arms periodic ticks.
       coordinator.setForeground(true);
       await tester.pump(const Duration(minutes: 2));
       expect(runs, 4);
 
-      // Going offline pauses periodic ticks; coming back online syncs immediately.
       await coordinator.setOnline(false);
       await tester.pump(const Duration(minutes: 6));
       expect(runs, 4);
@@ -246,11 +243,9 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(runs, 2);
 
-      // Retries are now exhausted.
       await tester.pump(const Duration(minutes: 5));
       expect(runs, 2);
 
-      // Platform reports offline, then internet comes back.
       await coordinator.setOnline(false);
       fail = false;
       await coordinator.setOnline(true);
@@ -277,18 +272,15 @@ void main() {
       await coordinator.setSession(Object());
       expect(runs, 1);
 
-      // Offline pin enqueued while app stays open.
       coordinator.setHasPendingUploads(true);
       await tester.pump(const Duration(seconds: 15));
       expect(runs, 2);
 
-      // Still pending -> backs off to 30s.
       await tester.pump(const Duration(seconds: 29));
       expect(runs, 2);
       await tester.pump(const Duration(seconds: 1));
       expect(runs, 3);
 
-      // Once outbox empties, pending retries stop.
       coordinator.setHasPendingUploads(false);
       await tester.pump(const Duration(minutes: 5));
       expect(runs, 3);

@@ -38,7 +38,6 @@ func (q *Queries) CountGalleryPins(ctx context.Context, arg CountGalleryPinsPara
 }
 
 const createPin = `-- name: CreatePin :exec
-
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,
                   title, description, creator_id, group_id, state_province_id,
                   image_blurhash)
@@ -58,7 +57,6 @@ type CreatePinParams struct {
 	ImageBlurhash   pgtype.Text        `json:"image_blurhash"`
 }
 
-// Pin queries.
 func (q *Queries) CreatePin(ctx context.Context, arg CreatePinParams) error {
 	_, err := q.db.Exec(ctx, createPin,
 		arg.ID,
@@ -248,8 +246,7 @@ type GalleryPhotosRow struct {
 	PinBlurhash         pgtype.Text        `json:"pin_blurhash"`
 }
 
-// List the needed columns: databases from the former Spring server can lack
-// unused legacy columns such as pins.image.
+// External: databases created by the former Spring server lack pins.image, so name the columns.
 func (q *Queries) GalleryPhotos(ctx context.Context, arg GalleryPhotosParams) ([]GalleryPhotosRow, error) {
 	rows, err := q.db.Query(ctx, galleryPhotos,
 		arg.CallerID,

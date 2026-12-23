@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Result of hit-testing [FastMapClusterLayer] at a local map point.
 sealed class MapClusterHit {
   const MapClusterHit();
 }
@@ -51,17 +50,6 @@ class _ResolvedGroupPinVisual {
   int get hashCode => Object.hash(design, identityHashCode(imageBytes));
 }
 
-/// High-performance single-canvas cluster & pin layer for [FlutterMap].
-///
-/// Draws every visible pin and cluster bubble in a single [CustomPaint] using
-/// pre-rendered device-resolution bitmaps from [MapMarkerBitmaps]. Unlike a
-/// widget-per-marker layer, panning and zooming mounts zero marker widgets,
-/// triggers zero per-pin Riverpod watches, and allocates zero per-marker
-/// opacity saveLayers.
-///
-/// Accessibility semantics are generated lazily through
-/// [CustomPainter.semanticsBuilder] only when Flutter's semantics tree is
-/// active.
 class FastMapClusterLayer extends ConsumerStatefulWidget {
   const FastMapClusterLayer({
     super.key,
@@ -76,9 +64,6 @@ class FastMapClusterLayer extends ConsumerStatefulWidget {
   final ValueChanged<PinEntity> onPinTap;
   final void Function(List<PinEntity> pins, LatLng center) onClusterTap;
 
-  /// Hit-tests visible clusters and pins at [localPosition] (in map viewport
-  /// coordinates) for [camera]. Cluster bubbles take precedence over pins in
-  /// reverse paint order so the visually topmost item wins.
   static MapClusterHit? hitTest({
     required PinClusterIndex clusterIndex,
     required String? selectedPinId,
@@ -97,12 +82,9 @@ class FastMapClusterLayer extends ConsumerStatefulWidget {
         ? clusterIndex.entryIndexForPin(zoom, excludedPinIndex)
         : -1;
 
-    // Convert viewport local point into camera's rotated pixel space when needed.
     final local = _toCameraLocal(localPosition, camera);
     final pixelPoint = local + origin;
 
-    // Generous search margin around the tap point covering both pin height (56)
-    // and cluster hit box (48).
     const padPx = 64.0;
     final minNx = (pixelPoint.dx - padPx) / worldSize;
     final maxNx = (pixelPoint.dx + padPx) / worldSize;
@@ -138,7 +120,6 @@ class FastMapClusterLayer extends ConsumerStatefulWidget {
             if (pin == null) return;
             final sx = entry.nx * worldSize + worldShift - origin.dx;
             final sy = entry.ny * worldSize - origin.dy;
-            // Pin hit box is Alignment.topCenter: bottom-center sits at (sx, sy).
             if (local.dx >= sx - pinHalfW &&
                 local.dx <= sx + pinHalfW &&
                 local.dy >= sy - pinH &&
@@ -185,7 +166,6 @@ class FastMapClusterLayer extends ConsumerStatefulWidget {
       if (maxNx > 1) checkWorldShift(worldSize);
     }
 
-    // Cluster bubbles are painted above pins so check them first.
     return bestClusterHit ?? bestPinHit;
   }
 
@@ -226,10 +206,6 @@ class _FastMapClusterLayerState extends ConsumerState<FastMapClusterLayer> {
     final clusterIndex = widget.clusterIndex;
     final defaultBytes = ref.read(defaultErrorImageProvider);
 
-    // Watch only the distinct group IDs present in the active pin set (e.g.
-    // 5 groups instead of hundreds of per-pin widget subscriptions). Because
-    // this widget does NOT depend on MapCamera.of(context), panning and zooming
-    // never re-runs these provider watches or Theme/MediaQuery lookups.
     final groupVisuals = <String, _ResolvedGroupPinVisual>{};
     for (final groupId in clusterIndex.distinctGroupIds) {
       final group = ref.watch(groupMetadataProvider(groupId)).value;
@@ -279,9 +255,6 @@ class _FastMapClusterLayerState extends ConsumerState<FastMapClusterLayer> {
   }
 }
 
-/// Camera-dependent leaf widget separated from [FastMapClusterLayer] so
-/// pan/zoom camera updates only repaint the single canvas without re-evaluating
-/// Riverpod watches, Theme, or MediaQuery.
 class _FastMapClusterCanvas extends StatelessWidget {
   const _FastMapClusterCanvas({
     required this.clusterIndex,
@@ -402,7 +375,6 @@ class _FastMapClusterPainter extends CustomPainter {
         ? clusterIndex.entryIndexForPin(zoom, excludedPinIndex)
         : -1;
 
-    // Expand visible bounds by marker/bubble dimensions + shadow margins.
     const padPx = 80.0;
     final minPx = origin.dx - padPx;
     final maxPx = origin.dx + size.width + padPx;
@@ -476,14 +448,12 @@ class _FastMapClusterPainter extends CustomPainter {
 
     final deferredClusters = <(int count, double sx, double sy)>[];
 
-    // Paint individual pins first, collect cluster bubbles to paint on top.
     _forEachVisibleItem(
       size,
       (pin, sx, sy) {
         final visual = groupVisuals[pin.groupId] ?? fallbackVisual;
         final bitmap = _pinBitmapFor(visual, pin.isGone);
         if (bitmap == null) return;
-        // Pin tip sits at (sx, sy); bitmap box is (sx - pinW/2, sy - pinH).
         canvas.drawImageRect(
           bitmap,
           Rect.fromLTWH(
@@ -506,9 +476,6 @@ class _FastMapClusterPainter extends CustomPainter {
       },
     );
 
-    // Paint cluster bubbles on top of individual pins using the shared
-    // pre-rendered background bitmap + cached label painter so new cluster
-    // counts never stall the GPU with toImageSync.
     for (var i = 0; i < deferredClusters.length; i++) {
       final (count, sx, sy) = deferredClusters[i];
       MapMarkerBitmaps.paintBubble(

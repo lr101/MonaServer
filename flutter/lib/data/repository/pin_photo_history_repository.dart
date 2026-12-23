@@ -76,8 +76,6 @@ class PinPhotoHistoryRepository implements IPinPhotoHistoryRepository {
       if (rows.length > decodeChunkSize &&
           (i + 1) % decodeChunkSize == 0 &&
           i + 1 < rows.length) {
-        // Yield between decode slices so tab/scroll animations do not drop
-        // frames when hydrating large local photo caches.
         await Future<void>.delayed(Duration.zero);
       }
     }

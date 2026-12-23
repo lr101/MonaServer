@@ -569,9 +569,7 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
             library,
             writeStarted,
           );
-        } catch (_) {
-          // The server accepted the photo; profile cache refresh is best-effort.
-        }
+        } catch (_) {}
         if (mounted) {
           setState(() => _uploadedUpdatePinId = pin.pinId);
         } else {
@@ -675,8 +673,6 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
     final reviewState = !kIsWeb && ref.read(appReviewStateProvider)
         ? ref.read(appReviewStateProvider.notifier)
         : null;
-    // Wait for the post and image to commit to the durable local outbox. The
-    // PinService starts the network upload in the background after that point.
     String? saveError;
     try {
       saveError = await ref

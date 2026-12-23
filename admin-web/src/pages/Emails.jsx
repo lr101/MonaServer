@@ -119,14 +119,12 @@ function Editor({ campaign, action, onChange }) {
   );
 }
 
-/** Shows the email in its own document, so the admin styles do not affect it. */
 function EmailFrame({ html }) {
   const frame = useRef(null);
   const [height, setHeight] = useState(480);
   const show = () => {
     const page = frame.current?.contentDocument;
     if (!page?.body) return;
-    // Replacing the content avoids the flash of a reload on every keystroke.
     page.documentElement.innerHTML = html;
     setHeight(page.body.offsetHeight);
   };
@@ -139,7 +137,6 @@ function EmailFrame({ html }) {
     observer.observe(frame.current);
     return () => observer.disconnect();
   }, []);
-  // The sandbox blocks scripts, forms and navigation out of the frame.
   return <iframe ref={frame} title="Email preview" sandbox="allow-same-origin" srcDoc="<!doctype html>" onLoad={show} style={{ height }} tabIndex={-1} />;
 }
 
@@ -172,7 +169,6 @@ function Send({ campaign, blocked }) {
   const [last, setLast] = useState(() => restoreSend(campaign));
   const sending = running?.campaignId === campaign.id;
 
-  // A send keeps running while another page is open, so read its result back.
   useEffect(() => { if (!sending) setLast(restoreSend(campaign)); }, [sending, campaign]);
 
   const start = (send) => action.run(async () => {

@@ -31,7 +31,6 @@ class _UserImageFeedState extends ConsumerState<UserImageFeed> {
   @override
   void initState() {
     super.initState();
-    // These links can address any photo, not only one on the first page.
     unawaited(
       ref
           .read(photoLibraryProvider)

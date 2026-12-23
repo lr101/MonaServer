@@ -20,24 +20,16 @@ import (
 )
 
 var (
-	// ErrStaleGeneration is intentionally generic. Callers must not disclose
-	// whether an account was contained, deleted, or merely had an old token.
 	ErrStaleGeneration   = apperrors.New(http.StatusUnauthorized, "invalid token")
 	ErrAccountRestricted = apperrors.New(http.StatusUnauthorized, "invalid token")
 	ErrInvalidAction     = apperrors.New(http.StatusBadRequest, "invalid action token")
 )
 
-// These limits are the security service boundary for incident/audit input.
-// Callers may impose stricter limits, but untrusted callers cannot bypass the
-// storage contract by invoking this service directly.
 const (
 	maxContainmentReasonBytes   = 1024
 	maxContainmentMetadataBytes = 16 * 1024
 )
 
-// ContainmentRequest is the security decision made by an administrative
-// caller. Metadata is bounded/sanitized by the caller and never contains
-// credentials; the security service stores it only in the audit records.
 type ContainmentRequest struct {
 	AccountID uuid.UUID
 	ActorID   *uuid.UUID
@@ -46,9 +38,6 @@ type ContainmentRequest struct {
 	Now       time.Time
 }
 
-// ContainmentResult reports the committed generation and recovery routing.
-// The recovery status is informational; containment remains committed when a
-// delivery adapter is unavailable.
 type ContainmentResult struct {
 	AccountID     uuid.UUID
 	PreviousState string
@@ -57,9 +46,6 @@ type ContainmentResult struct {
 	Recovery      RecoveryEnqueueResult
 }
 
-// ActionToken is returned only at the issuance boundary. The raw value must
-// be delivered immediately and is never persisted; the database stores its
-// SHA-256 hash in account_action_tokens.
 type ActionToken struct {
 	ID             uuid.UUID
 	Token          string
@@ -69,9 +55,6 @@ type ActionToken struct {
 	ExpiresAt      time.Time
 }
 
-// AccountSecurity owns the account lock order and all consumer credential
-// invalidation. Its query object is always the caller's facade; transaction
-// callbacks never use Pool or start an independent transaction.
 type AccountSecurity struct {
 	q        *db.Queries
 	enqueuer RecoveryEnqueuer
@@ -82,7 +65,6 @@ func NewAccountSecurity(q *db.Queries) *AccountSecurity {
 	return &AccountSecurity{q: q, enqueuer: noOpRecoveryEnqueuer{}, now: time.Now}
 }
 
-// SetClock is intended for deterministic service tests and local harnesses.
 func (s *AccountSecurity) SetClock(now func() time.Time) {
 	if now != nil {
 		s.now = now
@@ -96,8 +78,6 @@ func (s *AccountSecurity) GetSecurityState(ctx context.Context, id uuid.UUID) (*
 	return s.q.GetUserSecurityState(ctx, id)
 }
 
-// ValidateGeneration checks a parsed access-token claim against current state.
-// A token with no claim is accepted only for generation-zero accounts.
 func (s *AccountSecurity) ValidateGeneration(ctx context.Context, id uuid.UUID, generation int64, generationPresent bool) error {
 	state, err := s.GetSecurityState(ctx, id)
 	if err != nil {
@@ -106,10 +86,6 @@ func (s *AccountSecurity) ValidateGeneration(ctx context.Context, id uuid.UUID, 
 	return ValidateGenerationAgainstState(state, generation, generationPresent)
 }
 
-// AdvanceGenerationForMutation is used by an already account-locked
-// password/email mutation. It fences every credential that was issued before
-// the mutation while leaving the account in its current normal state. The
-// caller must pass the transaction facade that owns the lock.
 func (s *AccountSecurity) AdvanceGenerationForMutation(ctx context.Context, q *db.Queries, id uuid.UUID) (int64, error) {
 	if s == nil || q == nil || id == uuid.Nil {
 		return 0, apperrors.ErrBadRequest
@@ -151,8 +127,6 @@ func (s *AccountSecurity) AdvanceGeneration(ctx context.Context, q *db.Queries, 
 	return s.AdvanceGenerationForMutation(ctx, q, id)
 }
 
-// ValidateGenerationAgainstState is the pure state/claim rule shared by
-// middleware tests and non-HTTP callers.
 func ValidateGenerationAgainstState(state *db.UserSecurityState, generation int64, generationPresent bool) error {
 	if state == nil || state.IsDeleted || state.SecurityState != db.SecurityStateNormal || state.PasswordDisabled || state.PasswordResetRequired {
 		return ErrAccountRestricted
@@ -172,10 +146,6 @@ func ValidateGenerationAgainstState(state *db.UserSecurityState, generation int6
 	return nil
 }
 
-// ContainAccount atomically fences all consumer and admin credentials. The
-// user row is locked before every account-scoped token/session mutation. A
-// failed recovery enqueue is represented as manual recovery and never rolls
-// back the committed containment decision.
 func (s *AccountSecurity) ContainAccount(ctx context.Context, req ContainmentRequest) (*ContainmentResult, error) {
 	if s == nil || s.q == nil || req.AccountID == uuid.Nil {
 		return nil, apperrors.ErrBadRequest
@@ -207,8 +177,6 @@ func (s *AccountSecurity) ContainAccount(ctx context.Context, req ContainmentReq
 		}
 		result = &ContainmentResult{AccountID: req.AccountID, PreviousState: state.SecurityState}
 
-		// Repeated administrative delivery/retry commands must not keep
-		// advancing the generation or append duplicate incidents.
 		if state.IsDeleted || (state.PasswordDisabled && state.PasswordResetRequired &&
 			(state.SecurityState == db.SecurityStateCompromised || state.SecurityState == db.SecurityStateSecuredManualRecovery)) {
 			result.NewState = state.SecurityState
@@ -299,20 +267,14 @@ func (s *AccountSecurity) ContainAccount(ctx context.Context, req ContainmentReq
 	return result, nil
 }
 
-// Contains is a compact compatibility alias used by callers that already
-// represent containment as an account operation.
 func (s *AccountSecurity) Contains(ctx context.Context, accountID uuid.UUID, actorID *uuid.UUID, reason string) (*ContainmentResult, error) {
 	return s.ContainAccount(ctx, ContainmentRequest{AccountID: accountID, ActorID: actorID, Reason: reason})
 }
 
-// MarkCompromised is the explicit security-action alias used by admin flows.
 func (s *AccountSecurity) MarkCompromised(ctx context.Context, accountID uuid.UUID, actorID *uuid.UUID, reason string) (*ContainmentResult, error) {
 	return s.Contains(ctx, accountID, actorID, reason)
 }
 
-// RevokeOwnSession revokes only the submitted refresh credential after
-// verifying that it belongs to callerID. Account-wide generation revocation
-// is deliberately a separate containment operation.
 func (s *AccountSecurity) RevokeOwnSession(ctx context.Context, callerID, refreshID uuid.UUID) error {
 	if s == nil || s.q == nil || callerID == uuid.Nil || refreshID == uuid.Nil {
 		return apperrors.ErrBadRequest
@@ -343,9 +305,6 @@ func (s *AccountSecurity) RevokeOwnRefreshToken(ctx context.Context, callerID, r
 	return s.RevokeOwnSession(ctx, callerID, refreshID)
 }
 
-// IssueTokens issues an access/refresh pair through the supplied query facade.
-// A transaction facade is accepted and preserved; callers that need an atomic
-// mutation must pass the *db.Queries received from InTx.
 func (s *AccountSecurity) IssueTokens(ctx context.Context, q *db.Queries, tok *token.Helper, uid uuid.UUID) (*TokenPair, error) {
 	if q == nil {
 		q = s.q
@@ -374,9 +333,6 @@ func (s *AccountSecurity) IssueTokens(ctx context.Context, q *db.Queries, tok *t
 	return &TokenPair{AccessToken: access, RefreshToken: refresh, UserID: uid}, nil
 }
 
-// IssueActionToken creates a purpose-bound opaque capability and persists only
-// its hash. If q is a root facade, the method owns a transaction; if q is a
-// caller transaction, it stays inside that transaction.
 func (s *AccountSecurity) IssueActionToken(ctx context.Context, q *db.Queries, uid uuid.UUID, purpose string, emailBinding *string, ttl time.Duration) (*ActionToken, error) {
 	if s == nil || s.q == nil || uid == uuid.Nil || ttl <= 0 || !validActionPurpose(purpose) {
 		return nil, ErrInvalidAction
@@ -390,8 +346,6 @@ func (s *AccountSecurity) IssueActionToken(ctx context.Context, q *db.Queries, u
 		if err != nil {
 			return err
 		}
-		// Normal accounts may enter recovery only through the verified,
-		// single-use legacy reset URL upgrade below.
 		if purpose == db.ActionTokenPurposeRecovery && (state == nil || !state.PasswordResetRequired) {
 			return ErrInvalidAction
 		}
@@ -410,11 +364,6 @@ func (s *AccountSecurity) IssueActionToken(ctx context.Context, q *db.Queries, u
 	return issued, nil
 }
 
-// IssueLegacyActionToken upgrades a still-current legacy URL to a
-// purpose-bound opaque action while holding the account lock. Recovery page
-// loads may mint sibling actions, but each is bounded by the original link's
-// expiry and completing one recovery revokes all siblings. Delete links remain
-// single-use when exchanged.
 func (s *AccountSecurity) IssueLegacyActionToken(ctx context.Context, rawURL, purpose string, ttl time.Duration) (*ActionToken, error) {
 	if s == nil || s.q == nil || rawURL == "" || ttl <= 0 ||
 		(purpose != db.ActionTokenPurposeRecovery && purpose != db.ActionTokenPurposeDeleteAccount) {
@@ -447,9 +396,6 @@ func (s *AccountSecurity) IssueLegacyActionToken(ctx context.Context, rawURL, pu
 		if state == nil || state.IsDeleted {
 			return ErrInvalidAction
 		}
-		// Re-read the full row after the lock. The URL lookup can have used a
-		// snapshot from before a concurrent email, containment, or recovery
-		// mutation committed.
 		u, err := tx.GetUserByID(ctx, lookup.ID)
 		if err != nil {
 			return err
@@ -506,9 +452,6 @@ func (s *AccountSecurity) IssueLegacyActionToken(ctx context.Context, rawURL, pu
 	return issued, nil
 }
 
-// ConfirmLegacyEmail checks the presented confirmation URL after taking the
-// account lock. This closes the lookup-then-confirm race where an old link
-// could confirm a newly changed address.
 func (s *AccountSecurity) ConfirmLegacyEmail(ctx context.Context, rawURL string) (string, error) {
 	if s == nil || s.q == nil || rawURL == "" {
 		return "", ErrInvalidAction
@@ -549,9 +492,6 @@ func (s *AccountSecurity) ConfirmLegacyEmail(ctx context.Context, rawURL string)
 	return username, err
 }
 
-// issueActionTokenLocked is the common issuance boundary. Callers must hold
-// the account row lock before entering it; email binding validation acquires
-// the canonical claim lock in the documented account-then-claim order.
 func (s *AccountSecurity) issueActionTokenLocked(ctx context.Context, q *db.Queries, state *db.UserSecurityState, purpose string, emailBinding *string, ttl time.Duration) (*ActionToken, error) {
 	return s.issueActionTokenWithIDLocked(ctx, q, state, purpose, emailBinding, ttl, uuid.Nil)
 }
@@ -623,9 +563,6 @@ func (s *AccountSecurity) issueActionTokenUntilLocked(ctx context.Context, q *db
 	return &ActionToken{ID: id, Token: raw, Purpose: purpose, AccountID: state.ID, AuthGeneration: state.AuthGeneration, ExpiresAt: expires}, nil
 }
 
-// versionLegacyActionURL leaves a unique, already-expired replacement in the
-// legacy column because the old schema exposes setters but no nullable clear
-// primitive. The presented value is therefore unusable even to old adapters.
 func versionLegacyActionURL(ctx context.Context, q *db.Queries, id uuid.UUID, purpose string, now time.Time) error {
 	url := uuid.NewString()
 	switch purpose {
@@ -638,9 +575,6 @@ func versionLegacyActionURL(ctx context.Context, q *db.Queries, id uuid.UUID, pu
 	}
 }
 
-// CompleteRecovery consumes a restricted recovery token, updates the
-// password, advances generation again, clears the restriction, revokes all
-// sibling capabilities, and intentionally returns no consumer credentials.
 func (s *AccountSecurity) CompleteRecovery(ctx context.Context, rawToken, newPassword string) error {
 	if s == nil || s.q == nil || rawToken == "" || newPassword == "" {
 		return ErrInvalidAction
@@ -668,9 +602,6 @@ func (s *AccountSecurity) CompleteRecovery(ctx context.Context, rawToken, newPas
 		if err := invalidateLegacyActionValues(ctx, tx, consumed.AccountID, consumed.EmailBinding, true, now); err != nil {
 			return err
 		}
-		// UpdateUserPassword clears reset_password_url and its expiration. Run it
-		// after the legacy-value fence so the successfully redeemed link is
-		// removed from the row instead of replaced with an expired placeholder.
 		if err := tx.UpdateUserPassword(ctx, consumed.AccountID, passwordHash); err != nil {
 			return err
 		}
@@ -711,10 +642,6 @@ func canonicalVerifiedEmail(ctx context.Context, q *db.Queries, state *db.UserSe
 	return &canonical, nil
 }
 
-// invalidateLegacyActionValues versions the legacy URL/code columns while the
-// account row is locked. The random replacement keeps the existing unique
-// indexes usable; expiry is set to now so the replacement cannot be redeemed.
-// A verified address is restored after clearing a pending confirmation URL.
 func invalidateLegacyActionValues(ctx context.Context, q *db.Queries, id uuid.UUID, email *string, restoreConfirmed bool, now time.Time) error {
 	if now.IsZero() {
 		now = time.Now()
@@ -745,10 +672,6 @@ func invalidateLegacyActionValues(ctx context.Context, q *db.Queries, id uuid.UU
 	return nil
 }
 
-// consumeBoundRecoveryToken validates the current claim while holding the
-// account and claim locks before invoking the DB single-use boundary. The DB
-// operation rechecks purpose, generation, expiry, and account email while the
-// locks remain held, so a claim becoming ambiguous cannot consume a token.
 func consumeBoundRecoveryToken(ctx context.Context, q *db.Queries, tokenHash []byte, now time.Time) (*db.AccountActionToken, bool, error) {
 	initial, err := q.GetAccountActionTokenByHash(ctx, tokenHash)
 	if err != nil || initial == nil || initial.Purpose != db.ActionTokenPurposeRecovery || initial.EmailBinding == nil {
@@ -803,9 +726,6 @@ func stringPtr(s string) *string { return &s }
 type noOpRecoveryEnqueuer struct{}
 
 func (noOpRecoveryEnqueuer) EnqueueRecovery(_ context.Context, _ *db.Queries, _ RecoveryEnqueueRequest) (RecoveryEnqueueResult, error) {
-	// T04's durable adapter is the only implementation allowed to report a
-	// queued attempt. A composition-time no-op must remain honest even when a
-	// trusted address exists.
 	return RecoveryEnqueueResult{Status: RecoveryEnqueueManualRecoveryRequired}, nil
 }
 

@@ -130,12 +130,6 @@ class MapLocationAnimator {
 PinClusterIndex _buildPinClusterIndexInIsolate(List<PinEntity> pins) =>
     PinClusterIndex.build(pins);
 
-/// Cached O(N) spatial cluster index for all currently active map pins.
-///
-/// Kept alive across tab evictions so returning to the map never re-clusters
-/// unchanged pins, pin selection skips the selected pin in O(1) without
-/// rebuilding the index, metadata-only sync updates reuse existing spatial
-/// levels, and very large native pin sets (>1000) build off the UI isolate.
 class _PinClusterIndexNotifier extends Notifier<PinClusterIndex> {
   static const int _isolateThreshold = 1000;
   int _buildGeneration = 0;

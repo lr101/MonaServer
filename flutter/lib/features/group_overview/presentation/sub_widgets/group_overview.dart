@@ -466,7 +466,6 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
   }
 }
 
-/// Fit the group name before allocating the avatar and tabs below it.
 double groupTitleToolbarHeight(
   BuildContext context,
   String name, {

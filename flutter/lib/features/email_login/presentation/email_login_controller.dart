@@ -47,9 +47,6 @@ typedef EmailLinkRequestStateListener = void Function(
   EmailLinkRequestViewState state,
 );
 
-/// Coordinates the email entry form and prevents a double submit from
-/// creating duplicate delivery requests. The server response remains generic;
-/// this controller never asks a port whether an account exists.
 final class EmailLinkRequestController {
   EmailLinkRequestController(EmailLinkRequestPort port)
     : _request = RequestEmailLink(port);
@@ -242,11 +239,6 @@ final class EmailLoginViewState {
 
 typedef EmailLoginStateListener = void Function(EmailLoginViewState state);
 
-/// Owns callback confirmation and admission sequencing for the consumer
-/// session. It keeps all token-bearing values private and emits only safe view
-/// state. The admission adapter is responsible for the atomic
-/// `GlobalDataService.updateData(tokens, canonicalUsername,
-/// expectedGeneration:)` transition; sync remains owned by AppSyncLifecycle.
 final class EmailLoginController {
   EmailLoginController({
     required EmailLoginAdmissionPort admissionPort,
@@ -290,8 +282,6 @@ final class EmailLoginController {
     _listeners.remove(listener);
   }
 
-  /// Supplies one-shot launch data after the launch adapter has scrubbed the
-  /// browser location. This method deliberately does not exchange the token.
   void setLaunchData(EmailLinkLaunchData launch) {
     if (_disposed) return;
     final previousCredentials = _pendingExchange?.credentials;
@@ -307,14 +297,10 @@ final class EmailLoginController {
       _pendingToken = launch.token;
       _emit(const EmailLoginViewState.awaitingConfirmation());
     } else {
-      // Malformed and scrub-failed launches share one generic user-facing
-      // state. The failure detail never reaches diagnostics or the UI.
       _emit(const EmailLoginViewState.invalidLink());
     }
   }
 
-  /// Redeems a captured link after the user explicitly confirms. Repeated
-  /// taps share the same future while the POST is in flight.
   Future<EmailLoginViewState> confirmSignIn() {
     if (_disposed) return Future.value(_state);
     final inFlight = _exchangeInFlight;
@@ -359,8 +345,6 @@ final class EmailLoginController {
     return tracked;
   }
 
-  /// Verifies a one-time email code after the user submits the code form.
-  /// Unlike a captured email link, code entry is already an explicit action.
   Future<EmailLoginViewState> submitCode(
     EmailLoginIdentifier identifier,
     String? rawCode,
@@ -409,9 +393,6 @@ final class EmailLoginController {
     return tracked;
   }
 
-  /// Admits an exchange that identified a different account only after the
-  /// user confirms the account switch. The existing session is otherwise left
-  /// untouched.
   Future<EmailLoginViewState> confirmAccountSwitch() {
     if (_disposed) return Future.value(_state);
     final inFlight = _admissionInFlight;
@@ -440,8 +421,6 @@ final class EmailLoginController {
     return tracked;
   }
 
-  /// Declines a different-account exchange and best-effort revokes the newly
-  /// issued refresh credential. The current session remains unchanged.
   Future<EmailLoginViewState> declineAccountSwitch() async {
     if (_disposed || !_state.needsAccountSwitchConfirmation) return _state;
     final exchange = _pendingExchange;
@@ -455,9 +434,6 @@ final class EmailLoginController {
     return _state;
   }
 
-  /// Fences pending work when logout or an external account transition starts.
-  /// A successful exchange that arrives later is revoked without changing the
-  /// current view state.
   Future<void> cancel() async {
     if (_disposed) return;
     _operation++;
@@ -603,8 +579,6 @@ final class EmailLoginController {
     }
 
     if (!_isCurrent(operation)) {
-      // A successful adapter call owns the credential now. A failed or stale
-      // call still needs best-effort revocation because the link is consumed.
       if (!result.isAccepted) {
         await _revoke(exchange.credentials);
       }

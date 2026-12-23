@@ -5,11 +5,6 @@ import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Combines the group's earned palette and geometric outlines.
-///
-/// Every option is rendered as a real map pin carrying the group's current
-/// profile picture, so admins see exactly what the map will show before they
-/// save.
 class GroupPinBuilder extends StatefulWidget {
   const GroupPinBuilder({
     super.key,
@@ -22,8 +17,6 @@ class GroupPinBuilder extends StatefulWidget {
   final List<MapPinDesign> unlocked;
   final Future<void> Function(MapPinDesign) onSave;
 
-  /// The group's current profile picture; a neutral placeholder is used while
-  /// it loads or when the group has none.
   final Uint8List? groupImage;
   @override
   State<GroupPinBuilder> createState() => _GroupPinBuilderState();
@@ -180,7 +173,6 @@ class _GroupImage extends StatelessWidget {
   }
 }
 
-/// A selectable option that shows the resulting pin next to its name.
 class _PinOption extends StatelessWidget {
   const _PinOption({
     required this.label,

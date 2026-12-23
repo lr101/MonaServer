@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Group information and actions, reached from the profile's settings button.
 class GroupSettingsPage extends ConsumerWidget {
   const GroupSettingsPage({super.key, required this.groupId});
   final String groupId;

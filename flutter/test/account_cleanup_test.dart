@@ -313,7 +313,6 @@ void main() {
     expect(restored.sessionStatus, SessionStatus.expired);
     expect(restored.refreshToken, isNull);
     expect(restored.userId, 'alice');
-    // Successful reauthentication clears the marker and restores normally.
     f.storage.failingDeleteKey = null;
     await f.global.updateData(
       TokenResponseDto(
@@ -676,7 +675,6 @@ void main() {
               200,
             ),
           );
-          // Drain the response and its local database continuation.
           await Future<void>.delayed(const Duration(milliseconds: 100));
           expect((await repo.get('alice'))?.username, 'Current');
         },

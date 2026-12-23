@@ -22,7 +22,6 @@ type GalleryPhotoSearch struct {
 	Limit                  int32
 }
 
-// CountGalleryPins counts distinct visible pins in a user or group gallery.
 func (q *Queries) CountGalleryPins(ctx context.Context, in GalleryPhotoSearch) (int32, error) {
 	return q.g.CountGalleryPins(ctx, dbgen.CountGalleryPinsParams{CallerID: pgUUID(in.CallerID), GroupID: pgUUIDPtr(in.GroupID), ContributorID: pgUUIDPtr(in.ContributorID)})
 }

@@ -12,9 +12,6 @@ final accountSessionProvider = Provider<AccountSession>((ref) {
   return ref.read(globalDataServiceProvider.notifier).storageSession;
 });
 
-/// A captured account can never regain access after it is retired. Suppressing
-/// old cache writes also covers repository batches and transactions.
-/// Authentication still uses the independently fenced HTTP client.
 class AccountSession {
   AccountSession(this._active);
   bool _active;
@@ -46,7 +43,6 @@ class SessionQueries extends QueryInterceptor {
   final AppDatabase database;
   bool get _active => session.isActive;
 
-  // Only the bootstrap database may run schema creation/migrations.
   @override
   Future<bool> ensureOpen(QueryExecutor executor, QueryExecutorUser user) =>
       executor.ensureOpen(database);
@@ -100,8 +96,6 @@ class SessionQueries extends QueryInterceptor {
     if (_active) await executor.runCustom(statement, args);
   }
 
-  // The bootstrap database owns the physical connection. Disposing a session
-  // only closes its stream subscriptions, never another session's connection.
   @override
   Future<void> close(QueryExecutor inner) async {}
 }

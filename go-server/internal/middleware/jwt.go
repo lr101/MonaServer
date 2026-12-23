@@ -10,24 +10,16 @@ import (
 	"github.com/lrprojects/monaserver/internal/token"
 )
 
-// UserLookup confirms that the JWT subject still identifies an existing user.
-// It is kept as the base interface so older service/test doubles remain source
-// compatible.
 type UserLookup interface {
 	GetUsername(ctx context.Context, id uuid.UUID) (string, error)
 }
 
-// SecurityLookup is the stronger principal lookup used by generation-aware
-// servers. A lookup must read current state from the database; the middleware
-// never trusts state copied into a JWT.
 type SecurityLookup interface {
 	UserLookup
 	GetSecurityState(ctx context.Context, id uuid.UUID) (*PrincipalSecurityState, error)
 	IsAdmin(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
-// JWT parses Bearer token, loads user, and injects UserID + Role into context.
-// Missing or invalid tokens return 401.
 func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -72,8 +64,6 @@ func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
-			// Legacy lookup implementations still identify ordinary users by
-			// username, but username equality never grants administrator access.
 			ctx := WithUser(r.Context(), uid, role)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -90,7 +80,6 @@ func stateAllowsBearer(state *PrincipalSecurityState, generationPresent bool, ge
 	return state.AuthGeneration == 0
 }
 
-// RequireRole enforces that the request has the given role (or ADMIN).
 func RequireRole(required string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -103,7 +92,6 @@ func RequireRole(required string) func(http.Handler) http.Handler {
 				apperrors.WriteJSONError(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			// USER role: both USER and ADMIN pass
 			next.ServeHTTP(w, r)
 		})
 	}

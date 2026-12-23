@@ -8,9 +8,6 @@ import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Interactive map for the expanded pin location view. Overridable so widget
-/// tests do not trigger tile network or cache IO; any test override of
-/// [feedMapBuilderProvider] is reused for the same reason.
 final pinLocationMapBuilderProvider =
     Provider<Widget Function(PinEntity, MapController)>((ref) {
       final feedBuilder = ref.watch(feedMapBuilderProvider);
@@ -21,14 +18,12 @@ final pinLocationMapBuilderProvider =
           InteractivePinMap(item: pin, controller: controller);
     });
 
-/// External directions to the pin, opened in the platform's maps app.
 Uri pinDirectionsUri(PinEntity pin) => Uri.https(
   'www.google.com',
   '/maps/dir/',
   {'api': '1', 'destination': '${pin.latitude},${pin.longitude}'},
 );
 
-/// Opens the full-screen, freely navigable map for [pin].
 Future<void> showPinLocationMap(
   BuildContext context, {
   required PinEntity pin,
@@ -44,7 +39,6 @@ Future<void> showPinLocationMap(
   );
 }
 
-/// Pin detail preview that expands into [PinLocationMapPage] when tapped.
 class ExpandablePinMapPreview extends StatelessWidget {
   const ExpandablePinMapPreview({
     super.key,
@@ -103,7 +97,6 @@ class ExpandablePinMapPreview extends StatelessWidget {
   }
 }
 
-/// Freely pannable and zoomable map centred on one pin.
 class InteractivePinMap extends StatelessWidget {
   const InteractivePinMap({
     super.key,
@@ -170,9 +163,7 @@ class _PinLocationMapPageState extends ConsumerState<PinLocationMapPage> {
     try {
       final camera = _controller.camera;
       _controller.move(camera.center, (camera.zoom + delta).clamp(2, 18));
-    } catch (_) {
-      // The map is not attached (for example a test override); ignore.
-    }
+    } catch (_) {}
   }
 
   void _recenter() {

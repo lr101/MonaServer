@@ -1,13 +1,10 @@
 const CACHE_NAME = '__OFFLINE_CACHE_NAME__';
 const CACHE_PREFIX = 'stickit-app-';
 const VERSION = '__OFFLINE_VERSION__';
-// Maps every cached path to the SHA-256 of the file in this exact build.
 const ASSETS = __OFFLINE_ASSETS__;
 const ASSET_PATHS = new Set(Object.keys(ASSETS));
 const INSTALL_BATCH = 8;
 
-// Set during install when the previous worker predates the update protocol.
-// Such pages cannot ask for activation, so this worker reloads them itself.
 let reloadLegacyClients = false;
 
 function assetUrl(path) {
@@ -19,8 +16,6 @@ async function sha256(response) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-// Reuses an identical file from an older app cache so an update downloads
-// only the files that changed.
 async function reusable(path, previousCaches) {
   for (const cache of previousCaches) {
     const response = await cache.match(assetUrl(path));
@@ -29,9 +24,7 @@ async function reusable(path, previousCaches) {
   return null;
 }
 
-// The version query gives every build distinct URLs, so an HTTP cache, proxy
-// or CDN between browser and server cannot answer with a file from another
-// build. The hash check rejects anything that still does.
+// External: an HTTP cache or CDN can answer with a file from another build, so every build uses its own URLs.
 async function download(path) {
   const url = new URL(path, self.registration.scope);
   url.searchParams.set('v', VERSION);
@@ -65,18 +58,16 @@ self.addEventListener('install', (event) => {
     }
 
     const previous = self.registration.active;
-    if (!previous) return; // First install activates without waiting.
+    if (!previous) return;
     const previousVersion = new URL(previous.scriptURL).searchParams.get('v');
     const sameBuild = previousVersion === VERSION ||
       (previousVersion === null && alreadyCached === paths.length);
     if (sameBuild) {
-      // Re-registration of the running build: nothing visible changes.
       await self.skipWaiting();
     } else if (previousVersion === null) {
       reloadLegacyClients = true;
       await self.skipWaiting();
     }
-    // Otherwise wait until an open page reports a safe moment to switch.
   })());
 });
 
@@ -98,8 +89,6 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(activation);
   if (reloadLegacyClients) {
     reloadLegacyClients = false;
-    // Navigate only after activation: fetch events, including the reload's
-    // own requests, are queued until the activate event settles.
     activation.then(async () => {
       const windows = await self.clients.matchAll({ type: 'window' });
       await Promise.all(windows.map((client) => client.navigate(client.url).catch(() => null)));

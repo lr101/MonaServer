@@ -69,8 +69,6 @@ final class ExchangeEmailLoginCode {
   }
 }
 
-/// Captures and scrubs launch data without redeeming it. Redemption is owned
-/// by the callback controller after an explicit user confirmation.
 final class CaptureEmailLinkLaunch {
   CaptureEmailLinkLaunch(this._port);
 
@@ -127,9 +125,6 @@ final class RevokeEmailLoginCredential {
   Future<void> call(EmailLoginCredentials credentials) async {
     try {
       await _port.revokeRefreshCredential(credentials);
-    } catch (_) {
-      // Revocation is intentionally best effort. The consumed link cannot be
-      // replayed, and no transport detail belongs in UI state or diagnostics.
-    }
+    } catch (_) {}
   }
 }

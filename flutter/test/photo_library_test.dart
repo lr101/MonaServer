@@ -233,7 +233,6 @@ void main() {
 
   group('paged gallery', () {
     const scope = PhotoScope(groupId: 'group');
-    // Newest first: photo 0 is the most recent.
     PinPhotoDto dated(int index) => PinPhotoDto(
       id: 'p$index',
       pinId: 'p$index',
@@ -372,7 +371,6 @@ void main() {
       expect(await owner.loadMoreGallery(scope), isFalse);
       expect(owner.gallery(scope).error, isNull);
       expect(ids(owner), range(0, 10));
-      // Scrolling does not hammer the server while a retry is pending.
       final before = requested.length;
       expect(await owner.loadMoreGallery(scope), isFalse);
       expect(requested, hasLength(before));
@@ -383,7 +381,6 @@ void main() {
 
     test('leaving a public group restores photos on every page', () async {
       const user = PhotoScope(userId: 'alice');
-      // Photos of another group keep the newest page connected.
       PinEntity mixed(int i) => place(i, group: i.isEven ? 'group' : 'other');
       final owner = library(
         fetch: (scope, cursor) async {
@@ -452,7 +449,6 @@ void main() {
         await owner.refreshGallery(scope);
         expect(owner.gallery(scope).loaded, isTrue);
 
-        // App resume while the connection is still coming up.
         offline = true;
         final before = calls;
         await owner.refreshActive();
@@ -460,7 +456,6 @@ void main() {
         expect(owner.gallery(scope).error, isNull);
         expect(owner.gallery(scope).photos.single.id, 'pin');
 
-        // The connection returns; the retained gallery retries by itself.
         offline = false;
         items = [photo('pin'), photo('update')];
         await pumpUntil(() => owner.gallery(scope).photos.length == 2);
@@ -651,7 +646,6 @@ void main() {
     fail = true;
     await owner.refreshGallery(scope);
     expect(owner.gallery(scope).photos.length, 2);
-    // A transient failure keeps the last-good gallery without flagging it.
     expect(owner.gallery(scope).error, isNull);
     fail = false;
     items = [photo('pin')];
@@ -1391,8 +1385,6 @@ void main() {
     expect(pageFetches, 1);
     await firstSub.cancel();
 
-    // Re-subscribing immediately (e.g. switching back to Profile tab) reuses
-    // the in-memory gallery without re-fetching or rewriting Drift rows.
     final snapshots = <PhotoGallerySnapshot>[];
     final secondSub = owner.watchGallery(scope).listen(snapshots.add);
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -1402,11 +1394,9 @@ void main() {
     expect(snapshots.last.photos.map((p) => p.id), ['pin']);
     await secondSub.cancel();
 
-    // Explicit refresh always fetches.
     await owner.refreshGallery(scope);
     expect(pageFetches, 2);
 
-    // Joining/restoring a group invalidates user-scoped freshness.
     owner.restoreGroupAccess('group-2', startedAt: owner.beginWrite());
     final thirdSub = owner.watchGallery(scope).listen((_) {});
     addTearDown(thirdSub.cancel);

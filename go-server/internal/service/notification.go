@@ -10,8 +10,6 @@ import (
 	"google.golang.org/api/option"
 )
 
-// Notification wraps Firebase Cloud Messaging. If explicit credentials are not
-// configured, Firebase uses Application Default Credentials.
 type Notification struct {
 	client  *messaging.Client
 	enabled bool
@@ -35,17 +33,12 @@ func firebaseOptions(configPath string) []option.ClientOption {
 	if configPath == "" {
 		return nil
 	}
-	// The configured file is the Firebase Admin service-account key.
 	return []option.ClientOption{option.WithAuthCredentialsFile(option.ServiceAccount, configPath)}
 }
 
-// firebaseInstallationID matches a Firebase Installation ID: 22 URL-safe
-// base64 characters whose first character encodes the 0111 FID prefix.
+// External: a Firebase Installation ID is 22 URL-safe base64 characters and starts with the bits 0111.
 var firebaseInstallationID = regexp.MustCompile(`^[c-f][A-Za-z0-9_-]{21}$`)
 
-// deviceMessage addresses one app instance. Current clients register a
-// Firebase Installation ID; rows written by older clients still hold an FCM
-// registration token until that device registers again.
 func deviceMessage(target string, notification *messaging.Notification) *messaging.Message {
 	if firebaseInstallationID.MatchString(target) {
 		return &messaging.Message{Fid: target, Notification: notification}
@@ -54,7 +47,6 @@ func deviceMessage(target string, notification *messaging.Notification) *messagi
 	return &messaging.Message{Token: target, Notification: notification}
 }
 
-// SendToToken sends a push to a single device (installation ID or legacy token).
 func (n *Notification) SendToToken(ctx context.Context, token, title, body string) error {
 	if !n.enabled {
 		return nil
@@ -63,7 +55,6 @@ func (n *Notification) SendToToken(ctx context.Context, token, title, body strin
 	return err
 }
 
-// SendToTopic sends a push to all subscribers of a topic (used by AdminController).
 func (n *Notification) SendToTopic(ctx context.Context, topic, title, body string) error {
 	if !n.enabled {
 		return nil

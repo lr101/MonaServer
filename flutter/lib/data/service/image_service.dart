@@ -36,8 +36,6 @@ bool _isMember(Ref ref, String groupId) =>
     ) ??
     false;
 
-/// Byte access for editing, map composition, and explicit offline retention.
-/// Display widgets use RemoteImage and its package cache instead.
 Stream<Uint8List?> _watchImage(
   IImageRepository repository,
   String id, {

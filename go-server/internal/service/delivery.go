@@ -21,8 +21,6 @@ const (
 	maxEmailHTMLBytes    = 20_000
 )
 
-// Exported aliases let API/admin services share the same bounds without
-// copying magic numbers into request validation.
 const (
 	MaxEmailSubjectBytes = maxEmailSubjectBytes
 	MaxEmailTextBytes    = maxEmailTextBytes
@@ -34,10 +32,6 @@ var (
 	ErrEmailContentTooLarge = errors.New("email content too large")
 )
 
-// EmailContent is the bounded, transport-independent input to an email
-// delivery. Document is rendered in the shared layout. HTML is sanitized before
-// it reaches a provider; it exists for payloads that were queued without a
-// Document. With neither, Body is shown in the shared layout.
 type EmailContent struct {
 	To      string
 	Subject string
@@ -47,7 +41,6 @@ type EmailContent struct {
 	Document *EmailDocument `json:",omitempty"`
 }
 
-// RenderedEmail is safe to hand to SMTP or a deterministic test provider.
 type RenderedEmail struct {
 	To      string
 	Subject string
@@ -55,9 +48,6 @@ type RenderedEmail struct {
 	HTML    string
 }
 
-// RenderEmail validates recipient/header fields, enforces contract bounds,
-// and sanitizes HTML using an allowlist. No caller-supplied markup or URL is
-// evaluated by the admin UI or interpolated into an unsanitized template.
 func RenderEmail(content EmailContent) (RenderedEmail, error) {
 	to := strings.TrimSpace(content.To)
 	if !validRecipient(to) || strings.TrimSpace(content.Subject) == "" || strings.TrimSpace(content.Body) == "" {
@@ -99,8 +89,6 @@ func validRecipient(to string) bool {
 	if err != nil || parsed.Address == "" {
 		return false
 	}
-	// A test/admin recipient must identify one mailbox. Display names are
-	// accepted by net/mail, while comma-separated address lists are not.
 	return !strings.ContainsAny(to, ",\n\r")
 }
 
@@ -108,11 +96,6 @@ func hasControlHeaderByte(value string) bool {
 	return strings.ContainsAny(value, "\r\n\x00")
 }
 
-// SanitizeHTML strips scripts, event handlers, remote media, arbitrary CSS,
-// forms, frames, and unsafe links. It preserves a small set of fixed app-brand
-// styles on inline links and spans so transactional mail keeps its orange
-// accent. Text from harmless unknown elements is retained; content inside
-// active/dangerous elements is discarded entirely.
 func SanitizeHTML(raw string) (string, error) {
 	if len([]byte(raw)) > maxEmailHTMLBytes {
 		return "", ErrEmailContentTooLarge
@@ -250,9 +233,6 @@ func safeLink(raw string) bool {
 	return scheme == "https" || scheme == "http"
 }
 
-// ProviderOutcome is intentionally separate from jobs.Outcome. Providers can
-// report disabled/transient/permanent/uncertain states; the worker maps these
-// into durable job lifecycle and recipient outcome values.
 type ProviderOutcome string
 
 const (
@@ -292,8 +272,6 @@ func (r ProviderResult) JobResult() jobs.Result {
 	}
 }
 
-// EmailProvider and PushProvider are deterministic, transport-independent
-// seams. Production SMTP/FCM wrappers and tests implement the same methods.
 type EmailProvider interface {
 	SendEmail(context.Context, RenderedEmail) ProviderResult
 }
@@ -341,8 +319,6 @@ func safeProviderCode(code string) string {
 	return b.String()
 }
 
-// RedactProviderError returns a bounded classification, never the provider's
-// original text. It is safe for logs and structured job/audit metadata.
 func RedactProviderError(err error) string {
 	if err == nil {
 		return ""
@@ -369,6 +345,4 @@ func emailContentErrorCode(err error) string {
 	return "invalid_email_content"
 }
 
-// Keep utf8 imported deliberately: bounds are byte-based for storage, while
-// malformed UTF-8 must still be rejected before rendering.
 func validUTF8(value string) bool { return utf8.ValidString(value) }

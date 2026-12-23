@@ -188,7 +188,6 @@ void main() {
       ),
     );
 
-    // A paged gallery caches only the newest photos of a pin.
     await tester.pumpWidget(carousel([update(3), update(4)]));
     expect(find.text('3/3'), findsOneWidget);
 

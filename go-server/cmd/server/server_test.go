@@ -264,8 +264,6 @@ func TestValidateCoupledQueryParameters(t *testing.T) {
 	}
 }
 
-// --- helper types ---
-
 type authResp struct {
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`
@@ -336,7 +334,6 @@ func (c *apiClient) doWithHeaders(t *testing.T, method, path string, body any, h
 
 func (c *apiClient) signup(t *testing.T, username, password string) authResp {
 	t.Helper()
-	// UserRequestDto uses "name" for username; email is a required non-empty field.
 	resp := c.do(t, "POST", "/api/v2/public/signup", map[string]string{
 		"name":     username,
 		"email":    username + "@test.example",
@@ -376,7 +373,6 @@ func (c *apiClient) login(t *testing.T, username, password string) authResp {
 	return ar
 }
 
-// createGroup creates a group administered by the client's own user and returns its id.
 func (c *apiClient) createGroup(t *testing.T, adminID, name string, visibility int) string {
 	t.Helper()
 	resp := c.do(t, "POST", "/api/v2/groups", map[string]any{
@@ -419,8 +415,6 @@ func decode(t *testing.T, resp *http.Response, v any) {
 		t.Fatalf("decode response: %v", err)
 	}
 }
-
-// --- tests ---
 
 func TestEndpointAuth(t *testing.T) {
 	srv, q := buildTestServerWithQuery(t)
@@ -527,7 +521,6 @@ func TestEndpointAuth(t *testing.T) {
 	})
 
 	t.Run("delete-code is public (no bearer token required)", func(t *testing.T) {
-		// Requesting a delete code is part of the public account workflow.
 		c.signup(t, "delcode_user", "pw123")
 		resp := c.do(t, "GET", "/api/v2/public/delete-code/delcode_user", nil)
 		resp.Body.Close()
@@ -747,9 +740,6 @@ func TestBatchReadResourcesAndPerItemAuthorization(t *testing.T) {
 	}
 }
 
-// TestDeleteAccountWithEmailedCode exercises the full account-deletion flow:
-// request a delete code (which must store a 6-digit code), then delete the
-// account using exactly that code — as both the app and web page do.
 func TestDeleteAccountWithEmailedCode(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -758,15 +748,12 @@ func TestDeleteAccountWithEmailedCode(t *testing.T) {
 	ar := anon.signup(t, "delflow", "pw123")
 	c := &apiClient{base: srv.URL, bearer: ar.AccessToken}
 
-	// Request the delete code (public endpoint, no auth).
 	resp := c.do(t, "GET", "/api/v2/public/delete-code/delflow", nil)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("request delete code: expected 200, got %d", resp.StatusCode)
 	}
 
-	// The code is emailed to the user; read it from the DB to act as the user
-	// typing it into the app/website.
 	pool, err := db.NewPool(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatalf("pool: %v", err)
@@ -788,14 +775,12 @@ func TestDeleteAccountWithEmailedCode(t *testing.T) {
 		t.Fatalf("stored code is not numeric: %q", code)
 	}
 
-	// Wrong code must be rejected.
 	wrong := c.do(t, "DELETE", "/api/v2/users/"+ar.UserID, (codeInt+1)%1000000)
 	wrong.Body.Close()
 	if wrong.StatusCode == http.StatusOK {
 		t.Fatal("deletion succeeded with the wrong code")
 	}
 
-	// Correct emailed code deletes the account.
 	ok := c.do(t, "DELETE", "/api/v2/users/"+ar.UserID, codeInt)
 	ok.Body.Close()
 	if ok.StatusCode != http.StatusOK {
@@ -965,8 +950,6 @@ func TestEndpointGroups(t *testing.T) {
 	})
 }
 
-// TestGroupCreateAuthorization verifies the AddGroup authorization fix:
-// a non-admin caller may only create a group whose groupAdmin is themselves.
 func TestGroupCreateAuthorization(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -980,7 +963,7 @@ func TestGroupCreateAuthorization(t *testing.T) {
 		resp := bc.do(t, "POST", "/api/v2/groups", map[string]any{
 			"name": "spoofed_group", "description": "", "profileImage": testImageBase64,
 			"visibility": 0,
-			"groupAdmin": a.UserID, // not the caller
+			"groupAdmin": a.UserID,
 		})
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {
@@ -1473,8 +1456,6 @@ func TestPinPresenceRejectsFormerPrivateGroupMember(t *testing.T) {
 	}
 }
 
-// TestPinCreateAuthorization verifies the CreatePin authorization fix:
-// a caller must be a member of the target group AND the pin's userId.
 func TestPinCreateAuthorization(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -1507,7 +1488,6 @@ func TestPinCreateAuthorization(t *testing.T) {
 	})
 
 	t.Run("spoofing another user's id forbidden", func(t *testing.T) {
-		// stranger is not a member and also tries to post as the owner.
 		resp := sc.do(t, "POST", "/api/v2/pins", pinBody(owner.UserID))
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {

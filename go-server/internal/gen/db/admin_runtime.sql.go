@@ -83,7 +83,6 @@ func (q *Queries) GetAdminRuntimeAccount(ctx context.Context, userID pgtype.UUID
 }
 
 const listAdminRuntimeAccounts = `-- name: ListAdminRuntimeAccounts :many
-
 SELECT u.id,
        u.username,
        u.email,
@@ -169,9 +168,6 @@ type ListAdminRuntimeAccountsRow struct {
 	DeviceCount           int32              `json:"device_count"`
 }
 
-// Bounded production projections used by the browser-admin runtime adapter.
-// The service layer owns authorization; these queries deliberately keep all
-// filtering, counting, and page limits in PostgreSQL.
 func (q *Queries) ListAdminRuntimeAccounts(ctx context.Context, arg ListAdminRuntimeAccountsParams) ([]ListAdminRuntimeAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listAdminRuntimeAccounts,
 		arg.AfterID,

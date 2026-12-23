@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// MemoryCampaignStore keeps campaigns in memory for service tests.
 type MemoryCampaignStore struct {
 	mu    sync.RWMutex
 	items map[uuid.UUID]Campaign

@@ -12,9 +12,6 @@ import (
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
 )
 
-// AdminRuntimeAccount is the non-secret account projection used by the
-// browser-admin read and audience adapters. All records are selected through
-// bounded PostgreSQL queries below.
 type AdminRuntimeAccount struct {
 	ID                    uuid.UUID
 	Username              string

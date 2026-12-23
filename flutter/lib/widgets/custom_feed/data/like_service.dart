@@ -45,9 +45,6 @@ class LikeService extends _$LikeService {
           );
           return pinLikeDto;
         } catch (error) {
-          // Keep retryable transport/item failures out of the negative cache.
-          // A later consumer should be able to retry the batch read instead of
-          // observing a fabricated all-zero like result.
           if (kDebugMode) print(error);
           return PinLikeDto();
         }

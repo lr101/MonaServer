@@ -26,8 +26,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Exercises the real session, HTTP, repository and sync providers against a
-/// fake server with one group and one pin per account.
 void main() {
   setUp(() {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -42,7 +40,6 @@ void main() {
       await app.global.clearCaches();
       await app.waitForAccount('alice');
 
-      // An incremental sync would omit the pins that were just erased.
       expect(app.server.syncWatermarks, [null]);
       expect(app.container.read(globalDataServiceProvider).userId, 'alice');
       expect(app.storage.values['auth'], 'alice-token');

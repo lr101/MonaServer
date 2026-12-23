@@ -7,7 +7,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-// Guard answers the authorization checks used by the handlers.
 type Guard struct{ q *db.Queries }
 
 func NewGuard(q *db.Queries) *Guard { return &Guard{q: q} }

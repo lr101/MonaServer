@@ -224,8 +224,6 @@ void main() {
         final title = find.text(region);
         final label = find.text('Rankings');
         expect(title, findsOneWidget);
-        // The region name sits on its own line below the "Rankings" label
-        // rather than sharing one cramped row with it.
         expect(
           tester.getTopLeft(title).dy,
           greaterThanOrEqualTo(tester.getBottomLeft(label).dy),

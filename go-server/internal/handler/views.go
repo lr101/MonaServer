@@ -44,9 +44,6 @@ func (v *Views) RecoverPassword(w http.ResponseWriter, r *http.Request) {
 		renderTemplate(w, "time-expired.html", nil)
 		return
 	}
-	// Each page load gets a current-generation recovery action bound to the
-	// account's owned email. The original email URL remains usable until its
-	// own expiry or successful password reset.
 	action, err := v.security.IssueLegacyActionToken(r.Context(), url, db.ActionTokenPurposeRecovery, 10*time.Minute)
 	if err != nil || action == nil {
 		renderTemplate(w, "404.html", nil)

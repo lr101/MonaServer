@@ -617,7 +617,6 @@ class _PhotoProgressDotsState extends State<_PhotoProgressDots> {
       key: ValueKey(dotIndex),
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
-      // Reserve the pill's extra width before laying out its neighbors.
       left:
           slot * _PhotoProgressDots._dotSlotWidth +
           (dotIndex > widget.index

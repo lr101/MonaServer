@@ -6,8 +6,6 @@ import 'package:buff_lisa/features/email_login/domain/email_login_use_cases.dart
 export 'package:buff_lisa/features/email_login/domain/email_login_models.dart'
     show EmailLinkLaunchData;
 
-/// Captures a login callback before normal startup and removes its browser
-/// fragment before a router or history entry can retain an opaque token.
 Future<EmailLinkLaunchData?> captureInitialEmailLink({
   EmailLinkLaunchPort? launchPort,
 }) async {

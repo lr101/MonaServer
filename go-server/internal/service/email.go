@@ -11,9 +11,6 @@ import (
 	"github.com/wneessen/go-mail"
 )
 
-// Email sends transactional + bulk mail. Mirrors the Kotlin EmailService:
-//   - recovery, delete, email confirmation, welcome messages
-//   - bulk admin mail with per-recipient templating
 type Email struct {
 	cfg  *config.Config
 	tmpl *template.Template
@@ -23,8 +20,7 @@ func NewEmail(cfg *config.Config, tmpl *template.Template) *Email {
 	return &Email{cfg: cfg, tmpl: tmpl}
 }
 
-// client builds an SMTP client honoring the port convention from Kotlin MailHelper:
-// 465 → SSL on-connect, 587 → STARTTLS, else plain.
+// External: mail servers expect TLS from the start on port 465 and STARTTLS on port 587.
 func (e *Email) client() (*mail.Client, error) {
 	opts := []mail.Option{
 		mail.WithPort(e.cfg.MailPort),
@@ -43,12 +39,10 @@ func (e *Email) client() (*mail.Client, error) {
 	return mail.NewClient(e.cfg.MailHost, opts...)
 }
 
-// SendHTML sends a single HTML email.
 func (e *Email) SendHTML(ctx context.Context, to, subject, htmlBody string) error {
 	return e.send(ctx, to, subject, "", htmlBody)
 }
 
-// SendDocument sends one email in the shared layout.
 func (e *Email) SendDocument(ctx context.Context, to, subject string, document EmailDocument) error {
 	htmlBody, err := document.HTML()
 	if err != nil {
@@ -76,7 +70,6 @@ func (e *Email) send(ctx context.Context, to, subject, text, htmlBody string) er
 	return c.DialAndSendWithContext(ctx, m)
 }
 
-// SendTemplated renders a named template with vars and sends the result.
 func (e *Email) SendTemplated(ctx context.Context, to, subject, tmplName string, vars any) error {
 	if e.tmpl == nil {
 		return fmt.Errorf("no templates loaded")
@@ -88,7 +81,6 @@ func (e *Email) SendTemplated(ctx context.Context, to, subject, tmplName string,
 	return e.SendHTML(ctx, to, subject, buf.String())
 }
 
-// viewLink builds a direct link to a public view route from a bare token.
 func (e *Email) viewLink(route, token string) string {
 	var baseURL string
 	if e.cfg != nil {
@@ -97,8 +89,6 @@ func (e *Email) viewLink(route, token string) string {
 	return strings.TrimRight(baseURL, "/") + route + token
 }
 
-// SendEmailConfirmation emails a direct link to confirm the user's address.
-// token is the bare email_confirmation_url value.
 func (e *Email) SendEmailConfirmation(ctx context.Context, username, to, token string) error {
 	document := actionEmail(actionEmailData{
 		Heading: "Confirm your email",
@@ -121,8 +111,6 @@ func deliverEmailConfirmation(ctx context.Context, mailer *Email, username, to, 
 	return nil
 }
 
-// SendPasswordRecovery emails a direct link to reset the user's password.
-// token is the bare reset_password_url value.
 func (e *Email) SendPasswordRecovery(ctx context.Context, username, to, token string) error {
 	document := actionEmail(actionEmailData{
 		Heading: "Reset your password",
@@ -135,8 +123,6 @@ func (e *Email) SendPasswordRecovery(ctx context.Context, username, to, token st
 	return e.SendDocument(ctx, to, "Password recovery", document)
 }
 
-// SendDeleteAccount emails a direct link to confirm account deletion.
-// token is the bare deletion_url value; code, when set, is shown to the user.
 func (e *Email) SendDeleteAccount(ctx context.Context, username, to, token, code string) error {
 	document := actionEmail(actionEmailData{
 		Heading: "Delete your account",
@@ -150,15 +136,14 @@ func (e *Email) SendDeleteAccount(ctx context.Context, username, to, token, code
 	return e.SendDocument(ctx, to, "Delete your account", document)
 }
 
-// actionEmailData is the content of a transactional email with one action.
 type actionEmailData struct {
 	Heading string
-	Name    string // recipient's username, used in the greeting
-	Intro   string // paragraph above the button
-	Code    string // optional code to highlight (delete flow)
-	Button  string // action label
-	URL     string // action link, also shown as text
-	Note    string // small print below the button
+	Name    string
+	Intro   string
+	Code    string
+	Button  string
+	URL     string
+	Note    string
 }
 
 func actionEmail(d actionEmailData) EmailDocument {
@@ -176,7 +161,6 @@ func actionEmail(d actionEmailData) EmailDocument {
 	)}
 }
 
-// SendBulk sends caller-provided HTML to many recipients as it is.
 func (e *Email) SendBulk(ctx context.Context, recipients []string, subject, htmlBody string) error {
 	for _, to := range recipients {
 		if err := e.SendHTML(ctx, to, subject, htmlBody); err != nil {
@@ -186,8 +170,6 @@ func (e *Email) SendBulk(ctx context.Context, recipients []string, subject, html
 	return nil
 }
 
-// SendBulkText sends the same plain-text message to many recipients in the
-// shared layout.
 func (e *Email) SendBulkText(ctx context.Context, recipients []string, subject, message string) error {
 	document := textDocument(subject, message)
 	for _, to := range recipients {

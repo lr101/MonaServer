@@ -123,11 +123,9 @@ void main() {
         onClose: () => closed = true,
       );
 
-      // The photo is shown only on the selected map pin, not duplicated here.
       expect(find.byType(RemotePinImage), findsNothing);
       expect(find.byKey(const ValueKey('selected-pin-card')), findsOneWidget);
 
-      // Title, description preview, gone status, group, author, date, and area.
       expect(find.text('Bridge pillar piece'), findsOneWidget);
       expect(
         find.text('Spotted near the northern entrance beside the ramp.'),
@@ -143,7 +141,6 @@ void main() {
       expect(find.text('2022-11-05'), findsOneWidget);
       expect(find.text('Karlsruhe (Stadtkreis)'), findsOneWidget);
 
-      // Primary action stays on a single line even on a 360 px narrow phone.
       final viewDetailsText = tester.widget<Text>(find.text('View details'));
       expect(viewDetailsText.maxLines, 1);
       expect(viewDetailsText.softWrap, isFalse);
@@ -167,7 +164,6 @@ void main() {
     );
 
     expect(find.byType(RemotePinImage), findsNothing);
-    // Group name serves as the title and is not duplicated in the metadata wrap.
     expect(find.text('Tornado Da Vinci'), findsOneWidget);
     expect(find.byKey(const ValueKey('selected-pin-gone-badge')), findsNothing);
     expect(find.text('daniel'), findsOneWidget);

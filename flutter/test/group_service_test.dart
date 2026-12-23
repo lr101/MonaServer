@@ -19,7 +19,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
-/// Exposes only the group entity of the details state.
 final groupDetailsReadyProvider = StreamProvider.autoDispose
     .family<GroupEntity?, String>((ref, groupId) {
       final controller = StreamController<GroupEntity?>();

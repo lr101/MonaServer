@@ -72,7 +72,6 @@ func (s *PinsServicer) ResolvePhotos(ctx context.Context, request genserver.Phot
 		}
 	}
 	result := genserver.PhotoResolveResponseDto{Items: make([]genserver.PhotoResolveItemDto, 0, len(request.PhotoIds))}
-	// An all-invalid batch must not turn into the query's unrestricted discovery.
 	if len(ids) == 0 {
 		for _, raw := range request.PhotoIds {
 			result.Items = append(result.Items, genserver.PhotoResolveItemDto{PhotoId: raw, Status: 400})

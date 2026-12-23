@@ -1,9 +1,3 @@
--- Additive storage queries for web administration and email-link auth.
--- Callers use the db.Queries facade below these generated methods so service
--- code does not duplicate SQL or accidentally escape a caller transaction.
-
--- Canonical email claims -----------------------------------------------------
-
 -- name: BackfillEmailLoginClaims :exec
 INSERT INTO email_login_claims
     (canonical_email, owner_user_id, state, is_ambiguous, blocked_reason)
@@ -71,7 +65,6 @@ WHERE lower(btrim(email)) = $1
   AND is_deleted = FALSE
 ORDER BY id;
 
--- User security state --------------------------------------------------------
 -- name: GetUserSecurityState :one
 SELECT id, email, email_confirmed, account_activated, is_deleted, auth_generation, security_state,
        password_disabled, password_reset_required, compromised_at
@@ -101,9 +94,6 @@ SET security_state = $2,
     update_date = now()
 WHERE id = $1;
 
--- Soft deletion is a containment boundary.  It advances the generation only
--- once, clears legacy action URLs/codes, and disables password use while the
--- caller holds the user row lock.
 -- name: ContainUser :one
 UPDATE users
 SET is_deleted = TRUE,
@@ -132,8 +122,6 @@ SET security_state = 'normal',
     update_date = now()
 WHERE id = $1;
 
--- Action tokens -------------------------------------------------------------
-
 -- name: CreateAccountActionToken :exec
 INSERT INTO account_action_tokens
     (id, token_hash, purpose, account_id, email_binding, auth_generation, expires_at,
@@ -159,9 +147,6 @@ FROM account_action_tokens
 WHERE token_hash = $1
 FOR UPDATE;
 
--- The update is the single-use boundary.  Concurrent redemptions can both
--- read a token, but only one can satisfy consumed_at/revoked_at being NULL.
--- Purpose and expiry are checked here as well as in the service.
 -- name: ConsumeAccountActionToken :one
 UPDATE account_action_tokens
 SET consumed_at = now(), updated_at = now()
@@ -181,7 +166,6 @@ WHERE account_id = $1
   AND consumed_at IS NULL
   AND revoked_at IS NULL;
 
--- Delivery attempts ---------------------------------------------------------
 -- name: CreateDeliveryAttempt :exec
 INSERT INTO delivery_attempts
     (id, channel, account_id, device_id, job_id, item_id, status, attempt_number,
@@ -207,10 +191,6 @@ SET status = $2,
     updated_at = now()
 WHERE id = $1;
 
--- Clear the short-lived delivery secret only once the attempt is terminal or
--- its encrypted payload has expired.  The status/expiry predicate is part of
--- the same UPDATE, so a retryable outcome cannot clear its payload by racing
--- a cleanup call.
 -- name: ClearDeliveryAttemptPayload :one
 UPDATE delivery_attempts
 SET encrypted_payload = NULL,
@@ -224,8 +204,6 @@ WHERE id = $1
   )
 RETURNING id;
 
--- The singleton claim serializes competing environment bootstraps. A prior
--- explicit operator enrollment marks the deployment claimed too.
 -- name: GetAdminMembership :one
 SELECT id, user_id, permissions, active, totp_secret_ciphertext, totp_key_id,
        totp_enrolled_at, created_at, updated_at, revoked_at
@@ -256,15 +234,11 @@ UPDATE admin_sessions
 SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
 WHERE user_id = $1 AND revoked_at IS NULL;
 
--- Login challenges are one-use and account-generation bound.
 -- name: RevokeAdminLoginChallengesForUser :exec
 UPDATE admin_login_challenges
 SET revoked_at = COALESCE(revoked_at, now())
 WHERE user_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL;
 
--- The replay scope is membership/user enrollment scoped and therefore shared
--- by all authenticated browser sessions for the operator.
--- Security incidents and append-only audit ---------------------------------
 -- name: CreateSecurityIncident :exec
 INSERT INTO security_incidents
     (id, account_id, actor_id, reason, previous_state, new_state, auth_generation,
@@ -291,11 +265,6 @@ WHERE ($1::timestamptz IS NULL OR created_at < $1)
 ORDER BY created_at DESC, id DESC
 LIMIT $2;
 
--- Reports -------------------------------------------------------------------
-
--- Report submissions and account deletion use the same transaction-scoped
--- advisory lock. This keeps the target row and report insert in one ordered
--- critical section even when a hard delete removes the user row.
 -- name: LockReportTarget :exec
 SELECT pg_advisory_xact_lock(hashtextextended('report-target:' || $1::text, 0));
 
@@ -309,9 +278,6 @@ RETURNING id, reporter_user_id, target_id, target_kind, target_name, target_dele
           body, legacy_text, status, assignee_user_id, revision, request_id,
           created_at, updated_at, resolved_at;
 
--- InsertReport reports whether this transaction won a request-key race. A
--- losing insert returns no row, allowing the caller to replay the committed
--- row without consuming quota or writing another audit event.
 -- name: InsertReport :one
 INSERT INTO reports
     (id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
@@ -391,11 +357,7 @@ WHERE report_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $4;
 
--- Audience snapshots --------------------------------------------------------
-
--- Acquire this lock in a statement before reading the current ordinal.  A
--- separate statement is required under PostgreSQL READ COMMITTED: a waiting
--- SELECT FOR UPDATE does not refresh the aggregate's statement snapshot.
+-- External: under READ COMMITTED a waiting FOR UPDATE does not refresh the aggregate's snapshot, so lock in an earlier statement.
 -- name: LockAudienceSnapshot :one
 SELECT id
 FROM audience_snapshots
@@ -408,23 +370,6 @@ INSERT INTO audience_snapshot_members
 VALUES ($1, $2, $3, $4, $5, now())
 ON CONFLICT (snapshot_id, resource_id) DO NOTHING;
 
--- Append members under the snapshot row lock so separate materializer batches
--- cannot reuse ordinals.  The caller order is retained via WITH ORDINALITY;
--- duplicate IDs in one batch are ignored without changing existing members.
--- Admin jobs and recipient items --------------------------------------------
--- Claim one requested item for the T07 action boundary.  The candidate row
--- lock and lease transition are one statement.  A targeted claim waits for an
--- in-flight row transition, then rechecks eligibility, so a concurrent worker
--- either observes no claimable row or receives a fresh owner/token pair.  The
--- token returned here is the acknowledgement fence for this lease attempt.
--- Finish, heartbeat, and retry acknowledgement all carry the worker and the
--- exact token returned by ClaimJobItem.  A reclaimed row has a different
--- token, so an old worker's rows-affected result is zero even if it races the
--- current owner.
--- Retry acceptance returns the item to the retryable outcome only for the
--- current lease owner.  The token check fences a stale worker from changing
--- the outcome after another worker has reclaimed the item.
--- Durable jobs and outbox leases -------------------------------------------
 -- name: CreateDurableJob :exec
 INSERT INTO durable_jobs
     (id, kind, idempotency_key, payload, priority, status, available_at,
@@ -439,8 +384,6 @@ SELECT id, kind, idempotency_key, payload, priority, status, available_at,
 FROM durable_jobs
 WHERE id = $1;
 
--- Expired running leases are made claimable in the same statement that claims
--- work.  A fresh lease token makes an old worker's acknowledgement harmless.
 -- name: ClaimDurableJobs :many
 WITH candidates AS (
     SELECT id
@@ -465,10 +408,6 @@ WITH candidates AS (
 )
 SELECT * FROM claimed ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC;
 
--- Claiming with a kind allowlist keeps queue-family isolation in the same
--- SELECT ... FOR UPDATE SKIP LOCKED statement as the lease transition.  A
--- worker therefore never claims a row it will later release because it does
--- not own that kind.
 -- name: ClaimDurableJobsByKinds :many
 WITH candidates AS (
     SELECT id
@@ -547,8 +486,6 @@ WHERE job.id = $1
   AND job.lease_until > clock_timestamp()
 RETURNING job.id;
 
--- Advisory locking is scoped to the logical scope/window, so current and
--- previous HMAC key rows cannot bypass one another during key rotation.
 -- name: LockRateLimitWindow :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2::text, 0));
 
@@ -568,7 +505,6 @@ SET hit_count = rate_limit_buckets.hit_count + EXCLUDED.hit_count,
     key_id = EXCLUDED.key_id, window_end = EXCLUDED.window_end, updated_at = now()
 RETURNING scope, identifier_hmac, key_id, window_start, window_end, hit_count, updated_at;
 
--- Devices and communication preferences -----------------------------------
 -- name: GetCommunicationPreferences :one
 SELECT user_id, security_email_enabled, general_email_enabled, push_enabled, updated_at
 FROM communication_preferences
@@ -584,11 +520,6 @@ SET security_email_enabled = EXCLUDED.security_email_enabled,
     push_enabled = EXCLUDED.push_enabled, updated_at = now()
 RETURNING user_id, security_email_enabled, general_email_enabled, push_enabled, updated_at;
 
--- Retention and account cleanup --------------------------------------------
-
--- Keep incident and audit rows (their IDs and operational summaries are not
--- account-owned secrets), while removing credentials, delivery payloads,
--- sessions, devices and preferences for a physically deleted account.
 -- name: PurgeDeletedAccountData :exec
 WITH deleted AS (
     SELECT u.id FROM users u WHERE u.id = $1 AND u.is_deleted = TRUE

@@ -155,7 +155,6 @@ void main() {
     () async {
       final fixture = await _Fixture.create(_Mutation.pin, pauseMutation: true);
       addTearDown(fixture.dispose);
-      // The fixture server has no group pin endpoint, so every refresh fails.
       fixture.keep(
         fixture.container.listen(
           pinGroupServiceProvider('group-id'),
@@ -332,8 +331,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Let Drift's query streams finish their zero-delay cancellation after
-    // the approval route unmounts.
     await tester.pump(const Duration(milliseconds: 1));
     expect(find.text('Root screen'), findsOneWidget);
     expect(find.text('Upload'), findsNothing);
@@ -343,8 +340,6 @@ void main() {
       reason: 'the pending upload remains durable after navigation',
     );
 
-    // The HTTP request remains unresolved, proving that navigation only waits
-    // for the local save and not for the server.
     fixture.completeMutationSuccess();
     await tester.runAsync(
       () =>
@@ -600,7 +595,6 @@ class _Fixture {
     if (action == _Mutation.achievement) {
       await container.read(achievementsProvider.future);
     }
-    // Keep providers used by mutations alive as a visible page would.
     _subscriptions.addAll([groups, xp, ?achievements]);
   }
 

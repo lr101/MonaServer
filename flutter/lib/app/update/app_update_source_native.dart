@@ -5,10 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:in_app_update/in_app_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Detects updates through Google Play.
-///
-/// Play only reports updates for installs that it recognizes. Local and
-/// sideloaded builds simply continue without a prompt.
 class PlayStoreUpdateSource implements AppUpdateSource {
   final _available = StreamController<void>.broadcast();
   bool _immediateAllowed = false;
@@ -32,16 +28,13 @@ class PlayStoreUpdateSource implements AppUpdateSource {
         case UpdateAvailability.updateAvailable:
           if (!_available.isClosed) _available.add(null);
         case UpdateAvailability.developerTriggeredUpdateInProgress:
-          // The user already accepted this update; resume Play's flow after
-          // Android recreated the app process.
           if (_immediateAllowed) await InAppUpdate.performImmediateUpdate();
         case UpdateAvailability.unknown:
         case UpdateAvailability.updateNotAvailable:
           break;
       }
     } catch (_) {
-      // Play may be unavailable for local, sideloaded, or offline installs.
-      // An update check must never disturb the running app.
+      // External: Google Play is unavailable for sideloaded and local installs.
     }
   }
 
@@ -51,9 +44,7 @@ class PlayStoreUpdateSource implements AppUpdateSource {
       try {
         final result = await InAppUpdate.performImmediateUpdate();
         if (result != AppUpdateResult.inAppUpdateFailed) return;
-      } catch (_) {
-        // Fall through to the store page.
-      }
+      } catch (_) {}
     }
     try {
       await launchUrl(
@@ -62,9 +53,7 @@ class PlayStoreUpdateSource implements AppUpdateSource {
         ),
         mode: LaunchMode.externalApplication,
       );
-    } catch (_) {
-      // No app can open the store page; the prompt returns later.
-    }
+    } catch (_) {}
   }
 
   @override

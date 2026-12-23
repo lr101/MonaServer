@@ -1,6 +1,5 @@
 import 'package:buff_lisa/core/session/session_status.dart';
 
-/// Expiry asks for reauthentication; destructive cleanup is an explicit flow.
 String? sessionRedirect({
   required SessionStatus status,
   required bool cleanupRequired,

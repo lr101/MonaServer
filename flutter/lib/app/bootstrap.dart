@@ -1,9 +1,6 @@
 import 'package:buff_lisa/app/app_configuration.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Gates all platform/storage work on valid configuration and completed restore.
-/// Dependencies are supplied by the composition root, so startup can be tested
-/// without invoking plugins or contacting the configured backend.
 Future<Widget> bootstrapApplication<T>({
   required Future<Map<String, String>> Function() loadConfiguration,
   required Future<Widget> Function(AppConfiguration) initialize,
@@ -14,9 +11,7 @@ Future<Widget> bootstrapApplication<T>({
   T? launchData;
   try {
     if (captureLaunchData != null) launchData = await captureLaunchData();
-  } catch (_) {
-    // Capture failure must not prevent the existing password-login startup.
-  }
+  } catch (_) {}
   try {
     final configuration = AppConfiguration.fromEnvironment(
       await loadConfiguration(),
@@ -27,7 +22,6 @@ Future<Widget> bootstrapApplication<T>({
     }
     return await initialize(configuration);
   } catch (_) {
-    // Exception messages from storage/plugins may include credentials or data.
     return const MaterialApp(
       home: Scaffold(
         body: SafeArea(

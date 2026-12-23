@@ -6,23 +6,11 @@ import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pre-rendered bitmaps for map pins and cluster bubbles.
-///
-/// The cluster layer rebuilds, relays out and repaints every visible marker
-/// on each frame of a pan or zoom. Painting the pin widgets directly means a
-/// path shadow, a path clip, an outline and a filtered image per pin per
-/// frame, and two blurred shadows per cluster bubble. That cost grows with the
-/// number of visible items and made dense maps stutter. Each distinct pin or
-/// bubble is therefore painted once into a device-resolution image, and the
-/// map draws only that image afterwards.
 class MapMarkerBitmaps {
   MapMarkerBitmaps._();
 
-  /// Extra space around the marker box so shadows are not cut off.
   static const double pinMargin = 4;
 
-  /// Bubble bitmaps cover the full 80×80 cluster slot around the 48×48
-  /// touch target, which leaves room for the blurred shadows.
   static const double bubbleMargin = 16;
 
   static const int _maxEntries = 256;
@@ -37,9 +25,6 @@ class MapMarkerBitmaps {
     _maxEntries,
   );
 
-  /// Returns the pin bitmap if the group image is already decoded. Otherwise
-  /// it starts decoding, calls [onReady] when done and returns null, so the
-  /// caller can show the regular widget meanwhile.
   static ui.Image? pin({
     required Uint8List imageBytes,
     required MapPinDesign design,
@@ -88,7 +73,6 @@ class MapMarkerBitmaps {
     });
   }
 
-  /// Returns the cluster bubble bitmap for [count].
   static ui.Image bubble({
     required int count,
     required Color primaryContainer,
@@ -120,13 +104,6 @@ class MapMarkerBitmaps {
     );
   }
 
-  /// Paints a cluster bubble centered at [center] using one shared pre-rendered
-  /// background bitmap (circle + border + blurred shadows) and a cached
-  /// [TextPainter] for [count].
-  ///
-  /// Unlike [bubble], showing a brand-new cluster count during rapid zooming
-  /// never triggers a synchronous `Picture.toImageSync` GPU FBO allocation or
-  /// shadow blur pass.
   static void paintBubble(
     Canvas canvas, {
     required Offset center,
@@ -246,8 +223,6 @@ class MapMarkerBitmaps {
   }
 }
 
-/// Paints the same pin as [PinMarkerImage] at [size] (which must keep the
-/// 48:56 marker aspect ratio) with [image] as the group picture.
 void paintMapPin(
   Canvas canvas,
   Size size, {
@@ -384,7 +359,6 @@ void paintMapPin(
   }
 }
 
-/// Size of the cluster bubble touch target.
 const double clusterBubbleHitSize = 48;
 const double _clusterBubbleDiameter = 34;
 
@@ -407,7 +381,6 @@ void _paintClusterBubbleBackground(
   boxPainter.dispose();
 }
 
-/// Paints the map cluster bubble inside a [clusterBubbleHitSize] square.
 void paintClusterBubble(
   Canvas canvas, {
   required int count,
@@ -428,8 +401,6 @@ void paintClusterBubble(
     textScaler: textScaler,
     maxLines: 1,
   )..layout();
-  // Same as the scale-down FittedBox inside the bubble's 2px border and 3px
-  // padding.
   const available = _clusterBubbleDiameter - 2 * 2 - 2 * 3;
   final fit = math.min(
     1.0,
@@ -445,7 +416,6 @@ void paintClusterBubble(
   painter.dispose();
 }
 
-/// Decoration of the orange cluster bubble.
 BoxDecoration clusterBubbleDecoration(Color primaryContainer) => BoxDecoration(
   shape: BoxShape.circle,
   color: primaryContainer == const Color(0xFFE88F1D)
@@ -466,7 +436,6 @@ BoxDecoration clusterBubbleDecoration(Color primaryContainer) => BoxDecoration(
   ],
 );
 
-/// Text style of the number on a cluster bubble.
 const TextStyle clusterBubbleTextStyle = TextStyle(
   fontSize: 14.0,
   fontWeight: FontWeight.w800,
@@ -499,7 +468,6 @@ void _paintIcon(
   painter.dispose();
 }
 
-/// Draws a cached marker bitmap over its layout box plus [margin].
 class MarkerBitmapPainter extends CustomPainter {
   const MarkerBitmapPainter(this.image, {required this.margin});
 
@@ -608,8 +576,6 @@ class _CachedBubbleLabel {
   final double fit;
 }
 
-/// Small insertion-ordered cache. Evicted images are left to the garbage
-/// collector because a painter may still be drawing them this frame.
 class _Lru<K, V> {
   _Lru(this.capacity);
 

@@ -226,7 +226,6 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
   }
 }
 
-/// Shown until the first sync, so missing data is not presented as "no groups".
 class _GroupsNotLoaded extends ConsumerWidget {
   const _GroupsNotLoaded();
 
@@ -246,7 +245,6 @@ class _GroupsNotLoaded extends ConsumerWidget {
                     onPressed: () => ref
                         .read(syncCoordinatorProvider)
                         .refresh()
-                        // SyncState shows the outcome.
                         .catchError((Object _) {}),
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Retry'),

@@ -11,9 +11,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// PublicAuthServicer adapts the public v3 email-link and restricted-recovery
-// services to the generated response contract. It never exposes raw action
-// tokens or service error text.
 type PublicAuthServicer struct {
 	login    *service.EmailLogin
 	recovery *service.AccountRecovery
@@ -93,10 +90,6 @@ func serviceErrorStatus(err error) int {
 	return status
 }
 
-// publicAuthServiceError carries the bounded v3 envelope through the
-// generated controller's ErrorHandler. The generated ImplResponse type has no
-// header field, so Retry-After is emitted by PublicAuthV3ErrorHandler from the
-// same typed error that populated RetryAfterSeconds in the body.
 type publicAuthServiceError struct {
 	status int
 	body   genserver.ApiErrorDto
@@ -139,10 +132,6 @@ func retryAfterSeconds(err error) (int32, bool) {
 	return seconds, true
 }
 
-// PublicAuthV3ErrorHandler is the route error handler for the generated
-// public-auth controller. Coordinator route registration must install it with
-// genserver.WithPublicAuthAPIErrorHandler and put the trusted client IP into
-// the request context via service.WithEmailLoginClientIP before dispatch.
 func PublicAuthV3ErrorHandler(w http.ResponseWriter, r *http.Request, err error, result *genserver.ImplResponse) {
 	var parsingErr *genserver.ParsingError
 	var requiredErr *genserver.RequiredError

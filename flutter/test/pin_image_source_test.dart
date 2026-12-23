@@ -106,7 +106,6 @@ void main() {
       imageUrl: 'https://storage.test/expired-full',
       attempt: 0,
     );
-    // The detail display renews the history without replacing the grid's DTO.
     await sources.resolve((
       pinId: stale.pinId,
       photoId: stale.photoId,
@@ -282,14 +281,12 @@ void main() {
       ));
       await Future<void>.delayed(Duration.zero);
       expect(resolved?.url, 'https://storage.test/pin-1/thumb?sig=fresh');
-      // Renewal must not emit metadata notifications that reset in-flight stages.
       expect(events, isEmpty);
       expect(
         registry.lookup(BatchReadKind.pinImage, 'pin-1', renewedOnly: true),
         'https://storage.test/pin-1/full?sig=fresh',
       );
 
-      // Missing pin_photos row falls back to /api/v2/batch for original pins.
       final missingFallback = await withRenew.resolve((
         pinId: 'pin-missing',
         photoId: null,
@@ -300,7 +297,6 @@ void main() {
       expect(missingFallback?.url, contains('/fresh/'));
       expect(reads, contains(BatchReadKind.pinImageThumbnail));
 
-      // Transient /photos/resolve failure also falls back to /api/v2/batch.
       reads.clear();
       final errorFallback = await withRenew.resolve((
         pinId: 'pin-err',

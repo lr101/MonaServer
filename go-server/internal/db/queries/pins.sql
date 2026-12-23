@@ -1,5 +1,3 @@
--- Pin queries.
-
 -- name: CreatePin :exec
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,
                   title, description, creator_id, group_id, state_province_id,
@@ -250,8 +248,7 @@ FROM (
 LIMIT 1;
 
 -- name: GalleryPhotos :many
--- List the needed columns: databases from the former Spring server can lack
--- unused legacy columns such as pins.image.
+-- External: databases created by the former Spring server lack pins.image, so name the columns.
 SELECT pp.id AS photo_id, pp.contributor_id, pp.contributor_username, pp.image_key,
        pp.caption, pp.observed_at, pp.is_original, pp.image_blurhash AS photo_blurhash,
        p.id AS pin_id, p.creation_date, p.latitude, p.longitude, p.update_date,

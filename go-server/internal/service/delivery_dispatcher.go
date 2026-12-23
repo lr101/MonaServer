@@ -23,22 +23,14 @@ const (
 	DeliveryStatusUnknown  = "unknown_delivery"
 )
 
-// DeliveryJobPayload is intentionally only an attempt reference. Recipient
-// addresses, push tokens, and login/recovery action tokens remain inside the
-// encrypted delivery-attempt payload and never appear in durable job details.
 type DeliveryJobPayload struct {
 	AttemptID uuid.UUID `json:"attemptId"`
 }
 
-// DeliveryPayload is encrypted before persistence.
 type DeliveryPayload struct {
 	Email *EmailContent `json:"email,omitempty"`
 }
 
-// DeliveryAttemptValidationError marks a payload failure that is terminal
-// for the current delivery attempt. The dispatcher records Code and clears
-// the encrypted payload; the underlying sentinel remains available to
-// callers that need to distinguish expiry, key rotation, and corruption.
 type DeliveryAttemptValidationError struct {
 	Code  string
 	Cause error
@@ -74,9 +66,6 @@ type DeliveryAttemptStore interface {
 	ClearDeliveryAttemptPayload(context.Context, uuid.UUID, time.Time) (bool, error)
 }
 
-// DeliveryDispatcher decrypts one attempt, sends the email, and
-// records a structured provider outcome. It does not own a transaction around
-// provider I/O; the durable worker lease supplies crash/retry fencing.
 type DeliveryDispatcher struct {
 	attempts DeliveryAttemptStore
 	keys     *DeliveryKeyRing

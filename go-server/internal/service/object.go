@@ -19,26 +19,13 @@ import (
 	"github.com/google/uuid"
 )
 
-// Object wraps the S3-compatible object service with the bucket layout used by
-// the Kotlin ObjectServiceImpl:
-//
-//	pins/{id}.png
-//	groups/{id}/group_pin.png
-//	groups/{id}/group_profile.png
-//	groups/{id}/group_profile_small.png
-//	users/{id}/profile.png
-//	users/{id}/profile_small.png
 type Object struct {
-	client        *s3.Client        // internal endpoint — used for all API operations
-	presignClient *s3.PresignClient // external endpoint — used only for presigned URLs
+	client        *s3.Client
+	presignClient *s3.PresignClient
 	bucket        string
 	urlExpiry     time.Duration
 }
 
-// NewObject creates an Object service with independent TLS
-// settings for the internal S3 client and externally returned presigned URLs.
-// This supports TLS termination at a proxy while the server reaches local
-// RustFS over HTTP.
 func NewObject(endpoint, externalEndpoint, accessKey, secretKey, bucket string, useSSL, externalUseSSL bool, urlExpiry time.Duration) (*Object, error) {
 	client, err := newS3Client(endpoint, accessKey, secretKey, useSSL)
 	if err != nil {
@@ -85,7 +72,6 @@ func s3EndpointURL(endpoint string, useSSL bool) string {
 	return scheme + "://" + endpoint
 }
 
-// EnsureBucket creates the bucket if absent (idempotent).
 func (o *Object) EnsureBucket(ctx context.Context) error {
 	_, err := o.client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(o.bucket)})
 	if err == nil {
@@ -120,7 +106,6 @@ func (o *Object) Get(ctx context.Context, key string) ([]byte, error) {
 	return io.ReadAll(obj.Body)
 }
 
-// GetIfExists reads an object while treating a missing key as normal state.
 func (o *Object) GetIfExists(ctx context.Context, key string) ([]byte, bool, error) {
 	if _, err := o.client.HeadObject(ctx, &s3.HeadObjectInput{
 		Bucket: aws.String(o.bucket),
@@ -146,10 +131,6 @@ func (o *Object) Remove(ctx context.Context, key string) error {
 	return err
 }
 
-// PresignedGet returns a time-limited presigned URL for the object.
-// URL generation is pure local HMAC computation — no network call is made.
-// If the object does not exist in RustFS the URL will 404 when the client fetches it.
-// The external client is used so the Host in the signature matches what the caller sees.
 func (o *Object) PresignedGet(ctx context.Context, key string) (string, error) {
 	req, err := o.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(o.bucket),
@@ -181,20 +162,16 @@ func isNotFound(err error) bool {
 	}
 }
 
-// PinKey returns pins/{id}.png.
 func PinKey(id uuid.UUID) string { return fmt.Sprintf("pins/%s.png", id) }
 
-// PinPhotoKey returns an immutable key for a later pin photo update.
 func PinPhotoKey(pinID, photoID uuid.UUID) string {
 	return fmt.Sprintf("pins/%s/photos/%s.jpg", pinID, photoID)
 }
 
-// PinThumbnailKey returns the small JPEG preview key paired with an image key.
 func PinThumbnailKey(imageKey string) string {
 	return imageKey + ".thumbnail.jpg"
 }
 
-// PinObjectKeysForCleanup returns source and preview keys for every pin image.
 func PinObjectKeysForCleanup(pinID uuid.UUID, photoKeys []string) []string {
 	imageKeys := append([]string{PinKey(pinID)}, photoKeys...)
 	objectKeys := make([]string, 0, len(imageKeys)*2)
@@ -204,10 +181,8 @@ func PinObjectKeysForCleanup(pinID uuid.UUID, photoKeys []string) []string {
 	return objectKeys
 }
 
-// GroupPinKey returns groups/{id}/group_pin.png.
 func GroupPinKey(id uuid.UUID) string { return fmt.Sprintf("groups/%s/group_pin.png", id) }
 
-// GroupProfileKey returns groups/{id}/group_profile.png (or _small).
 func GroupProfileKey(id uuid.UUID, small bool) string {
 	if small {
 		return fmt.Sprintf("groups/%s/group_profile_small.png", id)
@@ -215,7 +190,6 @@ func GroupProfileKey(id uuid.UUID, small bool) string {
 	return fmt.Sprintf("groups/%s/group_profile.png", id)
 }
 
-// UserProfileKey returns users/{id}/profile.png (or _small).
 func UserProfileKey(id uuid.UUID, small bool) string {
 	if small {
 		return fmt.Sprintf("users/%s/profile_small.png", id)

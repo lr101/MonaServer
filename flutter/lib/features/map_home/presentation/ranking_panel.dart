@@ -12,8 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-// Header geometry: drag handle, then a leading badge beside a two-line
-// title ("Rankings" overline above the full-width region name).
 const double _headerTopPadding = 8;
 const double _handleHeight = 4;
 const double _handleGap = 8;
@@ -38,7 +36,6 @@ typedef _RankingHeaderHeightKey = ({
 _RankingHeaderHeightKey? _lastRankingHeaderHeightKey;
 double? _lastRankingHeaderHeightValue;
 
-/// Reserve room for the two-line rankings header at the active text scale.
 double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   final theme = Theme.of(context);
   final overlineStyle = _rankingOverlineStyle(theme);
@@ -98,7 +95,6 @@ class RankingSlidingPanel extends ConsumerStatefulWidget {
 
   final double headerPixelHeight;
 
-  /// Space occupied by navigation overlaid on this tray.
   final double navigationClearance;
   final FutureOr<void> Function()? onRefreshRegion;
 
@@ -280,7 +276,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   onVerticalDragUpdate: (details) {
-                                    // Convert pixel drag to percentage change
                                     final double delta =
                                         details.primaryDelta! / screenHeight;
                                     final double newSize =
@@ -291,7 +286,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                                     _sheetController.jumpTo(newSize);
                                   },
                                   onVerticalDragEnd: (details) {
-                                    // Simple snap logic on release
                                     final double currentSize =
                                         _sheetController.size;
                                     final double velocity =
@@ -299,11 +293,10 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
 
                                     double target = minSize;
                                     if (velocity < -500) {
-                                      target = maxSize; // Fast flick up
+                                      target = maxSize;
                                     } else if (velocity > 500) {
-                                      target = minSize; // Fast flick down
+                                      target = minSize;
                                     } else {
-                                      // Closest snap point
                                       target =
                                           (currentSize - minSize).abs() <
                                               (currentSize - maxSize).abs()
@@ -329,8 +322,7 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                             child: ClipRect(
                               child: RepaintBoundary(
                                 child: CustomScrollView(
-                                  controller:
-                                      scrollController, // Linked to sheet logic
+                                  controller: scrollController,
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
                                   slivers: [
@@ -384,7 +376,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
         return null;
       }
     } else {
-      // Find the user's own ranking entry
       final myUserId = ref.read(userIdProvider);
       try {
         return rankings.firstWhere(
@@ -404,7 +395,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     ViewState view,
     Color headerBg,
   ) {
-    // Extract the specific ranking item for "Me"
     final myRankItem = asyncRankings.value != null
         ? _getMyRanking(asyncRankings.value, view)
         : null;
@@ -430,7 +420,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
       ),
       child: Column(
         children: [
-          // Subtle drag indicator
           Container(
             width: 36,
             height: _handleHeight,

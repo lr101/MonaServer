@@ -3,6 +3,4 @@ import 'package:buff_lisa/widgets/custom_map_setup/presentation/web_tile_provide
     as impl;
 import 'package:flutter_map/flutter_map.dart';
 
-/// Creates the lightweight web-optimized [TileProvider] on web platforms, or
-/// falls back to [NetworkTileProvider] on non-web platforms.
 TileProvider createWebTileProvider() => impl.createWebTileProvider();

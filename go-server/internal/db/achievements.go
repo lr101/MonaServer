@@ -25,7 +25,6 @@ const gonePinCountSQL = `SELECT COUNT(DISTINCT report.pin_id)::int
 FROM pin_gone_reports report JOIN pins p ON p.id=report.pin_id
 WHERE report.user_id=$1 AND p.is_deleted=FALSE`
 
-// AchievementDef is a server-owned personal milestone and reward.
 type AchievementDef struct {
 	ID                int32
 	Name              string
@@ -35,7 +34,7 @@ type AchievementDef struct {
 	RewardXP          int32
 	DefinitionVersion int32
 	Threshold         int32
-	ThresholdUp       bool // true = currentValue >= threshold to claim
+	ThresholdUp       bool
 	sql               string
 }
 
@@ -258,7 +257,6 @@ type AchievementProgress struct {
 	RewardAvailable   bool
 }
 
-// AchievementReward describes the single reward category for an achievement.
 type AchievementReward struct {
 	Type  string
 	Color *string
@@ -272,23 +270,23 @@ func achievementReward(def AchievementDef) AchievementReward {
 		color := ""
 		switch def.ID {
 		case 4:
-			color = "#FF7CB342" // leaf green
+			color = "#FF7CB342"
 		case 7:
-			color = "#FF3F51B5" // indigo
+			color = "#FF3F51B5"
 		case 8:
-			color = "#FFC62828" // crimson
+			color = "#FFC62828"
 		case 9:
-			color = "#FF26A69A" // sea teal
+			color = "#FF26A69A"
 		case 10:
-			color = "#FFD81B60" // magenta
+			color = "#FFD81B60"
 		case 13:
-			color = "#FF7B1FA2" // amethyst purple
+			color = "#FF7B1FA2"
 		case 18:
-			color = "#FFFF7043" // coral
+			color = "#FFFF7043"
 		case 25:
-			color = "#FF00897B" // teal
+			color = "#FF00897B"
 		case 28:
-			color = "#FF795548" // brown
+			color = "#FF795548"
 		default:
 			return AchievementReward{Type: "color"}
 		}
@@ -300,8 +298,6 @@ func achievementReward(def AchievementDef) AchievementReward {
 	}
 }
 
-// AchievementRewardForID returns the profile customization granted by an
-// achievement definition.
 func AchievementRewardForID(achievementID int32) AchievementReward {
 	def, ok := achievementDefinition(achievementID)
 	if !ok {
@@ -310,8 +306,6 @@ func AchievementRewardForID(achievementID int32) AchievementReward {
 	return achievementReward(def)
 }
 
-// HasUserAchievementRewardColor reports whether an earned, still-current
-// achievement grants the requested badge color.
 func (q *Queries) HasUserAchievementRewardColor(ctx context.Context, userID uuid.UUID, color string) (bool, error) {
 	ids, err := q.g.ListCurrentClaimedUserAchievementIDs(ctx, pgUUID(userID))
 	if err != nil {
@@ -326,8 +320,6 @@ func (q *Queries) HasUserAchievementRewardColor(ctx context.Context, userID uuid
 		if reward.Color != nil && *reward.Color == color {
 			return true, nil
 		}
-		// Keep colors selected before reward colors became unique available to
-		// their original owners. This lets them keep or reselect a legacy color.
 		if legacyColor, ok := legacyAchievementRewardColor(id); ok && legacyColor == color {
 			return true, nil
 		}
@@ -454,8 +446,6 @@ func (q *Queries) GetAchievementProgress(ctx context.Context, userID uuid.UUID) 
 	return out, nil
 }
 
-// GetClaimedAchievementProgress returns display data for earned achievements
-// without evaluating live activity progress or reward eligibility.
 func (q *Queries) GetClaimedAchievementProgress(ctx context.Context, userID uuid.UUID) ([]AchievementProgress, error) {
 	claimedIDs, err := q.g.ListCurrentClaimedUserAchievementIDs(ctx, pgUUID(userID))
 	if err != nil {
@@ -536,8 +526,6 @@ const hasAchievementActivitySinceSQL = `SELECT (
   OR EXISTS (SELECT 1 FROM delete_log WHERE creation_date > $2)
 )`
 
-// HasUserAchievementActivitySince reports whether any table contributing to
-// the user's achievement progress has been modified since the given watermark.
 func (q *Queries) HasUserAchievementActivitySince(ctx context.Context, userID uuid.UUID, since time.Time) (bool, error) {
 	var changed bool
 	if err := q.runner.QueryRow(ctx, hasAchievementActivitySinceSQL, pgUUID(userID), pgTZ(&since)).Scan(&changed); err != nil {

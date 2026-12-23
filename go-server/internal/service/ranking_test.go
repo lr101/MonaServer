@@ -18,8 +18,6 @@ func TestRankingUserAndGroup(t *testing.T) {
 		if err != nil {
 			t.Fatalf("user ranking: %v", err)
 		}
-		// Items may be empty when no boundary data is loaded (test DB).
-		// Validate structure of any items returned.
 		for _, r := range items {
 			if r.UserID.String() == "" {
 				t.Fatalf("ranking item has empty user id")
@@ -47,7 +45,7 @@ func TestRankingUserAndGroup(t *testing.T) {
 		if err != nil {
 			t.Fatalf("season ranking: %v", err)
 		}
-		_ = items // may be empty without boundary data
+		_ = items
 	})
 
 	t.Run("map info returns empty for coords outside any boundary", func(t *testing.T) {
@@ -55,7 +53,6 @@ func TestRankingUserAndGroup(t *testing.T) {
 		if err != nil {
 			t.Fatalf("map info: %v", err)
 		}
-		// Expect empty when no boundary data is loaded or for ocean coords.
 		_ = rows
 	})
 }

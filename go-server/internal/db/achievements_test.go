@@ -325,9 +325,6 @@ func TestContributionMigrationRevokesLegacySelectionWithoutPins(t *testing.T) {
 	if len(cleanupSQL) != 2 {
 		t.Fatal("contribution migration is missing its function terminator")
 	}
-	// The current function was installed by the full migration chain. Reapply
-	// only the data cleanup statements because the historical function body
-	// references like-type columns removed by a later migration.
 	if _, err := q.Pool().Exec(ctx, cleanupSQL[1]); err != nil {
 		t.Fatalf("apply contribution data cleanup: %v", err)
 	}

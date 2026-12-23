@@ -1,5 +1,3 @@
--- Guard queries: fast authorization checks used by middleware.
-
 -- name: IsGroupAdmin :one
 SELECT EXISTS (
   SELECT 1 FROM groups

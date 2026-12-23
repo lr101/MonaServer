@@ -34,7 +34,6 @@ PinEntity _pin(
   onlySession: false,
 );
 
-// Valid 1x1 transparent PNG bytes.
 final _tinyPng = Uint8List.fromList(const [
   0x89,
   0x50,
@@ -121,7 +120,6 @@ void main() {
         expect(index.distinctGroupIds, ['group-1']);
         expect(index.pinById('b')?.pinId, 'b');
 
-        // At low zoom all 3 Munich pins collapse into one cluster.
         final lowZoomEntries = <PinClusterEntry>[];
         index.visitVisible(
           zoom: 6,
@@ -135,7 +133,6 @@ void main() {
         expect(lowZoomEntries.first.count, 3);
         expect(index.pinsInEntry(6, lowZoomEntries.first).length, 3);
 
-        // At zoom 18 all 3 are far enough apart (>44px) to be individual pins.
         final highZoomEntries = <PinClusterEntry>[];
         index.visitVisible(
           zoom: 18,
@@ -194,55 +191,56 @@ void main() {
       expect(index.pins.map((p) => p.pinId), ['ok']);
     });
 
-    test('hitTest resolves single pins, cluster bubbles, and excluded selection', () {
-      final camera = MapCamera(
-        crs: const Epsg3857(),
-        center: const LatLng(48.137154, 11.576124),
-        zoom: 15,
-        rotation: 0,
-        nonRotatedSize: const Size(800, 600),
-      );
-      final pins = [
-        _pin('solo', 48.137154, 11.576124),
-        _pin('c1', 48.1400, 11.5800),
-        _pin('c2', 48.14001, 11.58001),
-      ];
-      final index = PinClusterIndex.build(pins);
+    test(
+      'hitTest resolves single pins, cluster bubbles, and excluded selection',
+      () {
+        final camera = MapCamera(
+          crs: const Epsg3857(),
+          center: const LatLng(48.137154, 11.576124),
+          zoom: 15,
+          rotation: 0,
+          nonRotatedSize: const Size(800, 600),
+        );
+        final pins = [
+          _pin('solo', 48.137154, 11.576124),
+          _pin('c1', 48.1400, 11.5800),
+          _pin('c2', 48.14001, 11.58001),
+        ];
+        final index = PinClusterIndex.build(pins);
 
-      final soloScreen = camera.latLngToScreenOffset(
-        const LatLng(48.137154, 11.576124),
-      );
-      // Pin is anchored at bottom-center (Alignment.topCenter), so 20px above tip hits it.
-      final pinHit = FastMapClusterLayer.hitTest(
-        clusterIndex: index,
-        selectedPinId: null,
-        camera: camera,
-        localPosition: soloScreen - const Offset(0, 20),
-      );
-      expect(pinHit, isA<MapPinHit>());
-      expect((pinHit! as MapPinHit).pin.pinId, 'solo');
+        final soloScreen = camera.latLngToScreenOffset(
+          const LatLng(48.137154, 11.576124),
+        );
+        final pinHit = FastMapClusterLayer.hitTest(
+          clusterIndex: index,
+          selectedPinId: null,
+          camera: camera,
+          localPosition: soloScreen - const Offset(0, 20),
+        );
+        expect(pinHit, isA<MapPinHit>());
+        expect((pinHit! as MapPinHit).pin.pinId, 'solo');
 
-      // When 'solo' is selected, it is excluded from the cluster layer hitTest.
-      final excludedHit = FastMapClusterLayer.hitTest(
-        clusterIndex: index,
-        selectedPinId: 'solo',
-        camera: camera,
-        localPosition: soloScreen - const Offset(0, 20),
-      );
-      expect(excludedHit, isNull);
+        final excludedHit = FastMapClusterLayer.hitTest(
+          clusterIndex: index,
+          selectedPinId: 'solo',
+          camera: camera,
+          localPosition: soloScreen - const Offset(0, 20),
+        );
+        expect(excludedHit, isNull);
 
-      final clusterScreen = camera.latLngToScreenOffset(
-        const LatLng(48.140005, 11.580005),
-      );
-      final clusterHit = FastMapClusterLayer.hitTest(
-        clusterIndex: index,
-        selectedPinId: null,
-        camera: camera,
-        localPosition: clusterScreen,
-      );
-      expect(clusterHit, isA<MapClusterBubbleHit>());
-      expect((clusterHit! as MapClusterBubbleHit).pins.length, 2);
-    });
+        final clusterScreen = camera.latLngToScreenOffset(
+          const LatLng(48.140005, 11.580005),
+        );
+        final clusterHit = FastMapClusterLayer.hitTest(
+          clusterIndex: index,
+          selectedPinId: null,
+          camera: camera,
+          localPosition: clusterScreen,
+        );
+        expect(clusterHit, isA<MapClusterBubbleHit>());
+        expect((clusterHit! as MapClusterBubbleHit).pins.length, 2);
+      },
+    );
   });
 
   group('FastMapClusterLayer widget & semantics', () {

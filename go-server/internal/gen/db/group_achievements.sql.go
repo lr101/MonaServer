@@ -89,7 +89,6 @@ func (q *Queries) ClaimGroupAchievement(ctx context.Context, arg ClaimGroupAchie
 }
 
 const getGroupAchievementMetrics = `-- name: GetGroupAchievementMetrics :one
-
 SELECT
     (SELECT COUNT(*)::int
      FROM pins p
@@ -140,7 +139,6 @@ type GetGroupAchievementMetricsRow struct {
 	GonePins              int32 `json:"gone_pins"`
 }
 
-// Group achievements count active pins that belong to the group.
 func (q *Queries) GetGroupAchievementMetrics(ctx context.Context, groupID pgtype.UUID) (GetGroupAchievementMetricsRow, error) {
 	row := q.db.QueryRow(ctx, getGroupAchievementMetrics, groupID)
 	var i GetGroupAchievementMetricsRow

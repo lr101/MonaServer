@@ -26,7 +26,6 @@ class Camera extends ConsumerStatefulWidget {
     this.isActive = true,
   });
 
-  /// Kept for compatibility with older callers. It no longer changes the UI.
   @Deprecated('Photo updates now use the regular camera approval flow.')
   final bool pinPhotoMode;
   final bool isActive;
@@ -36,7 +35,6 @@ class Camera extends ConsumerStatefulWidget {
 }
 
 class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
-  // Keep these dimensions aligned with the compact row and the web app shell.
   static const double _compactPreviewWidthFraction = .4;
   static const double _compactPreviewPanelGap = 12;
   static const double _minimumPortraitPreviewHeight = 180;
@@ -756,9 +754,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
       }
 
       if (!mounted) return;
-      // Browser history can remove a pushed route without completing its
-      // Future. End capture when review opens; didChangeDependencies resumes
-      // the preview when the camera route becomes current again.
+      // External: browser history can remove a route without completing its Future.
       if (coords != null && !fromGallery) {
         unawaited(
           context.pushNamed<void>(
@@ -815,17 +811,14 @@ Widget cameraPreviewViewport(CameraController controller, {bool? isWeb}) {
             Size(constraints.maxWidth, constraints.maxHeight),
           );
           if (frameSize == Size.zero) return const SizedBox.shrink();
-          // Browser video is already upright. Keep its orientation and crop
-          // both platforms to the same centered 3:4 frame used on capture.
+          // External: browsers deliver camera video already upright.
           final sourceAspectRatio = useWebPreview
               ? previewSize!.width / previewSize.height
               : cameraPreviewAspectRatio(
                   sensorAspectRatio: value.aspectRatio,
                   orientation: value.deviceOrientation,
                 );
-          // The browser video already uses object-fit: cover. Keep its
-          // platform view at the visible frame's actual size instead of
-          // scaling the HTML view with a FittedBox.
+          // External: camera_web renders its video with object-fit: cover.
           final preview = useWebPreview
               ? KeyedSubtree(
                   key: const ValueKey('camera-platform-preview'),

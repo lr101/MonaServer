@@ -61,7 +61,6 @@ func setup(t *testing.T) *Auth {
 		t.Fatalf("pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	// reset users/refresh tables between tests
 	if _, err := pool.Exec(context.Background(), `TRUNCATE TABLE refresh_token, users CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
@@ -83,12 +82,10 @@ func TestAuthSignupLoginRefresh(t *testing.T) {
 		t.Fatal("empty tokens")
 	}
 
-	// duplicate username -> conflict
 	if _, err := svc.Signup(ctx, "alice", "pw", nil); err == nil {
 		t.Fatal("expected duplicate username error")
 	}
 
-	// login
 	lp, err := svc.Login(ctx, "alice", "pw12345")
 	if err != nil {
 		t.Fatalf("login: %v", err)
@@ -97,12 +94,10 @@ func TestAuthSignupLoginRefresh(t *testing.T) {
 		t.Fatalf("user id mismatch: %v vs %v", lp.UserID, pair.UserID)
 	}
 
-	// wrong password
 	if _, err := svc.Login(ctx, "alice", "bad"); err == nil {
 		t.Fatal("expected wrong password error")
 	}
 
-	// refresh
 	rp, err := svc.Refresh(ctx, pair.RefreshToken, pair.UserID)
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
@@ -111,7 +106,6 @@ func TestAuthSignupLoginRefresh(t *testing.T) {
 		t.Fatalf("refresh user id mismatch")
 	}
 
-	// GetUsername works for JWT middleware path
 	name, err := svc.GetUsername(ctx, pair.UserID)
 	if err != nil {
 		t.Fatalf("getusername: %v", err)

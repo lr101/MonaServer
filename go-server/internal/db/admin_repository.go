@@ -1,10 +1,5 @@
 package db
 
-// This file is the application-facing repository for the additive admin and
-// email-link storage.  SQL remains in queries/admin_foundation.sql and the
-// generated package; this layer only owns transaction boundaries, validation,
-// and conversion from pgtype values to the types used by services.
-
 import (
 	"context"
 	"errors"
@@ -18,8 +13,6 @@ import (
 
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
 )
-
-// ---- common conversion helpers -------------------------------------------
 
 func uuidPtrFromPG(v pgtype.UUID) *uuid.UUID {
 	if !v.Valid {
@@ -72,8 +65,6 @@ func cloneJSON(v []byte) []byte {
 	}
 	return cloneBytes(v)
 }
-
-// ---- action tokens --------------------------------------------------------
 
 type AccountActionToken struct {
 	ID                uuid.UUID
@@ -171,9 +162,6 @@ func (q *Queries) GetAccountActionTokenByID(ctx context.Context, id uuid.UUID) (
 	return &v, nil
 }
 
-// LockAccountActionTokenByHash is a low-level primitive.  Callers must lock
-// the account first (using LockUserSecurity) so every account/token mutation
-// follows the shared lock order documented in admin_foundation.go.
 func (q *Queries) LockAccountActionTokenByHash(ctx context.Context, tokenHash []byte) (*AccountActionToken, error) {
 	if len(tokenHash) == 0 {
 		return nil, nil
@@ -189,11 +177,6 @@ func (q *Queries) LockAccountActionTokenByHash(ctx context.Context, tokenHash []
 	return &v, nil
 }
 
-// ConsumeAccountActionToken performs the token-only single-use update.  It
-// intentionally validates account generation, current email binding, and
-// security state while holding the account lock.  Invalid or already-used
-// credentials return (nil, false, nil), allowing public handlers to retain a
-// generic response.
 func (q *Queries) ConsumeAccountActionToken(ctx context.Context, tokenHash []byte, purpose string, now time.Time) (*AccountActionToken, bool, error) {
 	if len(tokenHash) == 0 || purpose == "" || now.IsZero() {
 		return nil, false, nil
@@ -212,9 +195,6 @@ func (q *Queries) ConsumeAccountActionToken(ctx context.Context, tokenHash []byt
 }
 
 func (q *Queries) consumeAccountActionToken(ctx context.Context, tokenHash []byte, purpose string, now time.Time) (*AccountActionToken, bool, error) {
-	// Read the account ID without locking first.  The account is then locked
-	// before the token row, which prevents a token redemption racing a security
-	// generation advance from observing a stale account state.
 	initial, err := q.g.GetAccountActionTokenByHash(ctx, cloneBytes(tokenHash))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
@@ -222,9 +202,6 @@ func (q *Queries) consumeAccountActionToken(ctx context.Context, tokenHash []byt
 	if err != nil {
 		return nil, false, err
 	}
-	// Purpose is checked before the account restriction so a recovery token
-	// can be considered for the explicitly recoverable restricted states.
-	// The locked token is checked again below before consumption.
 	if initial.Purpose != purpose {
 		return nil, false, nil
 	}
@@ -288,8 +265,6 @@ func (q *Queries) RevokeAccountActionTokens(ctx context.Context, accountID uuid.
 		AccountID: pgUUID(accountID), Column2: purpose,
 	})
 }
-
-// ---- durable jobs and outbox ---------------------------------------------
 
 type DurableJob struct {
 	ID             uuid.UUID
@@ -373,9 +348,6 @@ func (q *Queries) ClaimDurableJobs(ctx context.Context, worker string, limit int
 	if worker == "" || limit <= 0 || lease <= 0 {
 		return nil, ErrInvalidLease
 	}
-	// The SQL statement assigns one fresh token to each row.  Passing a token
-	// from the caller would make all jobs in a batch share an acknowledgement
-	// capability.
 	rs, err := q.g.ClaimDurableJobs(ctx, dbgen.ClaimDurableJobsParams{
 		Limit: int32(limit), LeaseOwner: pgTextS(worker), Column3: lease.Seconds(),
 	})
@@ -389,10 +361,6 @@ func (q *Queries) ClaimDurableJobs(ctx context.Context, worker string, limit int
 	return out, nil
 }
 
-// ClaimDurableJobsByKinds applies the queue-family allowlist inside the
-// database claim statement.  The row lock and lease transition therefore
-// cover only kinds this worker is responsible for; callers never need to
-// claim another family's row and release it afterward.
 func (q *Queries) ClaimDurableJobsByKinds(ctx context.Context, worker string, kinds []string, limit int, lease time.Duration) ([]DurableJob, error) {
 	if worker == "" || limit <= 0 || lease <= 0 {
 		return nil, ErrInvalidLease
@@ -415,8 +383,7 @@ func (q *Queries) ClaimDurableJobsByKinds(ctx context.Context, worker string, ki
 }
 
 func normalizeDurableJobKinds(kinds []string) ([]string, error) {
-	// An empty, non-nil slice is significant to PostgreSQL: it means all
-	// kinds in the SQL predicate, while a NULL array would match none.
+	// External: PostgreSQL treats an empty array as no kinds and a NULL array as no match at all.
 	normalized := make([]string, 0, len(kinds))
 	seen := make(map[string]struct{}, len(kinds))
 	for _, kind := range kinds {
@@ -516,8 +483,6 @@ func (q *Queries) ReleaseDurableJobLease(ctx context.Context, id uuid.UUID, work
 	return err == nil, err
 }
 
-// ---- shared HMAC-keyed quota ---------------------------------------------
-
 type SharedQuotaKey struct {
 	Scope          string
 	IdentifierHMAC []byte
@@ -536,10 +501,6 @@ type QuotaDecision struct {
 	RetryAt   time.Time
 }
 
-// CheckSharedQuota takes the same advisory lock and reads the aggregate quota
-// without consuming it. Authentication callers use this as an atomic
-// pre-verification admission gate so an already exhausted account/IP/global
-// window rejects even correct credentials.
 func (q *Queries) CheckSharedQuota(ctx context.Context, keys []SharedQuotaKey, amount int64) (QuotaDecision, error) {
 	if amount <= 0 || len(keys) == 0 {
 		return QuotaDecision{}, ErrInvalidQuota
@@ -573,9 +534,6 @@ func (q *Queries) AcquireSharedQuota(ctx context.Context, keys []SharedQuotaKey,
 }
 
 func (q *Queries) sharedQuotaDecision(ctx context.Context, keys []SharedQuotaKey, amount int64, consume bool) (QuotaDecision, error) {
-	// Rotation keys represent aliases for one logical scope/window.  Require
-	// one window and limit so callers cannot accidentally combine unrelated
-	// quotas under one advisory lock.
 	first := keys[0]
 	if first.Scope == "" || len(first.IdentifierHMAC) == 0 || first.KeyID == "" || first.WindowStart.IsZero() || first.WindowEnd.IsZero() || !first.WindowEnd.After(first.WindowStart) || first.Limit <= 0 {
 		return QuotaDecision{}, ErrInvalidQuota
@@ -614,8 +572,6 @@ func (q *Queries) sharedQuotaDecision(ctx context.Context, keys []SharedQuotaKey
 		decision.Allowed = true
 		return decision, nil
 	}
-	// Only the first (current) key is incremented.  The sum includes all
-	// previous key IDs, so rotating the active key cannot reset the quota.
 	if _, err := q.g.UpsertRateLimitBucket(ctx, dbgen.UpsertRateLimitBucketParams{
 		Scope: first.Scope, IdentifierHmac: cloneBytes(first.IdentifierHMAC), KeyID: first.KeyID,
 		WindowStart: pgTZ(&first.WindowStart), WindowEnd: pgTZ(&first.WindowEnd), HitCount: amount,
@@ -635,8 +591,6 @@ func maxInt64(a, b int64) int64 {
 	return b
 }
 
-// ---- audience snapshots --------------------------------------------------
-
 func (q *Queries) AddAudienceSnapshotMember(ctx context.Context, snapshotID uuid.UUID, ordinal int64, resourceID uuid.UUID, eligible bool, exclusionCode *string) error {
 	if snapshotID == uuid.Nil || resourceID == uuid.Nil || ordinal < 0 {
 		return ErrInvalidSnapshot
@@ -655,8 +609,6 @@ func (q *Queries) AddAudienceSnapshotMember(ctx context.Context, snapshotID uuid
 		SnapshotID: pgUUID(snapshotID), Ordinal: ordinal, ResourceID: pgUUID(resourceID), Eligible: eligible, ExclusionCode: pgText(exclusionCode),
 	})
 }
-
-// ---- delivery attempts ---------------------------------------------------
 
 type DeliveryAttempt struct {
 	ID                uuid.UUID
@@ -742,10 +694,6 @@ func (q *Queries) UpdateDeliveryAttemptOutcome(ctx context.Context, id uuid.UUID
 	})
 }
 
-// ClearDeliveryAttemptPayload atomically removes the encrypted delivery
-// secret and its key identifier once the attempt is terminal or its payload
-// has expired.  Retryable statuses do not satisfy the predicate, so a
-// cleanup racing an outcome update cannot erase a payload needed for retry.
 func (q *Queries) ClearDeliveryAttemptPayload(ctx context.Context, id uuid.UUID, now time.Time) (bool, error) {
 	if id == uuid.Nil {
 		return false, ErrInvalidDeliveryAttempt
@@ -764,8 +712,6 @@ func (q *Queries) ClearDeliveryAttemptPayload(ctx context.Context, id uuid.UUID,
 	}
 	return clearedID.Valid, nil
 }
-
-// ---- admin memberships, sessions, and challenges ------------------------
 
 type AdminMembership struct {
 	ID                   uuid.UUID
@@ -849,8 +795,6 @@ func (q *Queries) RevokeAdminLoginChallengesForUser(ctx context.Context, userID 
 	return q.g.RevokeAdminLoginChallengesForUser(ctx, pgUUID(userID))
 }
 
-// ---- administrative jobs and recipient items -----------------------------
-
 var ErrIdempotencyConflict = errors.New("idempotency key belongs to a different operation")
 
 func optionalUUIDEqual(a, b *uuid.UUID) bool {
@@ -866,8 +810,6 @@ func optionalStringEqual(a, b *string) bool {
 	}
 	return *a == *b
 }
-
-// ---- reports and report notes ---------------------------------------------
 
 type Report struct {
 	ID             uuid.UUID
@@ -926,11 +868,6 @@ func reportFromRow(r dbgen.Report) Report {
 }
 
 func ReportMatches(p ReportParams, existing Report) bool {
-	// target_name and target_deleted may be filled from the current user row
-	// while the report is inserted. A retry of the same structured submission
-	// omits those server-derived snapshot fields. The deletion bit is also
-	// server-owned: a replay can observe a target after it was deleted, so a
-	// user-target match must remain idempotent even when that bit changed.
 	userTargetMatch := p.TargetID != nil && optionalUUIDEqual(p.TargetID, existing.TargetID) &&
 		(p.TargetKind == nil || *p.TargetKind == "user" || *p.TargetKind == "account")
 	targetSnapshotMatches := userTargetMatch && p.TargetName == nil
@@ -966,8 +903,6 @@ func (q *Queries) CreateReport(ctx context.Context, p ReportParams) (*Report, er
 	return &v, nil
 }
 
-// LockReportTarget serializes report target snapshots with the user deletion
-// paths. The lock is transaction-scoped and has no durable state of its own.
 func (q *Queries) LockReportTarget(ctx context.Context, id uuid.UUID) error {
 	if id == uuid.Nil {
 		return ErrInvalidJob
@@ -975,9 +910,6 @@ func (q *Queries) LockReportTarget(ctx context.Context, id uuid.UUID) error {
 	return q.g.LockReportTarget(ctx, id.String())
 }
 
-// InsertReport returns inserted=false when another transaction already won
-// the request-key race. Callers can then replay that row without consuming a
-// quota unit or emitting a duplicate audit event.
 func (q *Queries) InsertReport(ctx context.Context, p ReportParams) (*Report, bool, error) {
 	if p.ID == uuid.Nil || p.Body == "" {
 		return nil, false, ErrInvalidJob
@@ -1042,9 +974,6 @@ func (q *Queries) GetReportTargetSnapshot(ctx context.Context, id uuid.UUID) (*R
 	return &ReportTargetSnapshot{ID: goUUID(r.ID), Name: r.Username.String, Deleted: r.IsDeleted}, nil
 }
 
-// ListReportsPage applies a stable (created_at, id) keyset cursor and an
-// optional substring search. The cursor values are exclusive, so inserting a
-// report while an inbox is being paged cannot duplicate an existing item.
 func (q *Queries) ListReportsPage(ctx context.Context, status, search string, beforeCreated *time.Time, beforeID *uuid.UUID, limit int) ([]Report, error) {
 	if limit <= 0 {
 		return nil, ErrInvalidJob
@@ -1164,8 +1093,6 @@ func (q *Queries) ListReportNotesPage(ctx context.Context, reportID uuid.UUID, b
 	return out, nil
 }
 
-// ---- security incidents and audit events ---------------------------------
-
 type SecurityIncident struct {
 	ID             uuid.UUID
 	AccountID      uuid.UUID
@@ -1261,8 +1188,6 @@ func (q *Queries) ListAuditEvents(ctx context.Context, before *time.Time, limit 
 	}
 	return out, nil
 }
-
-// ---- device registrations and communication preferences ------------------
 
 type CommunicationPreferences struct {
 	UserID               uuid.UUID

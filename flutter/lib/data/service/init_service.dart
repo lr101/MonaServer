@@ -34,9 +34,7 @@ class InitService extends _$InitService {
       final userApi = ref.watch(userApiProvider);
       try {
         await FirebaseMessaging.instance.subscribeToTopic("info");
-        // Listen before registering so the installation ID event is not
-        // missed. The server addresses this ID through FCM direct send; the
-        // API field keeps its historical name.
+        // External: Firebase does not replay the installation ID event, so listen before registering.
         final (fid, _) = await (
           FirebaseMessaging.instance.onRegistered.first.timeout(
             const Duration(seconds: 30),

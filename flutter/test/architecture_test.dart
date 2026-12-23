@@ -11,8 +11,6 @@ void main() {
       'lib',
     ).listSync(recursive: true).whereType<File>()) {
       if (!file.path.endsWith('.dart')) continue;
-      // Existing feature folders predate the target architecture. Register each
-      // complete feature migration here; do not silently grandfather new files.
       const migratedFeatures = <String>[];
       final guarded =
           file.path == 'lib/main.dart' ||

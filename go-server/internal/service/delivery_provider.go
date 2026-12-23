@@ -9,9 +9,6 @@ import (
 	"github.com/wneessen/go-mail"
 )
 
-// SMTPEmailProvider adapts the existing Email transport to the structured
-// delivery seam. A missing Email/config is reported as disabled instead of a
-// false success.
 type SMTPEmailProvider struct{ email *Email }
 
 func NewSMTPEmailProvider(email *Email) *SMTPEmailProvider { return &SMTPEmailProvider{email: email} }
@@ -49,13 +46,10 @@ func classifySMTPError(ctx context.Context, err error) ProviderResult {
 		return ProviderResult{Outcome: ProviderAccepted}
 	}
 	if ctx != nil && ctx.Err() != nil {
-		// Once SMTP has begun, cancellation cannot prove whether the server
-		// accepted the message. Preserve uncertainty for bounded retry policy.
+		// External: once SMTP has started, a cancelled send may still have been accepted.
 		return ProviderResult{Outcome: ProviderUnknownDelivery, ErrorCode: "ack_timeout"}
 	}
 	var netErr net.Error
-	// net.Error.Temporary is deprecated; non-timeout transient failures are
-	// matched by the message checks below.
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return ProviderResult{Outcome: ProviderTransientFailure, ErrorCode: "smtp_timeout"}
 	}

@@ -76,8 +76,6 @@ class _ViewImageState extends ConsumerState<ViewImage> {
             .catchError((_) => null);
   }
 
-  /// Closes every stacked route (pin details, profiles, groups, …) and
-  /// returns to the Map tab focused on [pin].
   void _showOnMap(PinEntity pin) {
     ref.read(mapFocusPinProvider.notifier).focus(pin);
     ref.read(navigationStateProvider.notifier).setIndex(2);

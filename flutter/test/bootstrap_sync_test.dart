@@ -292,11 +292,9 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    // Keep SyncingService alive just like AppSyncLifecycle / SyncCoordinator.
     final syncSub = container.listen(syncingServiceProvider, (_, _) {});
     addTearDown(syncSub.close);
 
-    // Observe group stream emissions to verify atomic single-transaction batching.
     final groupEmissions = <int>[];
     final groupSub = container.listen(userGroupServiceProvider, (_, next) {
       if (next.hasValue) groupEmissions.add(next.value!.length);
@@ -305,7 +303,6 @@ void main() {
     await container.read(userGroupServiceProvider.future);
     groupEmissions.clear();
 
-    // Start bootstrap sync, and simultaneously mount MapTopBar + MapHome + Profile providers.
     final syncFuture = container
         .read(syncingServiceProvider.notifier)
         .syncToBackend();
@@ -324,7 +321,6 @@ void main() {
     );
     addTearDown(userSub.close);
 
-    // Complete the single consolidated bootstrap response (10 groups, 500 pins).
     gate.complete(
       _makePayload(cursor: cursor1, groupCount: 10, pinsPerGroup: 50),
     );
@@ -341,7 +337,6 @@ void main() {
     expect(likes.likeCount, 42);
     expect(design0?.revision, 2);
 
-    // Zero redundant per-resource API calls!
     expect(usersApi.getUserCalls, 0);
     expect(usersApi.getUserXpCalls, 0);
     expect(usersApi.getUserAchievementsCalls, 0);
@@ -350,7 +345,6 @@ void main() {
     expect(pinsApi.syncCalls, 0);
     expect(pinsApi.getPinImagesByIdsCalls, 0);
 
-    // Verify local map pins load from SQLite without triggering per-group REST calls.
     final activePins = container.read(pinGroupLocalPinsProvider('group-0'));
     await Future<void>.delayed(Duration.zero);
     expect(pinsApi.getPinImagesByIdsCalls, 0);
@@ -363,11 +357,9 @@ void main() {
     );
     expect(activePins, isA<List<PinEntity>>());
 
-    // Verify all 10 groups arrived in ONE atomic emission (no 10-step stutter!).
     await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(groupEmissions, [10]);
 
-    // Verify presigned avatar URLs were registered.
     final registry = container.read(suppliedImageUrlRegistryProvider);
     expect(
       registry.lookup(BatchReadKind.userImageSmall, 'alice'),
@@ -378,7 +370,6 @@ void main() {
       'https://objects.test/groups/group-0/small.png',
     );
 
-    // Verify user profile index and lastSeen server cursor persisted.
     final storedProfile = await container
         .read(userPinsRepositoryProvider)
         .get('alice');
@@ -388,7 +379,6 @@ void main() {
       cursor1,
     );
 
-    // Subsequent explicit invalidation hits live API (one-shot seed semantics).
     container.invalidate(userXpProvider('alice'));
     final refreshedXp = await container.read(userXpProvider('alice').future);
     expect(usersApi.getUserXpCalls, 1);
@@ -399,7 +389,6 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
 
-    // First session seeds and persists achievements.
     final firstCache = BootstrapSeedCache(sharedPreferences: prefs);
     final cursor1 = DateTime.utc(2026, 12, 22, 11);
     firstCache.seed(
@@ -408,8 +397,6 @@ void main() {
     expect(firstCache.consumeAchievements('alice'), hasLength(1));
     firstCache.dispose();
 
-    // Fresh app restart / browser reload with empty in-memory cache receives
-    // an incremental delta payload with achievementsUnchanged: true.
     final secondCache = BootstrapSeedCache(sharedPreferences: prefs);
     secondCache.seed(
       BootstrapSyncPayload(
@@ -500,10 +487,8 @@ void main() {
 
     final index = PinClusterIndex.build(basePins);
 
-    // Identical pins return exact same instance.
     expect(identical(index.reuseGeometryIfUnchanged(basePins), index), isTrue);
 
-    // Metadata-only update reuses spatial levels without re-clustering.
     final metadataUpdated = [
       for (final pin in basePins)
         PinEntity(
@@ -524,7 +509,6 @@ void main() {
     expect(reused!.pinById('pin-0')?.isGone, isTrue);
     expect(reused.pinById('pin-0')?.title, 'Updated pin-0');
 
-    // Geometry change returns null to trigger full rebuild.
     final moved = [...basePins];
     moved[0] = PinEntity(
       pinId: 'pin-0',
@@ -588,13 +572,11 @@ void main() {
               child: const AppSyncLifecycle(child: SizedBox()),
             ),
           );
-          // Wait for initial bootstrap to complete.
           for (var i = 0; i < 50 && bootstrapCalls < 1; i++) {
             await Future<void>.delayed(const Duration(milliseconds: 10));
           }
           expect(bootstrapCalls, 1);
 
-          // Go offline and enqueue an offline pin in the durable outbox.
           connectivity.setOnline(false);
           await Future<void>.delayed(const Duration(milliseconds: 20));
           final pendingRepo = container.read(pendingPinRepositoryProvider);
@@ -615,7 +597,6 @@ void main() {
           );
           expect(await pendingRepo.forOwner('alice'), hasLength(1));
 
-          // Internet becomes available again -> automatic sync uploads the pin.
           connectivity.setOnline(true);
           for (
             var i = 0;

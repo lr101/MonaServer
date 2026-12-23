@@ -197,7 +197,6 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text(hideUser ? 'Hide user' : 'Hide post'));
         await tester.pumpAndSettle();
-        // Recreate the saved filters, as happens when the app is reopened.
         container.invalidate(hiddenPostsServiceProvider);
         container.invalidate(hiddenUserServiceProvider);
 

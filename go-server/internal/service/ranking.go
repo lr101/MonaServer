@@ -10,12 +10,10 @@ import (
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-// Ranking service — mirrors RankingServiceImpl.
 type Ranking struct{ q *db.Queries }
 
 func NewRanking(q *db.Queries) *Ranking { return &Ranking{q: q} }
 
-// UserRankingItem mirrors UserRankingDtoInner.
 type UserRankingItem struct {
 	RankNr             int       `json:"rankNr"`
 	Points             int32     `json:"points"`
@@ -26,7 +24,6 @@ type UserRankingItem struct {
 	SelectedBatchColor *string   `json:"selectedBatchColor,omitempty"`
 }
 
-// GroupRankingItem mirrors GroupRankingDtoInner.
 type GroupRankingItem struct {
 	RankNr      int       `json:"rankNr"`
 	Points      int32     `json:"points"`

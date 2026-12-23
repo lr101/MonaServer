@@ -10,7 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// AdminMetricsServicer serves the aggregate counts on the admin dashboard.
 type AdminMetricsServicer struct {
 	q   *db.Queries
 	now func() time.Time

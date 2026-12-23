@@ -10,10 +10,6 @@ import 'package:web/web.dart' as web;
 
 TileProvider createWebTileProvider() => WebFastTileProvider();
 
-/// Lightweight browser [TileProvider] that avoids `package:http`'s
-/// `BrowserClient` stream-copying overhead and dispatches XHR tile loads
-/// asynchronously through a bounded LIFO concurrency queue so mouse-wheel and
-/// pan event handlers never block on synchronous `fetch()` bursts.
 class WebFastTileProvider extends TileProvider {
   WebFastTileProvider({int maxConcurrentRequests = 6})
     : _queue = _WebTileRequestQueue(maxConcurrent: maxConcurrentRequests);
@@ -103,7 +99,6 @@ class _WebTileRequestQueue {
       );
     }
 
-    // LIFO: newest viewport tiles are served first after rapid pans/zooms.
     _pending.addLast(request);
     _scheduleDrain();
     return completer.future;
@@ -112,7 +107,6 @@ class _WebTileRequestQueue {
   void _scheduleDrain() {
     if (_drainScheduled || _disposed) return;
     _drainScheduled = true;
-    // Defer to a macrotask so wheel/pointer events never pay synchronous XHR setup.
     Timer.run(_drain);
   }
 

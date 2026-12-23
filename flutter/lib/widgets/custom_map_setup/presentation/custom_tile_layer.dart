@@ -7,10 +7,6 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_tile_caching/flutter_map_tile_caching.dart';
 import 'package:material_ui/material_ui.dart';
 
-// Hue-preserving luminance-inverted dark slate matrix for OSM raster tiles:
-// retains warm gold-olive arterial roads, deep emerald parks, midnight-blue
-// water, crisp dark-navy side streets with distinct casings, and luminous
-// silver-white street/city labels (derived from k=1.06, s=0.92).
 const ColorFilter _darkMapTileFilter = ColorFilter.matrix(<double>[
   0.6462,
   -1.2690,
@@ -34,8 +30,6 @@ const ColorFilter _darkMapTileFilter = ColorFilter.matrix(<double>[
   0,
 ]);
 
-// Subtle 14% desaturation on light tiles so warm orange pins and the blue
-// location dot stand out calmly like Google Maps.
 const ColorFilter _lightMapTileFilter = ColorFilter.matrix(<double>[
   0.902,
   0.082,
@@ -59,9 +53,6 @@ const ColorFilter _lightMapTileFilter = ColorFilter.matrix(<double>[
   0,
 ]);
 
-/// Debounces zoom-level transitions while throttling same-zoom pans so rapid
-/// scroll-wheel or pinch zooming never floods intermediate tile requests, while
-/// panning still loads edge tiles responsively.
 TileUpdateTransformer _createWebTileUpdateTransformer() {
   Timer? zoomTimer;
   Timer? panTimer;
@@ -96,7 +87,6 @@ TileUpdateTransformer _createWebTileUpdateTransformer() {
       }
 
       if (zoomTimer != null) {
-        // Still settling a zoom gesture; update the target event.
         pendingZoomEvent = event;
         return;
       }
@@ -156,10 +146,6 @@ class _CustomTileLayerState extends State<CustomTileLayer> {
       panBuffer: kIsWeb ? 0 : 1,
       keepBuffer: kIsWeb ? 4 : 2,
       urlTemplate: "https://map.lr-projects.de/tile/{z}/{x}/{y}.png",
-      // Paint each tile image directly with Paint.colorFilter and a 0.5 px
-      // seam-closing bleed instead of wrapping every tile in Transform.scale +
-      // ColorFiltered (which allocates one offscreen saveLayer per visible tile
-      // on every pan/zoom frame).
       tileBuilder: (context, tileWidget, tile) {
         if (tile.loadError && tile.errorImage != null) {
           return tileWidget;
@@ -228,8 +214,6 @@ class _ColorFilteredTilePainter extends CustomPainter {
     canvas.drawImageRect(
       img,
       Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-      // 0.5 px overlap on each edge eliminates subpixel seams between adjacent
-      // tiles without allocating a Transform matrix layer per tile.
       Rect.fromLTWH(-0.5, -0.5, size.width + 1.0, size.height + 1.0),
       paint,
     );

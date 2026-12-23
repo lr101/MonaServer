@@ -43,8 +43,6 @@ void main() {
     pinId: 'pin',
     latitude: 50.11,
     longitude: 8.68,
-    // The card renders relative age, so keep this fixture four days old at
-    // render time instead of letting the golden change with the calendar.
     creationDate: DateTime.now().subtract(const Duration(days: 4)),
     creator: 'artist',
     contributorUsername: 'Mara',
@@ -477,14 +475,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Raw lat/long coordinates must not be shown on the Pin details canvas.
       expect(find.textContaining('50.1100'), findsNothing);
       expect(find.textContaining('8.6800'), findsNothing);
-      // The map is reachable from exactly one place: the options menu.
       expect(find.text('Open on map'), findsNothing);
       expect(find.text('Show on map'), findsNothing);
 
-      // Copy coordinates remains available in the overflow menu.
       await tester.tap(findTooltip('Pin options'));
       await tester.pumpAndSettle();
       expect(find.text('Copy coordinates'), findsOneWidget);
@@ -492,7 +487,6 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      // Tapping anywhere on the Group row navigates to groupOverview.
       final groupRow = find.text('Neighbourhood Art Crew');
       await tester.ensureVisible(groupRow);
       await tester.pumpAndSettle();
@@ -501,7 +495,6 @@ void main() {
       expect(navigatedGroupId, 'group');
       expect(find.text('Group group'), findsOneWidget);
 
-      // "Show on map" closes the whole stack and focuses the pin on the map.
       router.go('/');
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(

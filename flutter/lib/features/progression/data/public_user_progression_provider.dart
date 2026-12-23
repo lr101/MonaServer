@@ -3,7 +3,6 @@ import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 
-/// The privacy-safe level and fractional progress shown on public profiles.
 final publicUserProgressionProvider =
     FutureProvider.family<ProfileProgressionDto?, String>((ref, userId) async {
       if (!ref.watch(accountSessionProvider).isActive) return null;

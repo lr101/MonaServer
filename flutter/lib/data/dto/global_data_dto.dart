@@ -13,8 +13,6 @@ class GlobalDataDto {
       : SessionStatus.expired;
   final String? userId;
   final String? refreshToken;
-  /// Changes when local account data is reset without a new login. Everything
-  /// scoped to a session treats a new epoch like a new account.
   final int sessionEpoch;
   final String? accessToken;
   String get host => resolveApiHost(configuredHost: dotenv.env['API_HOST']);

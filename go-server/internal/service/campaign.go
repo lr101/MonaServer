@@ -38,8 +38,6 @@ var (
 type CampaignChannel string
 type CampaignStatus string
 
-// Campaign is a content record only. It intentionally has no audience,
-// schedule, provider, job, recipient, or delivery state.
 type Campaign struct {
 	ID              uuid.UUID
 	Name            string
@@ -95,8 +93,6 @@ type CampaignPage struct {
 	NextCursor *string
 }
 
-// CampaignStore keeps revision-sensitive persistence behind a small boundary.
-// Implementations must make the update/delete predicates atomic.
 type CampaignStore interface {
 	ListCampaigns(context.Context, CampaignListQuery) ([]Campaign, error)
 	GetCampaign(context.Context, uuid.UUID) (*Campaign, error)

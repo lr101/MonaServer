@@ -63,7 +63,6 @@ void main() {
       expect(first, contains("'stickit-app-$version'"));
       expect(first, isNot(contains('"/app-version.json"')));
       expect(first, isNot(contains('__OFFLINE_')));
-      // Each asset carries the SHA-256 the worker verifies while installing.
       expect(
         first,
         contains(

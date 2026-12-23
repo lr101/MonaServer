@@ -65,13 +65,11 @@ func TestComposePin(t *testing.T) {
 		t.Fatalf("result not a valid PNG: %v", err)
 	}
 
-	// Output must be exactly 100×100.
 	b := img.Bounds()
 	if b.Dx() != pinW || b.Dy() != pinH {
 		t.Fatalf("expected %dx%d canvas, got %dx%d", pinW, pinH, b.Dx(), b.Dy())
 	}
 
-	// Centre of the photo circle should carry the photo colour.
 	cx, cy := int(pinCX), int(pinCY)
 	r, g, bv, a := img.At(cx, cy).RGBA()
 	if a == 0 {
@@ -83,7 +81,6 @@ func TestComposePin(t *testing.T) {
 			photoColor.R, photoColor.G, photoColor.B)
 	}
 
-	// A pixel in the border ring (between pinPhotoR and pinOuterR) must be non-transparent.
 	borderR := int((pinPhotoR + pinOuterR) / 2)
 	bx, by := int(pinCX)+borderR, int(pinCY)
 	_, _, _, ba := img.At(bx, by).RGBA()
@@ -91,19 +88,17 @@ func TestComposePin(t *testing.T) {
 		t.Errorf("border pixel at (%d,%d) should be non-transparent", bx, by)
 	}
 
-	// A pixel in the stem should be non-transparent.
 	sx, sy := int(pinCX), (pinStemBaseY+pinStemTipY)/2
 	_, _, _, sa := img.At(sx, sy).RGBA()
 	if sa == 0 {
 		t.Errorf("stem pixel at (%d,%d) should be non-transparent", sx, sy)
 	}
 
-	// Corners of the canvas must be transparent (outside pin shape).
 	for _, pt := range [][2]int{{0, 0}, {99, 0}, {0, 99}, {99, 99}} {
 		dx := float64(pt[0]) - pinCX
 		dy := float64(pt[1]) - pinCY
 		d := math.Sqrt(dx*dx + dy*dy)
-		if d > pinOuterR { // only check corners that are geometrically outside
+		if d > pinOuterR {
 			_, _, _, a := img.At(pt[0], pt[1]).RGBA()
 			if a != 0 {
 				t.Errorf("corner (%d,%d) should be transparent, got alpha=%d", pt[0], pt[1], a)
@@ -112,9 +107,6 @@ func TestComposePin(t *testing.T) {
 	}
 }
 
-// makeQuadrantJPEG builds a JPEG with four solid-color quadrants (TL=red,
-// TR=green, BL=blue, BR=yellow) and injects an EXIF APP1 orientation segment
-// (optionally preceded by an XMP APP1 segment).
 func makeQuadrantJPEG(t *testing.T, w, h int, orientation uint16, bigEndian, prependXMP bool) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -123,13 +115,13 @@ func makeQuadrantJPEG(t *testing.T, w, h int, orientation uint16, bigEndian, pre
 			var c color.RGBA
 			switch {
 			case x < w/2 && y < h/2:
-				c = color.RGBA{240, 20, 20, 255} // red (TL)
+				c = color.RGBA{240, 20, 20, 255}
 			case x >= w/2 && y < h/2:
-				c = color.RGBA{20, 240, 20, 255} // green (TR)
+				c = color.RGBA{20, 240, 20, 255}
 			case x < w/2 && y >= h/2:
-				c = color.RGBA{20, 20, 240, 255} // blue (BL)
+				c = color.RGBA{20, 20, 240, 255}
 			default:
-				c = color.RGBA{240, 240, 20, 255} // yellow (BR)
+				c = color.RGBA{240, 240, 20, 255}
 			}
 			img.Set(x, y, c)
 		}
@@ -144,7 +136,7 @@ func makeQuadrantJPEG(t *testing.T, w, h int, orientation uint16, bigEndian, pre
 	}
 
 	var out bytes.Buffer
-	out.Write(jpegBytes[:2]) // SOI
+	out.Write(jpegBytes[:2])
 
 	if prependXMP {
 		xmpPayload := []byte("http://ns.adobe.com/xap/1.0/\x00<x:xmpmeta/>")
@@ -166,13 +158,13 @@ func makeQuadrantJPEG(t *testing.T, w, h int, orientation uint16, bigEndian, pre
 		tiff.Write(orderTag)
 		_ = binary.Write(&tiff, order, uint16(0x002A))
 		_ = binary.Write(&tiff, order, uint32(8))
-		_ = binary.Write(&tiff, order, uint16(1))      // 1 IFD entry
-		_ = binary.Write(&tiff, order, uint16(0x0112)) // Orientation tag
-		_ = binary.Write(&tiff, order, uint16(3))      // SHORT
-		_ = binary.Write(&tiff, order, uint32(1))      // count = 1
+		_ = binary.Write(&tiff, order, uint16(1))
+		_ = binary.Write(&tiff, order, uint16(0x0112))
+		_ = binary.Write(&tiff, order, uint16(3))
+		_ = binary.Write(&tiff, order, uint32(1))
 		_ = binary.Write(&tiff, order, orientation)
-		_ = binary.Write(&tiff, order, uint16(0)) // padding
-		_ = binary.Write(&tiff, order, uint32(0)) // next IFD
+		_ = binary.Write(&tiff, order, uint16(0))
+		_ = binary.Write(&tiff, order, uint32(0))
 
 		exifPayload := append([]byte("Exif\x00\x00"), tiff.Bytes()...)
 		var segLen [2]byte
@@ -204,10 +196,6 @@ func dominantColorName(c color.Color) string {
 }
 
 func TestCompressPinThumbnailJPEGAppliesEXIFOrientation(t *testing.T) {
-	// Raw 960x720 landscape sensor pixels tagged with EXIF Orientation 6
-	// (rotate 90 degrees clockwise -> upright 720x960 portrait).
-	// Raw quadrants: TL=red, TR=green, BL=blue, BR=yellow.
-	// After 90° CW: TL=blue, TR=red, BL=yellow, BR=green.
 	for _, tc := range []struct {
 		name       string
 		bigEndian  bool
@@ -252,7 +240,6 @@ func TestCompressPinThumbnailJPEGAppliesEXIFOrientation(t *testing.T) {
 }
 
 func TestDecodeImageEXIFOrientations(t *testing.T) {
-	// Source 120x80: TL=red, TR=green, BL=blue, BR=yellow.
 	cases := []struct {
 		orient             uint16
 		wantW, wantH       int
@@ -296,8 +283,6 @@ func TestDecodeImageEXIFOrientations(t *testing.T) {
 	}
 }
 
-// hasNonNormalEXIFOrientation reports whether raw carries an EXIF orientation
-// that transforms the stored pixels (values 2 through 8).
 func hasNonNormalEXIFOrientation(raw []byte) bool {
 	orient := readEXIFOrientation(raw)
 	return orient >= 2 && orient <= 8

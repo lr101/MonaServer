@@ -15,12 +15,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-/// Split-corner game HUD overlaid at the top of the map:
-/// - Top-left: compact player progression pill (radial XP ring, level badge,
-///   username, XP telemetry, and mini progress bar) linking to Profile.
-/// - Top-right: floating circular Achievements button (with claimable reward
-///   count badge) and circular Map Filter trigger.
-/// The center horizon remains open so the map canvas stays unobstructed.
 class MapTopBar extends ConsumerWidget {
   const MapTopBar({super.key});
 

@@ -81,7 +81,6 @@ test('touch navigation, rotation, theme and browser back preserve the task', asy
 test('touch capture, draft rotation and save reach the local API', async ({ page }, info) => {
   test.setTimeout(180_000);
   await login(page);
-  // Camera may default to a different joined group than the active feed filter.
   await page.getByRole('button', { name: /^Map filter/ }).tap();
   const selectAll = page.getByRole('button', { name: 'Select all', exact: true });
   const done = page.getByRole('button', { name: 'Done', exact: true });
@@ -124,8 +123,6 @@ test('touch capture, draft rotation and save reach the local API', async ({ page
     expect(response.request().postDataJSON().title).toBe(draft);
     await expect(page.getByRole('tab', { name: 'Feed', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Feed', exact: true }).tap();
-    // Live updates preserve mounted cards and append new photos after them.
-    // Look below the retained scroll anchor instead of assuming a prepend.
     const saved = page.getByRole('button', { name: draft }).first();
     for (let scroll = 0; scroll < 12 && !await saved.isVisible(); scroll++) {
       await page.mouse.move(180, 400);
@@ -139,7 +136,6 @@ test('touch capture, draft rotation and save reach the local API', async ({ page
     expect(deleted.ok()).toBe(true);
   }
 });
-
 
 test('compact group header retains actions and achievement catalog', async ({ page }, info) => {
   test.setTimeout(180_000);
@@ -169,7 +165,6 @@ test('compact group header retains actions and achievement catalog', async ({ pa
   await page.screenshot({ path: info.outputPath('group-compact-320.png') });
 });
 
-// Provision only a disposable local group; the fixture's own rewards stay untouched.
 test('group settings retain admin editing, reporting and reward collection', async ({ page }, info) => {
   test.setTimeout(180_000);
   const data = JSON.parse(await readFile(dataPath(), 'utf8'));
@@ -190,7 +185,6 @@ test('group settings retain admin editing, reporting and reward collection', asy
   const group = await created.json();
   const pinIds: string[] = [];
   try {
-    // Spark requires two active pins; use isolated coordinates for both.
     for (let index = 0; index < 2; index++) {
     const pin = await page.request.post(`${api}/api/v2/pins`, { headers, data: {
       image: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
@@ -246,7 +240,6 @@ test('group settings retain admin editing, reporting and reward collection', asy
   }
 });
 
-
 test('one centered floating dock expands selection on every destination and clears rankings', async ({ page }, info) => {
   test.setTimeout(180_000);
   await login(page);
@@ -286,7 +279,6 @@ test('one centered floating dock expands selection on every destination and clea
   expect((await dock.boundingBox())!.y).toBeCloseTo(original.y, 0);
   await page.getByRole('button', { name: /Collapse rankings/ }).tap();
 });
-
 
 test('a newly captured photo uploads immediately without entering a title', async ({ page }, info) => {
   test.setTimeout(150_000);

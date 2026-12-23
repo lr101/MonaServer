@@ -78,9 +78,6 @@ class GroupMetadataLoader {
     registerGroupImageUrls(ref, groupDto);
     final latestGroup = await groupRepository.get(groupId);
     if (!session.isActive) return null;
-    // Unjoined groups can be opened before the first user-group snapshot is
-    // available. Use the state that is already loaded and let the repository
-    // stream reconcile membership when that snapshot arrives.
     final latestUserGroups =
         ref.read(userGroupServiceProvider).value ?? const <GroupEntity>[];
     if (initialGroup?.userIsMember == true && latestGroup == null) {
@@ -101,8 +98,6 @@ class GroupMetadataLoader {
   }
 }
 
-/// Explicit metadata loading for consumers that do not need the full details
-/// state. Watching the group stream alone never starts a network request.
 final groupMetadataProvider = StreamProvider.autoDispose
     .family<GroupEntity?, String>((ref, groupId) async* {
       final keepAlive = ref.keepAlive();
@@ -129,7 +124,6 @@ class UserGroupService extends _$UserGroupService {
 
   @override
   Stream<List<GroupEntity>> build() {
-    // watch providers
     _groupRepository = ref.watch(groupRepositoryProvider);
     _membersApi = ref.watch(memberApiProvider);
     _groupsApi = ref.watch(groupApiProvider);
@@ -137,7 +131,6 @@ class UserGroupService extends _$UserGroupService {
     _pinsApi = ref.watch(pinApiProvider);
     _userId = ref.watch(userIdProvider);
 
-    // listen to repository so that updates propagate automatically
     return _groupRepository.watchUserGroups();
   }
 
@@ -171,7 +164,6 @@ class UserGroupService extends _$UserGroupService {
     final groupRepository = _groupRepository;
     final pinRepository = _pinRepository;
     final pinsApi = _pinsApi;
-    // update group entity
     final groupId = groupDto.id;
     final library = ref.read(photoLibraryProvider.exists)
         ? ref.read(photoLibraryProvider)
@@ -187,7 +179,6 @@ class UserGroupService extends _$UserGroupService {
     );
     await groupRepository.put(groupEntity);
 
-    // update group pins
     try {
       await _syncGroupPins(
         ref,
@@ -217,7 +208,6 @@ class UserGroupService extends _$UserGroupService {
     if (!isCurrent()) return;
     await groupRepository.delete(groupId);
     if (!isCurrent()) return;
-    // make group pins not keepAlive and onlySession
     await pinRepository.updateKeepAlive(groupId, false, true);
     if (!isCurrent()) return;
     unawaited(ref.read(photoLibraryProvider).reloadAfterLeaving(groupId));
@@ -281,8 +271,8 @@ class UserGroupService extends _$UserGroupService {
         registerGroupImageUrls(ref, result);
         final entity = GroupEntity.fromGroupDto(
           result,
-          /* onlySession */ false,
-          /* userIsMember */ true,
+          false,
+          true,
           isActivated: true,
           keepAlive: true,
         );
@@ -308,8 +298,8 @@ class UserGroupService extends _$UserGroupService {
         registerGroupImageUrls(ref, result);
         final entity = GroupEntity.fromGroupDto(
           result,
-          /* onlySession */ false,
-          /* userIsMember */ true,
+          false,
+          true,
           isActivated: true,
           keepAlive: true,
         );

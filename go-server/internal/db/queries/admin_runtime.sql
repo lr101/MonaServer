@@ -1,7 +1,3 @@
--- Bounded production projections used by the browser-admin runtime adapter.
--- The service layer owns authorization; these queries deliberately keep all
--- filtering, counting, and page limits in PostgreSQL.
-
 -- name: ListAdminRuntimeAccounts :many
 SELECT u.id,
        u.username,

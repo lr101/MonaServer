@@ -1,8 +1,5 @@
 import 'dart:async';
 
-/// Serializes sync triggers, fences follow-up work by session, schedules
-/// periodic foreground delta syncs, reacts to network reconnects, and retries
-/// queued offline uploads.
 class SyncCoordinator {
   SyncCoordinator({
     required this.sync,
@@ -13,8 +10,6 @@ class SyncCoordinator {
     this.pendingRetryDelays = defaultPendingRetryDelays,
   }) : _now = now ?? DateTime.now;
 
-  /// A failed sync leaves a new, cleared, or offline-reconnecting account out
-  /// of date, so it is repeated before waiting for the next trigger.
   static const defaultRetryDelays = [
     Duration(seconds: 3),
     Duration(seconds: 10),
@@ -22,10 +17,8 @@ class SyncCoordinator {
     Duration(minutes: 2),
   ];
 
-  /// Default periodic background delta sync cadence while foregrounded & online.
   static const defaultPeriodicInterval = Duration(minutes: 2);
 
-  /// Faster retry cadence while offline pins are still waiting in the outbox.
   static const defaultPendingRetryDelays = [
     Duration(seconds: 15),
     Duration(seconds: 30),
@@ -82,13 +75,10 @@ class SyncCoordinator {
     if (_failures < retryDelays.length) {
       _retry?.cancel();
       _retry = Timer(retryDelays[_failures++], () {
-        // SyncState reports the failure; there is no caller to receive it.
         unawaited(_request(force: true).catchError((Object _) {}));
       });
       return;
     }
-    // Even after bounded failure retries stop, keep retrying queued offline
-    // pins on a calmer cadence while online and foregrounded.
     if (_hasPendingUploads) {
       _schedulePendingRetry();
     }
@@ -160,7 +150,6 @@ class SyncCoordinator {
   }
 
   Future<void> resume() {
-    // Retries give up after a while. Coming back to the app starts them again.
     if (_retry?.isActive != true) _failures = 0;
     if (_pendingRetry?.isActive != true) _pendingAttempts = 0;
     if (!_online) return Future.value();
@@ -170,9 +159,6 @@ class SyncCoordinator {
     return future;
   }
 
-  /// Updates whether the device currently has network connectivity.
-  /// Transitioning from offline -> online immediately triggers a sync to pull
-  /// missed changes and flush any queued offline pins.
   Future<void> setOnline(bool online) {
     if (_disposed || _online == online) return Future.value();
     _online = online;
@@ -186,8 +172,6 @@ class SyncCoordinator {
     return _request(force: true);
   }
 
-  /// Pauses periodic background polling while the app/tab is hidden or paused,
-  /// and re-arms it when foregrounded again.
   void setForeground(bool foreground) {
     if (_disposed || _foreground == foreground) return;
     _foreground = foreground;
@@ -202,8 +186,6 @@ class SyncCoordinator {
     if (_hasPendingUploads) _schedulePendingRetry();
   }
 
-  /// Tracks whether there are offline pins waiting in the local outbox so the
-  /// coordinator can keep retrying delivery while online and foregrounded.
   void setHasPendingUploads(bool hasPending) {
     if (_disposed || _hasPendingUploads == hasPending) return;
     _hasPendingUploads = hasPending;
@@ -221,8 +203,6 @@ class SyncCoordinator {
     final running = _inFlight;
     if (running != null) {
       if (_runningEpoch == epoch) return running;
-      // A new account waits for old transport work to finish. Old failures do
-      // not prevent the replacement session from getting its initial sync.
       return running
           .then<void>((_) {}, onError: (Object _, StackTrace _) {})
           .then<void>((_) {

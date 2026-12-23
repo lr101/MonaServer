@@ -12,7 +12,6 @@ import (
 )
 
 const getAdminMetrics = `-- name: GetAdminMetrics :one
-
 WITH bounds AS (
     SELECT $1::timestamptz AS now_at,
            $1::timestamptz - interval '7 days' AS week_ago,
@@ -126,8 +125,6 @@ type GetAdminMetricsRow struct {
 	EmailsFailed       int64 `json:"emails_failed"`
 }
 
-// Aggregate dashboard counts. Windows are relative to the supplied instant so
-// every number in one response describes the same moment.
 func (q *Queries) GetAdminMetrics(ctx context.Context, now pgtype.Timestamptz) (GetAdminMetricsRow, error) {
 	row := q.db.QueryRow(ctx, getAdminMetrics, now)
 	var i GetAdminMetricsRow

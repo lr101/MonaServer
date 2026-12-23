@@ -24,7 +24,6 @@ IconData achievementTrackIcon(String id) => switch (id) {
   _ => Icons.favorite_outline,
 };
 
-/// Current goals first, with an explicit catalog of every tier.
 class AchievementTrackBrowser<T> extends StatefulWidget {
   const AchievementTrackBrowser({
     super.key,
