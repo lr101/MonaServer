@@ -14,6 +14,12 @@ FROM users
 WHERE is_deleted = FALSE
   AND id = ANY(sqlc.arg('ids')::uuid[]);
 
+-- name: GetUsersProfilePictureByIDs :many
+SELECT id, profile_picture_exists
+FROM users
+WHERE is_deleted = FALSE
+  AND id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: GetUserByUsername :one
 SELECT id, username, email, password, xp, description, profile_picture_exists,
        email_confirmed, failed_login_attempts, firebase_token,

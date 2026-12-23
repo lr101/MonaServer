@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -19,11 +21,35 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	immutableObjectCacheControl = "private, max-age=31536000, immutable"
+	mutableObjectCacheControl   = "private, max-age=300"
+	maxPresignExpiry            = 7 * 24 * time.Hour
+)
+
 type Object struct {
 	client        *s3.Client
 	presignClient *s3.PresignClient
+	signer        s3.HTTPPresignerV4
 	bucket        string
 	urlExpiry     time.Duration
+	now           func() time.Time
+}
+
+type fixedTimePresigner struct {
+	inner       s3.HTTPPresignerV4
+	signingTime time.Time
+}
+
+func (p fixedTimePresigner) PresignHTTP(
+	ctx context.Context,
+	creds aws.Credentials,
+	r *http.Request,
+	payloadHash, service, region string,
+	_ time.Time,
+	optFns ...func(*v4.SignerOptions),
+) (string, http.Header, error) {
+	return p.inner.PresignHTTP(ctx, creds, r, payloadHash, service, region, p.signingTime, optFns...)
 }
 
 func NewObject(endpoint, externalEndpoint, accessKey, secretKey, bucket string, useSSL, externalUseSSL bool, urlExpiry time.Duration) (*Object, error) {
@@ -42,15 +68,30 @@ func NewObject(endpoint, externalEndpoint, accessKey, secretKey, bucket string, 
 	return &Object{
 		client:        client,
 		presignClient: s3.NewPresignClient(presignS3Client),
+		signer:        v4.NewSigner(),
 		bucket:        bucket,
 		urlExpiry:     urlExpiry,
+		now:           time.Now,
 	}, nil
 }
 
 func newS3Client(endpoint, accessKey, secretKey string, useSSL bool) (*s3.Client, error) {
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   10 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   32,
+		IdleConnTimeout:       2 * time.Minute,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	}
 	cfg, err := config.LoadDefaultConfig(context.Background(),
 		config.WithRegion("us-east-1"),
 		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(accessKey, secretKey, "")),
+		config.WithHTTPClient(&http.Client{Transport: transport}),
 	)
 	if err != nil {
 		return nil, err
@@ -86,10 +127,11 @@ func (o *Object) EnsureBucket(ctx context.Context) error {
 
 func (o *Object) Put(ctx context.Context, key string, data []byte, contentType string) error {
 	_, err := o.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:      aws.String(o.bucket),
-		Key:         aws.String(key),
-		Body:        bytes.NewReader(data),
-		ContentType: aws.String(contentType),
+		Bucket:       aws.String(o.bucket),
+		Key:          aws.String(key),
+		Body:         bytes.NewReader(data),
+		ContentType:  aws.String(contentType),
+		CacheControl: aws.String(objectCacheControl(key)),
 	})
 	return err
 }
@@ -107,17 +149,11 @@ func (o *Object) Get(ctx context.Context, key string) ([]byte, error) {
 }
 
 func (o *Object) GetIfExists(ctx context.Context, key string) ([]byte, bool, error) {
-	if _, err := o.client.HeadObject(ctx, &s3.HeadObjectInput{
-		Bucket: aws.String(o.bucket),
-		Key:    aws.String(key),
-	}); err != nil {
+	data, err := o.Get(ctx, key)
+	if err != nil {
 		if isNotFound(err) {
 			return nil, false, nil
 		}
-		return nil, false, err
-	}
-	data, err := o.Get(ctx, key)
-	if err != nil {
 		return nil, false, err
 	}
 	return data, true, nil
@@ -132,16 +168,56 @@ func (o *Object) Remove(ctx context.Context, key string) error {
 }
 
 func (o *Object) PresignedGet(ctx context.Context, key string) (string, error) {
-	req, err := o.presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
-		Bucket: aws.String(o.bucket),
-		Key:    aws.String(key),
-	}, func(options *s3.PresignOptions) {
-		options.Expires = o.urlExpiry
+	input := &s3.GetObjectInput{
+		Bucket:               aws.String(o.bucket),
+		Key:                  aws.String(key),
+		ResponseCacheControl: aws.String(objectCacheControl(key)),
+	}
+	expires := o.urlExpiry
+	var presigner s3.HTTPPresignerV4
+	if isImmutableObjectKey(key) {
+		if bucket := presignTimeBucket(o.urlExpiry); bucket > 0 {
+			now := time.Now
+			if o.now != nil {
+				now = o.now
+			}
+			signingTime := now().UTC().Truncate(bucket)
+			expires = min(o.urlExpiry+bucket, maxPresignExpiry)
+			presigner = fixedTimePresigner{inner: o.signer, signingTime: signingTime}
+		}
+	}
+	req, err := o.presignClient.PresignGetObject(ctx, input, func(options *s3.PresignOptions) {
+		options.Expires = expires
+		if presigner != nil {
+			options.Presigner = presigner
+		}
 	})
 	if err != nil {
 		return "", err
 	}
 	return req.URL, nil
+}
+
+func isImmutableObjectKey(key string) bool {
+	return strings.HasPrefix(key, "pins/")
+}
+
+func objectCacheControl(key string) string {
+	if isImmutableObjectKey(key) {
+		return immutableObjectCacheControl
+	}
+	return mutableObjectCacheControl
+}
+
+func presignTimeBucket(expiry time.Duration) time.Duration {
+	switch {
+	case expiry >= time.Hour:
+		return 30 * time.Minute
+	case expiry >= 10*time.Minute:
+		return (expiry / 2).Truncate(time.Minute)
+	default:
+		return 0
+	}
 }
 
 func isNotFound(err error) bool {

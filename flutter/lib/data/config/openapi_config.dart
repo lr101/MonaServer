@@ -294,7 +294,7 @@ class OpenApiConfig extends _$OpenApiConfig {
 class OpenApiClientFactory {
   OpenApiClientFactory({
     HttpClientFactory? httpClientFactory,
-    this.maxConcurrentRequests = 4,
+    this.maxConcurrentRequests = 8,
     this.rateLimitDelay = Duration.zero,
   }) : _httpClientFactory = httpClientFactory ?? http.Client.new;
 

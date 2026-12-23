@@ -73,6 +73,9 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?Set RUSTFS_SECRET_KEY}
       RUSTFS_VOLUMES: /data
       RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_BUFFER_PROFILE: WebWorkload
+      RUSTFS_CHECK_UPDATE: "false"
+      RUSTFS_OBS_LOGGER_LEVEL: warn
     volumes:
       - rustfs-data:/data
     networks: [internal]

@@ -13,9 +13,12 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
+const bootstrapPresignedPinsLimit = 30
+
 type BootstrapServicer struct {
 	user       *service.User
 	group      *service.Group
+	pin        *service.Pin
 	like       *service.Like
 	pinDesigns *service.GroupPinDesignCatalogService
 	q          *db.Queries
@@ -24,6 +27,7 @@ type BootstrapServicer struct {
 func NewBootstrapServicer(
 	user *service.User,
 	group *service.Group,
+	pin *service.Pin,
 	like *service.Like,
 	pinDesigns *service.GroupPinDesignCatalogService,
 	q *db.Queries,
@@ -31,6 +35,7 @@ func NewBootstrapServicer(
 	return &BootstrapServicer{
 		user:       user,
 		group:      group,
+		pin:        pin,
 		like:       like,
 		pinDesigns: pinDesigns,
 		q:          q,
@@ -209,7 +214,18 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			}
 			out := make([]genserver.PinWithOptionalImageDto, len(pins))
 			for i, p := range pins {
-				out[i] = pinToDto(p)
+				dto := pinToDto(p)
+				if i < bootstrapPresignedPinsLimit {
+					if imgURL, _ := s.pin.ImageURL(workCtx, p.ID); imgURL != nil {
+						dto.Image = *imgURL
+					}
+					if p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+						if thumbURL, _ := s.pin.ThumbnailImageURLFast(workCtx, p.ID, true); thumbURL != nil {
+							dto.ImageThumbnail = *thumbURL
+						}
+					}
+				}
+				out[i] = dto
 			}
 			pinDtos = out
 		}()

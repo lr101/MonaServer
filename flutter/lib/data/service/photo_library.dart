@@ -254,15 +254,33 @@ class PhotoLibrary {
     _historyIndexRevision = -1;
     final now = _now().toUtc();
     for (final item in saved.entries) {
+      final photos = history(item.key);
       if (now.difference(item.value.fetchedAt.toUtc()) <
-          _hydratedUrlFreshness) {
-        publish(item.key, history(item.key));
+              _hydratedUrlFreshness ||
+          _hasUnexpiredPresignedUrl(photos, now)) {
+        publish(item.key, photos);
       }
     }
     _notify(
       pinIds: changedPins,
       scopes: _scopesMatching([for (final id in changedPins) ...history(id)]),
     );
+  }
+
+  static bool _hasUnexpiredPresignedUrl(
+    List<PinPhotoDto> photos,
+    DateTime now,
+  ) {
+    for (final photo in photos) {
+      for (final url in [photo.image, photo.imageThumbnail]) {
+        if (url != null &&
+            presignedUrlExpiresAt(url) != null &&
+            !isPresignedUrlExpired(url, now: now)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   PinEntity? parent(String pinId) => _pins[pinId];
@@ -751,7 +769,7 @@ class PhotoLibrary {
         observedAt: dto.creationDate,
         isOriginal: true,
         image: dto.image ?? previousPhoto?.image,
-        imageThumbnail: previousPhoto?.imageThumbnail,
+        imageThumbnail: dto.imageThumbnail ?? previousPhoto?.imageThumbnail,
         imageBlurhash: dto.imageBlurhash ?? previousPhoto?.imageBlurhash,
         caption: dto.description,
       );

@@ -14,6 +14,7 @@ Name | Type | Description | Notes
 **longitude** | **num** |  |
 **creationUser** | **String** |  |
 **image** | **String** |  | [optional]
+**imageThumbnail** | **String** | Signed URL for the small server-generated pin preview. | [optional]
 **imageBlurhash** | **String** | Compact BlurHash placeholder for the pin image. | [optional]
 **groupId** | **String** |  |
 **title** | **String** |  | [optional]
