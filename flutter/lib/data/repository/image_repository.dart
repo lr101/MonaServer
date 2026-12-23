@@ -7,6 +7,7 @@ import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/image_entity.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:buff_lisa/util/core/fast_hash.dart';
@@ -1198,98 +1199,64 @@ final imageDownloadSchedulerProvider = Provider<ImageDownloadScheduler>((ref) {
 });
 
 @Riverpod(keepAlive: true)
-IImageRepository groupProfileRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.group,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.groupImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.groupImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.groupImage, id, url),
-    maxItems: 400,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository groupProfileRepo(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.group,
+  kind: BatchReadKind.groupImage,
+  maxItems: 400,
+  ttlDuration: const Duration(days: 7),
+);
 
 @Riverpod(keepAlive: true)
-IImageRepository groupProfileSmallRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.groupSmall,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) =>
-        _resolveImageUrl(ref, BatchReadKind.groupImageSmall, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.groupImageSmall, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.groupImageSmall, id, url),
-    maxItems: 400,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository groupProfileSmallRepo(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.groupSmall,
+  kind: BatchReadKind.groupImageSmall,
+  maxItems: 400,
+  ttlDuration: const Duration(days: 7),
+);
 
 @Riverpod(keepAlive: true)
-IImageRepository userImageRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.user,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.userImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.userImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.userImage, id, url),
-    maxItems: 200,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository userImageRepo(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.user,
+  kind: BatchReadKind.userImage,
+  maxItems: 200,
+  ttlDuration: const Duration(days: 7),
+);
 
 @Riverpod(keepAlive: true)
-IImageRepository pinImageRepository(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.pin,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.pinImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.pinImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.pinImage, id, url),
-    maxItems: 800,
-    ttlDuration: const Duration(days: 14),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository pinImageRepository(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.pin,
+  kind: BatchReadKind.pinImage,
+  maxItems: 800,
+  ttlDuration: const Duration(days: 14),
+);
 
-bool Function() _sessionGuard(Ref ref) {
+ImageRepository _sessionImages(
+  Ref ref, {
+  required ImageType type,
+  required BatchReadKind kind,
+  required int maxItems,
+  required Duration ttlDuration,
+}) {
   final session = watchSession(ref);
-  return () => isCurrentSession(ref, session);
-}
-
-Future<String?> _resolveImageUrl(Ref ref, BatchReadKind kind, String id) async {
-  final result = await ref
-      .read(batchReadCoalescerProvider)
-      .readKey(BatchReadKey(kind, id));
-  return result.imageUrl;
+  final repository = ImageRepository(
+    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
+    db: ref.watch(accountDatabaseProvider),
+    type: type,
+    isSessionCurrent: () => isCurrentSession(ref, session),
+    getImageUrl: (id) =>
+        ref.read(remoteImageSourcesProvider).requestUrl(BatchReadKey(kind, id)),
+    getSuppliedImageUrl: (id) =>
+        ref.read(remoteImageSourcesProvider).knownUrl(BatchReadKey(kind, id)),
+    invalidateSuppliedImageUrl: (id, url) => ref
+        .read(remoteImageSourcesProvider)
+        .dropUrl(BatchReadKey(kind, id), url),
+    maxItems: maxItems,
+    ttlDuration: ttlDuration,
+  );
+  ref.onDispose(repository.dispose);
+  return repository;
 }

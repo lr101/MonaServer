@@ -21,6 +21,7 @@ class ImageUrlServer extends ApiClient {
   final batched = <List<String>>[];
   final histories = <String>[];
   Object? resolveError;
+  Object? batchError;
   Completer<void>? resolveGate;
   Completer<void>? historyGate;
 
@@ -55,6 +56,7 @@ class ImageUrlServer extends ApiClient {
     if (path == '/api/v3/batch') {
       final items = (body! as BatchReadRequest).requests;
       batched.add([for (final i in items) '${i.kind.value}:${i.id}']);
+      if (batchError case final error?) throw error;
       return _json({
         'results': [
           for (final i in items)
