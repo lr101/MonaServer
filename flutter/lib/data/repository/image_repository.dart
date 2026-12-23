@@ -854,24 +854,42 @@ class ImageRepository extends CacheImpl<ImageEntity>
     );
   }
 
+  Future<http.Response?> _download(
+    String id,
+    String url,
+    _ActiveImageRequest requestState,
+  ) async {
+    final http.Response? response;
+    try {
+      response = await _downloadScheduler.run<http.Response?>(
+        () => _canContinue(requestState)
+            ? _getHttpResponse(Uri.parse(url), requestState.abort)
+            : Future<http.Response?>.value(),
+        cancellation: requestState.abort,
+      );
+    } catch (_) {
+      if (_canContinue(requestState)) _invalidateSuppliedImageUrl(id, url);
+      rethrow;
+    }
+    if (response == null || !_canContinue(requestState)) return null;
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        response.bodyBytes.isEmpty) {
+      _invalidateSuppliedImageUrl(id, url);
+    }
+    return response;
+  }
+
   Future<Uint8List?> _fetchAndCacheFromUrl(
     String id,
     String imageUrl,
     _ActiveImageRequest requestState,
   ) async {
     try {
-      final response = await _downloadScheduler.run<http.Response?>(
-        () => _canContinue(requestState)
-            ? _getHttpResponse(Uri.parse(imageUrl), requestState.abort)
-            : Future<http.Response?>.value(),
-        cancellation: requestState.abort,
-      );
-      if (response == null || !_canContinue(requestState)) return null;
+      final response = await _download(id, imageUrl, requestState);
+      if (response == null) return null;
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        if (response.bodyBytes.isEmpty) {
-          _invalidateSuppliedImageUrl(id, imageUrl);
-          return null;
-        }
+        if (response.bodyBytes.isEmpty) return null;
         return await _saveAndPrecacheImage(
           id,
           response.bodyBytes,
@@ -880,10 +898,8 @@ class ImageRepository extends CacheImpl<ImageEntity>
           cancellation: requestState.abort,
         );
       }
-      _invalidateSuppliedImageUrl(id, imageUrl);
     } catch (error, stack) {
       if (!_canContinue(requestState)) return null;
-      _invalidateSuppliedImageUrl(id, imageUrl);
       reportFailure(FailureSite.imageDownload, error, stack);
     }
     return null;
@@ -920,13 +936,8 @@ class ImageRepository extends CacheImpl<ImageEntity>
         return _disposed ? null : fallback;
       }
 
-      final response = await _downloadScheduler.run<http.Response?>(
-        () => _canContinue(requestState)
-            ? _getHttpResponse(Uri.parse(imageUrl), requestState.abort)
-            : Future<http.Response?>.value(),
-        cancellation: requestState.abort,
-      );
-      if (response == null || !_canContinue(requestState)) return null;
+      final response = await _download(id, imageUrl, requestState);
+      if (response == null) return null;
       if (response.statusCode >= 200 && response.statusCode < 300) {
         if (response.bodyBytes.isEmpty) {
           if (fallback == null) {

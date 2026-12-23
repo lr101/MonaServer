@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
@@ -14,12 +16,18 @@ void main() {
   late ProviderContainer container;
   late List<String> downloads;
   late Map<String, int> statuses;
+  late Set<String> empty;
+  late Set<String> unreachable;
+  Completer<void>? gate;
 
   setUp(() {
     server = ImageUrlServer();
     container = imageUrlContainer(server);
     downloads = [];
     statuses = {};
+    empty = {};
+    unreachable = {};
+    gate = null;
   });
 
   Future<void> online(Future<void> Function() body) => http.runWithClient(
@@ -27,7 +35,12 @@ void main() {
     () => MockClient((request) async {
       final url = '${request.url}';
       downloads.add(url);
-      return http.Response.bytes(url.codeUnits, statuses[url] ?? 200);
+      await gate?.future;
+      if (unreachable.contains(url)) throw http.ClientException('offline');
+      return http.Response.bytes(
+        empty.contains(url) ? [] : url.codeUnits,
+        statuses[url] ?? 200,
+      );
     }),
   );
 
@@ -55,6 +68,7 @@ void main() {
     group('${kind.name} bytes', () {
       const supplied = 'https://images.test/supplied';
       const fresh = 'https://images.test/fresh';
+      const bad = 'https://images.test/bad';
       late IImageRepository repository;
       late SuppliedImageUrlRegistry registry;
 
@@ -118,6 +132,77 @@ void main() {
           expect(await repository.fetchImage('id', false), isEmptyOrNull);
           expect(server.requests, 1);
           expect(downloads, isEmpty);
+        }),
+      );
+
+      for (final (failure, fail, remembered)
+          in <(String, void Function(), bool)>[
+            ('403', () => statuses[bad] = 403, false),
+            ('500', () => statuses[bad] = 500, false),
+            ('404', () => statuses[bad] = 404, true),
+            ('empty', () => empty.add(bad), true),
+            ('unreachable', () => unreachable.add(bad), false),
+          ]) {
+        Future<void> failOnce() async {
+          server.batchUrls['${kind.name}:id'] = bad;
+          fail();
+          expect(await repository.fetchImage('id', false), isEmptyOrNull);
+          expect(downloads, [bad]);
+          server.batchUrls['${kind.name}:id'] = fresh;
+          server.photos['id'] = servedPhoto('id', pinId: 'id');
+        }
+
+        test(
+          'a second fetch never repeats a batch URL that was $failure',
+          () => online(() async {
+            await failOnce();
+            final second = await repository.fetchImage('id', false);
+            expect(second, remembered ? isEmptyOrNull : fresh.codeUnits);
+            expect(downloads, [bad, if (!remembered) fresh]);
+          }),
+        );
+
+        test(
+          'a display renews a batch URL that was $failure for bytes',
+          () => online(() async {
+            await failOnce();
+            final requests = server.requests;
+            final shown = await container
+                .read(remoteImageSourcesProvider)
+                .resolve(
+                  RemoteImageReference(kind: image, id: 'id'),
+                  attempt: attempt + 2,
+                );
+            expect(
+              shown?.url,
+              image == RemoteImageKind.pin
+                  ? 'https://images.test/id.png?signature=fresh'
+                  : fresh,
+            );
+            expect(server.requests, requests + 1);
+          }),
+        );
+      }
+
+      test(
+        'a cancelled download keeps its batch URL',
+        () => online(() async {
+          server.batchUrls['${kind.name}:id'] = bad;
+          statuses[bad] = 403;
+          gate = Completer();
+          final cancellation = ImageRequestCancellation();
+          final download = repository.fetchImage(
+            'id',
+            false,
+            cancellation: cancellation,
+          );
+          while (downloads.isEmpty) {
+            await Future<void>.delayed(const Duration(milliseconds: 1));
+          }
+          cancellation.cancel();
+          gate!.complete();
+          expect(await download, isNull);
+          expect(registry.lookup(kind, 'id'), bad);
         }),
       );
 

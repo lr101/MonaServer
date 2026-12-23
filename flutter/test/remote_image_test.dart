@@ -659,6 +659,67 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a display recovers from a batch URL marked as renewed', (
+    tester,
+  ) async {
+    const bad = 'https://test/batch.png?signature=bad';
+    const good = 'https://test/batch.png?signature=good';
+    cache.statuses[bad] = 403;
+    final registry = SuppliedImageUrlRegistry();
+    final batch = BatchReadCoalescer(
+      window: Duration.zero,
+      read: (items) async => [
+        for (final item in items)
+          BatchReadResult(
+            kind: batchResultKind(item.kind),
+            id: item.id,
+            status: 200,
+            imageUrl: bad,
+          ),
+      ],
+      onResult: registry.registerBatchResult,
+    );
+    addTearDown(registry.dispose);
+    addTearDown(batch.dispose);
+    var renewals = 0;
+    pins = RemoteImageSources(
+      registry: registry,
+      batch: batch,
+      namespace: 'login',
+      renewPhoto: (id) async {
+        if (++renewals < 3) return null;
+        return PinPhotoDto(
+          id: id,
+          pinId: id,
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          isOriginal: true,
+          image: good,
+          imageThumbnail: good,
+        );
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
+        child: const MaterialApp(
+          home: SizedBox.square(
+            dimension: 100,
+            child: RemoteImage(
+              image: RemoteImageReference(kind: RemoteImageKind.pin, id: 'pin'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await frames(tester);
+    expect(cache.urls, [bad, bad, good]);
+    expect(renewals, 3);
+    expect(find.byIcon(Icons.image_not_supported_outlined), findsNothing);
+    expect(find.byType(RawImage), findsOneWidget);
+    await finish(tester);
+  });
+
   testWidgets('renews the full photo while leaving its preview visible', (
     tester,
   ) async {
