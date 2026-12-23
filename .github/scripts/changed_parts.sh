@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+base="$1" head="$2"
+part() {
+  local name="$1"
+  shift
+  if git diff --quiet "$base" "$head" -- "$@" .github/workflows/pull-request.yml .github/scripts .github/actions; then
+    echo "$name=false"
+  else
+    echo "$name=true"
+  fi
+}
+
+part admin admin-web api mise.toml .github/workflows/build-admin-web.yml
+part app flutter api scripts mise.toml codemagic.yaml .github/workflows/build-flutter.yml
+part server go-server api scripts mise.toml .github/workflows/build-go-docker.yml .github/workflows/publish-go-docker.yml
+part browser flutter go-server api testdata scripts/e2e.sh compose.yaml mise.toml .github/workflows/e2e.yml
+part deployment Dockerfile .dockerignore compose.yaml .env.example deploy admin-web go-server flutter api .github/workflows/build-deployment.yml

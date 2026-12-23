@@ -18,6 +18,10 @@ tasks. Run what your change touches before you hand over, and report what ran:
 | Contract, queries or providers | `mise run generate` |
 | Startup, sign-in, groups, galleries, camera | `mise run e2e` |
 
+On a pull request, `.github/workflows/pull-request.yml` runs the workflows whose
+folders changed. A new workflow needs a job there, a line in
+`.github/scripts/changed_parts.sh` and an entry under `needs` of `required`.
+
 Database tests skip without `TEST_DATABASE_URL`, so a green run without it proves
 little. [The local stack guide](docs/AGENT_LOCAL_STACK.md) shows how to get a
 disposable database.

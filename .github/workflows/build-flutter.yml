@@ -3,15 +3,7 @@ name: Build and test Flutter app
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    paths:
-      - "flutter/**"
-      - "api/**"
-      - ".github/scripts/**"
-      - "scripts/**"
-      - "mise.toml"
-      - "codemagic.yaml"
-      - ".github/workflows/build-flutter.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:

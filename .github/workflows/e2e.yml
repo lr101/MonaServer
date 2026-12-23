@@ -3,15 +3,7 @@ name: Browser tests against the real server
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    paths:
-      - "flutter/**"
-      - "go-server/**"
-      - "api/**"
-      - "testdata/**"
-      - "scripts/e2e.sh"
-      - "mise.toml"
-      - ".github/workflows/e2e.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:

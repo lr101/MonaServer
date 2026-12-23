@@ -1,16 +1,7 @@
 name: Build Go Docker Image
 
 on:
-  pull_request:
-    paths:
-      - 'go-server/**'
-      - 'api/**'
-      - 'mise.toml'
-      - '.github/actions/go-docker-cache/**'
-      - '.github/scripts/**'
-      - 'scripts/**'
-      - '.github/workflows/build-go-docker.yml'
-      - '.github/workflows/publish-go-docker.yml'
+  workflow_call:
   workflow_dispatch:
 
 permissions:
