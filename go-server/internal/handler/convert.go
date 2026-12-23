@@ -4,15 +4,16 @@ import (
 	"context"
 	"log/slog"
 	"math/rand"
+	"net/http"
 	"time"
 
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
 	"github.com/lrprojects/monaserver/internal/middleware"
+	"github.com/lrprojects/monaserver/internal/safelog"
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
@@ -112,14 +113,14 @@ func toTokenResponseDto(p *service.TokenPair) genserver.TokenResponseDto {
 
 func serviceErrResp(ctx context.Context, err error) genserver.ImplResponse {
 	status := apperrors.HTTPStatus(err)
-	if status >= 500 {
-		slog.ErrorContext(ctx, "request failed",
-			"status", status,
-			"request_id", chimw.GetReqID(ctx),
-			"err", err,
-		)
-	}
+	logServerError(ctx, status, err)
 	return genserver.Response(status, []byte(apperrors.Message(err)))
+}
+
+func logServerError(ctx context.Context, status int, err error) {
+	if status >= http.StatusInternalServerError {
+		slog.ErrorContext(ctx, "request failed", safelog.Request(ctx), "status", status, safelog.Err(err))
+	}
 }
 
 func ctxUserID(ctx context.Context) (uuid.UUID, bool) {

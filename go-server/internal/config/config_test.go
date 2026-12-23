@@ -1,7 +1,10 @@
 package config
 
 import (
+	"bytes"
+	"log/slog"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -169,5 +172,20 @@ func TestLoadReadsReportHMACKeyWithLegacyFallback(t *testing.T) {
 	}
 	if cfg.ReportHMACKey != "report-key" || cfg.ReportHMACKeyID != "report-id" {
 		t.Fatalf("REPORT_HMAC_KEY did not win: key=%q id=%q", cfg.ReportHMACKey, cfg.ReportHMACKeyID)
+	}
+}
+
+func TestLoadNamesAnInvalidVariableWithoutItsValue(t *testing.T) {
+	var logs bytes.Buffer
+	original := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(original) })
+	t.Setenv("MAIL_PORT", "synthetic-secret")
+
+	if _, err := Load(); err == nil {
+		t.Fatal("Load accepted a mail port that is not a number")
+	}
+	if !strings.Contains(logs.String(), "MAIL_PORT") || strings.Contains(logs.String(), "synthetic-secret") {
+		t.Fatalf("log = %s, want the variable name without its value", &logs)
 	}
 }

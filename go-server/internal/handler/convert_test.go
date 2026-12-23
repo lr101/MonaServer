@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	chimw "github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/lrprojects/monaserver/internal/apperrors"
 )
@@ -33,7 +35,7 @@ func TestServiceErrorResponseLogsInternalError(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(originalLogger) })
 
 	ctx := contextWithRequestID(t)
-	resp := serviceErrResp(ctx, errors.New("database connection failed"))
+	resp := serviceErrResp(ctx, fmt.Errorf("find mail@example.com: %w", &pgconn.PgError{Code: "42703", Message: "synthetic-secret"}))
 	if resp.Code != 500 {
 		t.Fatalf("status code = %d, want 500", resp.Code)
 	}
@@ -55,8 +57,11 @@ func TestServiceErrorResponseLogsInternalError(t *testing.T) {
 	if entry["status"] != float64(500) {
 		t.Errorf("logged status = %v, want 500", entry["status"])
 	}
-	if entry["err"] != "database connection failed" {
-		t.Errorf("logged error = %v, want underlying error", entry["err"])
+	if !strings.Contains(output.String(), `"sqlstate":"42703"`) || entry["operation"] == nil {
+		t.Errorf("log = %s, want the SQLSTATE and the operation", &output)
+	}
+	if strings.Contains(output.String(), "synthetic-secret") || strings.Contains(output.String(), "mail@example.com") {
+		t.Errorf("log contains the error text: %s", &output)
 	}
 	if entry["request_id"] != chimw.GetReqID(ctx) {
 		t.Errorf("logged request ID = %v, want %q", entry["request_id"], chimw.GetReqID(ctx))

@@ -22,28 +22,28 @@ func NewPublicAuthServicer(login *service.EmailLogin, recovery *service.AccountR
 
 func (s *PublicAuthServicer) RequestEmailLink(ctx context.Context, request genserver.EmailLinkRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.login == nil {
-		return publicAuthErrorResponse(service.ErrEmailDeliveryUnavailable)
+		return publicAuthErrorResponse(ctx, service.ErrEmailDeliveryUnavailable)
 	}
 	_, err := s.login.RequestEmailLink(ctx, service.EmailLoginRequest{
 		Email: request.Email, IdentifierType: request.IdentifierType,
 		ClientIP: service.EmailLoginClientIPFromContext(ctx),
 	})
 	if err != nil {
-		return publicAuthErrorResponse(err)
+		return publicAuthErrorResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusAccepted, genserver.EmailLinkRequestAcceptedDto{Accepted: true}), nil
 }
 
 func (s *PublicAuthServicer) ExchangeEmailLink(ctx context.Context, request genserver.EmailLinkExchangeRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.login == nil {
-		return publicAuthErrorResponse(service.ErrEmailDeliveryUnavailable)
+		return publicAuthErrorResponse(ctx, service.ErrEmailDeliveryUnavailable)
 	}
 	result, err := s.login.ExchangeEmailLink(ctx, request.Token)
 	if err != nil {
-		return publicAuthErrorResponse(err)
+		return publicAuthErrorResponse(ctx, err)
 	}
 	if result == nil || result.Pair == nil {
-		return publicAuthErrorResponse(service.ErrInvalidEmailLink)
+		return publicAuthErrorResponse(ctx, service.ErrInvalidEmailLink)
 	}
 	return genserver.Response(http.StatusOK, genserver.EmailLinkExchangeResponseDto{
 		Tokens: toTokenResponseDto(result.Pair), Username: result.Username,
@@ -52,17 +52,17 @@ func (s *PublicAuthServicer) ExchangeEmailLink(ctx context.Context, request gens
 
 func (s *PublicAuthServicer) ExchangeEmailLoginCode(ctx context.Context, request genserver.EmailLoginCodeExchangeRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.login == nil {
-		return publicAuthErrorResponse(service.ErrEmailDeliveryUnavailable)
+		return publicAuthErrorResponse(ctx, service.ErrEmailDeliveryUnavailable)
 	}
 	result, err := s.login.ExchangeEmailLoginCode(ctx, service.EmailLoginCodeExchangeRequest{
 		Email: request.Email, IdentifierType: request.IdentifierType, Code: request.Code,
 		ClientIP: service.EmailLoginClientIPFromContext(ctx),
 	})
 	if err != nil {
-		return publicAuthErrorResponse(err)
+		return publicAuthErrorResponse(ctx, err)
 	}
 	if result == nil || result.Pair == nil {
-		return publicAuthErrorResponse(service.ErrInvalidEmailLink)
+		return publicAuthErrorResponse(ctx, service.ErrInvalidEmailLink)
 	}
 	return genserver.Response(http.StatusOK, genserver.EmailLinkExchangeResponseDto{
 		Tokens: toTokenResponseDto(result.Pair), Username: result.Username,
@@ -71,13 +71,13 @@ func (s *PublicAuthServicer) ExchangeEmailLoginCode(ctx context.Context, request
 
 func (s *PublicAuthServicer) CompleteRecovery(ctx context.Context, request genserver.RecoveryCompleteRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.recovery == nil {
-		return publicAuthErrorResponse(service.ErrEmailDeliveryUnavailable)
+		return publicAuthErrorResponse(ctx, service.ErrEmailDeliveryUnavailable)
 	}
 	err := s.recovery.CompleteRecovery(ctx, service.RecoveryCompletionRequest{
 		Token: request.Token, Password: request.Password,
 	})
 	if err != nil {
-		return publicAuthErrorResponse(err)
+		return publicAuthErrorResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusNoContent, nil), nil
 }
@@ -109,8 +109,9 @@ func (e *publicAuthServiceError) RetryAfterSeconds() int32 {
 	return *e.body.RetryAfterSeconds
 }
 
-func publicAuthErrorResponse(err error) (genserver.ImplResponse, error) {
+func publicAuthErrorResponse(ctx context.Context, err error) (genserver.ImplResponse, error) {
 	status := serviceErrorStatus(err)
+	logServerError(ctx, status, err)
 	code, message := v3ErrorMetadata(status)
 	body := genserver.ApiErrorDto{Code: code, Message: message}
 	if retryAfter, ok := retryAfterSeconds(err); ok {

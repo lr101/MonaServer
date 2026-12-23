@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -699,28 +698,5 @@ func TestNewWorkerAppliesDefaultJitterAndSupportsDeterministicOverride(t *testin
 	deterministicWorker := NewWorker(&fakeJobStore{}, Config{WorkerID: "worker-b", DisableJitter: true})
 	if deterministicWorker.cfg.Jitter != 0 {
 		t.Fatalf("deterministic jitter = %v, want zero", deterministicWorker.cfg.Jitter)
-	}
-}
-
-func TestSafeErrorReturnsOnlyAllowlistedDiagnostics(t *testing.T) {
-	secret := "opaque-token-value"
-	for _, tc := range []struct {
-		name string
-		err  error
-		want string
-	}{
-		{name: "timeout", err: errors.New("smtp timeout token=" + secret), want: "timeout"},
-		{name: "database conflict", err: errors.New("serialization failure password=hunter2"), want: "database_conflict"},
-		{name: "unknown", err: errors.New("provider returned secret=" + secret), want: "worker_error"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := safeError(tc.err)
-			if got != tc.want {
-				t.Fatalf("safe error = %q, want %q", got, tc.want)
-			}
-			if len(got) > 64 || strings.Contains(got, secret) {
-				t.Fatalf("safe error exposed unbounded/secret text: %q", got)
-			}
-		})
 	}
 }

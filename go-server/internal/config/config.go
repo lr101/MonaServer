@@ -1,6 +1,8 @@
 package config
 
 import (
+	"errors"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -88,6 +90,10 @@ func Load() (*Config, error) {
 
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
+		var variable interface{ Name() string }
+		if errors.As(err, &variable) {
+			slog.Error("environment variable has an invalid value", "variable", variable.Name())
+		}
 		return nil, err
 	}
 	if !v.IsSet("RUSTFS_EXTERNAL_USE_SSL") {

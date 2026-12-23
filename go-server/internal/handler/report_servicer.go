@@ -334,6 +334,7 @@ func reportErrorResponse(ctx context.Context, err error) genserver.ImplResponse 
 	if status < http.StatusBadRequest || status > 599 {
 		status = http.StatusServiceUnavailable
 	}
+	logServerError(ctx, status, err)
 	code, message := "internal_error", "report service is unavailable"
 	switch status {
 	case http.StatusBadRequest:
