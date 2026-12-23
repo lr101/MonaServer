@@ -86,16 +86,10 @@ class RemoteImageSources {
         _resourceId(image.kind, image.id, image.photoId),
       );
 
-  String? knownUrl(BatchReadKey key) => registry.lookup(key.kind, key.id);
-
-  Future<String?> requestUrl(BatchReadKey key) async =>
-      (await batch.readKey(key)).imageUrl;
-
-  void dropUrl(BatchReadKey key, String url) =>
-      registry.invalidate(key.kind, key.id, url);
-
-  void invalidate(RemoteImageReference image, int attempt, String url) =>
-      dropUrl(_variantKey(image, attempt), url);
+  void invalidate(RemoteImageReference image, int attempt, String url) {
+    final key = _variantKey(image, attempt);
+    registry.invalidate(key.kind, key.id, url);
+  }
 
   FutureOr<RemoteImageSource?> resolve(
     RemoteImageReference image, {
@@ -106,7 +100,7 @@ class RemoteImageSources {
     if (attempt < 2) {
       final supplied = attempt.isEven ? image.thumbnailUrl : image.imageUrl;
       final url =
-          knownUrl(key) ??
+          registry.lookup(key.kind, key.id) ??
           (supplied == null || isPresignedUrlExpired(supplied)
               ? null
               : supplied);
@@ -147,7 +141,7 @@ class RemoteImageSources {
         rethrow;
       }
       try {
-        return await requestUrl(key);
+        return (await batch.readKey(key)).imageUrl;
       } catch (fallback) {
         if (fallback is BatchReadFailure && fallback.status != 404) rethrow;
         Error.throwWithStackTrace(error, stack);
@@ -162,7 +156,7 @@ class RemoteImageSources {
 
   Future<String?> _batchUrl(BatchReadKey key) async {
     try {
-      return await requestUrl(key);
+      return (await batch.readKey(key)).imageUrl;
     } on BatchReadFailure catch (error) {
       if (error.status != 404) rethrow;
       return null;

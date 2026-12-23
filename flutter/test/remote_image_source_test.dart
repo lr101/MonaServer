@@ -107,6 +107,29 @@ void main() {
     },
   );
 
+  test('expired presigned URLs of a pin are renewed instead of shown', () async {
+    final server = ImageUrlServer()..photos['pin'] = servedPhoto('pin');
+    final sources = imageUrlContainer(server).read(remoteImageSourcesProvider);
+    const image = RemoteImageReference(
+      kind: RemoteImageKind.pin,
+      id: 'pin',
+      thumbnailUrl:
+          'https://storage.test/pins/p1.png.thumbnail.jpg'
+          '?X-Amz-Date=20240101T000000Z&X-Amz-Expires=900&X-Amz-Signature=old',
+      imageUrl:
+          'https://storage.test/pins/p1.png?Expires=1704067200&Signature=old',
+    );
+    expect(
+      (await sources.resolve(image, attempt: 0))?.url,
+      'https://images.test/pin.thumb.png?signature=fresh',
+    );
+    expect(
+      (await sources.resolve(image, attempt: 1))?.url,
+      'https://images.test/pin.png?signature=fresh',
+    );
+    expect(server.requests, 1);
+  });
+
   test('SuppliedImageUrlRegistry rejects expired presigned URLs and clamps TTL to signature expiry', () {
     var now = DateTime.utc(2026, 6, 1, 12);
     final registry = SuppliedImageUrlRegistry(clock: () => now);

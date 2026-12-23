@@ -7,7 +7,6 @@ import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/image_entity.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:buff_lisa/util/core/fast_hash.dart';
@@ -1258,13 +1257,16 @@ ImageRepository _sessionImages(
     db: ref.watch(accountDatabaseProvider),
     type: type,
     isSessionCurrent: () => isCurrentSession(ref, session),
-    getImageUrl: (id) =>
-        ref.read(remoteImageSourcesProvider).requestUrl(BatchReadKey(kind, id)),
+    getImageUrl: (id) async {
+      final result = await ref
+          .read(batchReadCoalescerProvider)
+          .readKey(BatchReadKey(kind, id));
+      return result.imageUrl;
+    },
     getSuppliedImageUrl: (id) =>
-        ref.read(remoteImageSourcesProvider).knownUrl(BatchReadKey(kind, id)),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(remoteImageSourcesProvider)
-        .dropUrl(BatchReadKey(kind, id), url),
+        ref.read(suppliedImageUrlRegistryProvider).lookup(kind, id),
+    invalidateSuppliedImageUrl: (id, url) =>
+        ref.read(suppliedImageUrlRegistryProvider).invalidate(kind, id, url),
     maxItems: maxItems,
     ttlDuration: ttlDuration,
   );

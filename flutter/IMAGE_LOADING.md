@@ -89,12 +89,14 @@ the current API does not supply an avatar content revision.
 `image_service.dart` and the byte repositories remain for editing existing
 images, custom map-marker/appearance composition, and deliberate offline
 retention. A supplied local image or camera draft can still use a memory image.
-`ImageRepository` takes its URLs from `RemoteImageSources` (`knownUrl`,
-`requestUrl`, `dropUrl`), so bytes and displays share one URL per image. It keeps
-its own rules for retries, missing images, cancellation, write order and
-retention. A failed download, also the one behind saving a photo, removes its
-URL from the registry so that the next display renews it. A byte download of a
-pin asks the batch directly and never waits for a photo renewal.
+`ImageRepository` reads the same registry and batch client as
+`RemoteImageSources`, so bytes and displays share one URL per image. It does not
+go through `RemoteImageSources`, because that would create `PhotoLibrary` before
+a screen needs it. It keeps its own rules for retries, missing images,
+cancellation, write order and retention. A failed download, also the one behind
+saving a photo, removes its URL from the registry so that the next display renews
+it. A byte download of a pin asks the batch directly and never waits for a photo
+renewal.
 Photo downloads fetch full bytes only when requested and recheck photo metadata
 and contributor ownership before saving.
 

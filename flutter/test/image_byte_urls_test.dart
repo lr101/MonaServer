@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -85,6 +86,7 @@ void main() {
           expect(await repository.fetchImage('id', false), supplied.codeUnits);
           expect(downloads, [supplied]);
           expect(server.requests, 0);
+          expect(container.read(photoLibraryProvider.exists), isFalse);
         }),
       );
 

@@ -263,19 +263,42 @@ void main() {
       expect(registry.lookup(BatchReadKind.pinImageThumbnail, 'pin'), isNull);
     });
 
-    test('supplied URLs serve displays but never count as renewed', () async {
-      server.photos['pin'] = servedPhoto('pin');
-      container
-          .read(suppliedImageUrlRegistryProvider)
-          .register(BatchReadKind.pinImage, 'pin', 'https://images.test/sync');
-      expect(await url(_original, 1), 'https://images.test/sync');
-      expect(server.requests, 0);
-      expect(
-        await url(_original, _fullRenewal),
-        'https://images.test/pin.png?signature=fresh',
-      );
-      expect(server.requests, 1);
-    });
+    for (final (image, resource) in [
+      (_original, 'pin'),
+      (_update('update'), 'photo:pin:update'),
+    ]) {
+      for (final (kind, attempt, suffix) in [
+        (BatchReadKind.pinImageThumbnail, 0, '.thumb.png'),
+        (BatchReadKind.pinImage, 1, '.png'),
+      ]) {
+        test(
+          'a supplied ${kind.name} of $resource is shown but not renewed',
+          () async {
+            final id = image.photoId ?? image.id;
+            server.photos[id] = servedPhoto(id);
+            const supplied = 'https://images.test/sync';
+            container
+                .read(suppliedImageUrlRegistryProvider)
+                .register(kind, resource, supplied);
+            final outdated = RemoteImageReference(
+              kind: image.kind,
+              id: image.id,
+              photoId: image.photoId,
+              thumbnailUrl: 'https://images.test/older-thumb',
+              imageUrl: 'https://images.test/older-full',
+            );
+            expect(await url(image, attempt), supplied);
+            expect(await url(outdated, attempt), supplied);
+            expect(server.requests, 0);
+            expect(
+              await url(outdated, attempt + 2),
+              'https://images.test/$id$suffix?signature=fresh',
+            );
+            expect(server.requests, 1);
+          },
+        );
+      }
+    }
 
     test('sync after a renewal replaces it until the next renewal', () async {
       server.photos['pin'] = servedPhoto('pin');

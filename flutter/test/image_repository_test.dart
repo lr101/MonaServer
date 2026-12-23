@@ -20,13 +20,16 @@ import 'package:http/testing.dart';
 import 'package:openapi/api.dart';
 import 'package:sqlite3/sqlite3.dart';
 
-import 'support/image_url_server.dart';
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('image repositories share one limit for object downloads', () async {
-    final container = imageUrlContainer(ImageUrlServer());
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final container = ProviderContainer(
+      overrides: [accountDatabaseProvider.overrideWithValue(database)],
+    );
+    addTearDown(container.dispose);
     final started = Completer<void>();
     final release = Completer<void>();
     var active = 0;
