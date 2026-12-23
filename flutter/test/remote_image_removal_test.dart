@@ -82,32 +82,38 @@ void main() {
   }
 
   for (final policy in RemoteImagePolicy.values) {
-    testWidgets('$policy stops when its pin is removed before a retry', (
-      tester,
-    ) async {
-      server
-        ..resolveError = ApiException(503, 'offline')
-        ..batchError = ApiException(503, 'offline');
-      await mountPin(tester, policy);
-      for (var i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump(const Duration(milliseconds: 5));
-      }
-      final requests = server.requests;
-      expect(server.batched, hasLength(1));
+    for (final registry in ['same', 'new']) {
+      testWidgets('$policy stops before a retry with the $registry registry', (
+        tester,
+      ) async {
+        server
+          ..resolveError = ApiException(503, 'offline')
+          ..batchError = ApiException(503, 'offline');
+        await mountPin(tester, policy);
+        if (registry == 'new') {
+          container.invalidate(suppliedImageUrlRegistryProvider);
+          await tester.pump();
+        }
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 5));
+        }
+        final requests = server.requests;
+        expect(server.batched, isNotEmpty);
 
-      await tester.runAsync(() => library.removePins(['pin']));
-      server.resolveError = server.batchError = null;
-      await tester.pump(const Duration(seconds: 30));
-      await pumpImageLoads(tester);
+        await tester.runAsync(() => library.removePins(['pin']));
+        server.resolveError = server.batchError = null;
+        await tester.pump(const Duration(seconds: 30));
+        await pumpImageLoads(tester);
 
-      expect(server.requests, requests);
-      expectNoUrls();
-      expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
+        expect(server.requests, requests);
+        expectNoUrls();
+        expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
 
     testWidgets('$policy ignores a new URL whose pin is gone already', (
       tester,

@@ -556,6 +556,10 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   @override
   Widget build(BuildContext context) {
     final image = widget.image;
+    ref.listen(
+      suppliedImageUrlRegistryProvider,
+      (_, _) => _removed = _watchRemoval(),
+    );
     final state = ref.watch(
       remoteImageSourceProvider((image: image.image, attempt: _attempt)),
     );
