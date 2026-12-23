@@ -7,14 +7,6 @@ import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 
-final profilePhotoHistoryRevisionProvider = StreamProvider<int>(
-  (ref) => ref
-      .watch(photoLibraryProvider)
-      .changes
-      .map((_) => DateTime.now().microsecondsSinceEpoch),
-);
-
-/// Projects photographs into posts while retaining one PinEntity per map place.
 List<PinEntity> buildPinEntries(
   List<PinEntity> pins,
   Map<String, List<PinPhotoDto>> photosByPin, {
@@ -73,9 +65,6 @@ Stream<List<PinEntity>> _gallery(Ref ref, PhotoScope scope) {
   final owner = ref.watch(photoLibraryProvider);
   final hiddenPins = ref.watch(hiddenPostsServiceProvider).toSet();
   final hiddenUsers = ref.watch(hiddenUserServiceProvider).toSet();
-  // This provider outlives its screen, so reopening a profile does not listen
-  // to the gallery again. Sync never delivers pins of groups the user has not
-  // joined; without this they would stay as they were on the first visit.
   ref.onResume(() => unawaited(owner.refreshStaleGallery(scope)));
   List<PinEntity>? lastEmitted;
   var lastWasError = false;
@@ -130,7 +119,6 @@ Stream<List<PinEntity>> _gallery(Ref ref, PhotoScope scope) {
 
 typedef GalleryStatus = ({int? pinCount, bool hasMore});
 
-/// Size of a gallery without requiring all of its pages.
 final galleryStatusProvider = StreamProvider.family<GalleryStatus, PhotoScope>((
   ref,
   scope,

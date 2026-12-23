@@ -1,10 +1,3 @@
--- Group achievements count active pins that belong to the group.
-
--- name: GetGroupPinCount :one
-SELECT COUNT(*)::int
-FROM pins
-WHERE group_id = $1 AND is_deleted = FALSE AND is_gone = FALSE;
-
 -- name: GetGroupAchievementMetrics :one
 SELECT
     (SELECT COUNT(*)::int

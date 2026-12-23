@@ -13,18 +13,13 @@ import (
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-// ProductionAdminStore maps the database facade to the admin service stores.
 type ProductionAdminStore struct {
 	queries *db.Queries
 	mail    *Email
 }
 
-func NewProductionAdminStore(queries *db.Queries, mail ...*Email) *ProductionAdminStore {
-	store := &ProductionAdminStore{queries: queries}
-	if len(mail) > 0 {
-		store.mail = mail[0]
-	}
-	return store
+func NewProductionAdminStore(queries *db.Queries, mail *Email) *ProductionAdminStore {
+	return &ProductionAdminStore{queries: queries, mail: mail}
 }
 
 func (s *ProductionAdminStore) ListUsers(ctx context.Context, query AdminUserQuery) (AdminUserPage, error) {
@@ -295,8 +290,6 @@ func (s *ProductionAdminStore) UpdateUser(ctx context.Context, id uuid.UUID, upd
 	return updated, err
 }
 
-// setAppModerator toggles the membership that gives an account moderator rights
-// in the consumer API. Existing permissions and enrollment data are preserved.
 func setAppModerator(ctx context.Context, tx *db.Queries, id uuid.UUID, enabled bool) error {
 	if !enabled {
 		return tx.RevokeAdminMembership(ctx, id)
@@ -384,8 +377,6 @@ func (s *ProductionAdminStore) ListAudit(ctx context.Context, query AdminAuditQu
 	return page, nil
 }
 
-// auditDetails flattens event metadata to text. Lists, such as the edited
-// fields of an account, are joined.
 func auditDetails(metadata []byte) map[string]string {
 	var raw map[string]any
 	_ = json.Unmarshal(metadata, &raw)

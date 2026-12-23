@@ -27,13 +27,10 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Loads bundled values; build-time overrides are validated by bootstrap.
 Future<Map<String, String>> loadAppEnvironment() async {
   const isProduction = bool.fromEnvironment('dart.vm.product');
   await dotenv.load(fileName: isProduction ? 'config' : 'config.dev');
   final environment = Map<String, String>.of(dotenv.env);
-  // The combined deployment serves the API and web UI on one origin. Keep
-  // standalone Flutter builds configurable via API_HOST as before.
   const apiHostFromPage = bool.fromEnvironment('API_HOST_FROM_PAGE');
   if (kIsWeb && apiHostFromPage) {
     environment['API_HOST'] = resolveApiHost(
@@ -47,8 +44,6 @@ Future<Map<String, String>> loadAppEnvironment() async {
 Future<EmailLinkLaunchData?> captureProductionEmailLinkLaunch() =>
     captureInitialEmailLink();
 
-/// Captures a browser email callback or a native Android App Link before the
-/// router is created. The native source begins buffering events immediately.
 Future<AppLaunchData?> captureProductionAppLaunch() async {
   if (kIsWeb) {
     final emailLink = await captureProductionEmailLinkLaunch();
@@ -62,12 +57,10 @@ Future<AppLaunchData?> captureProductionAppLaunch() async {
       : launch;
 }
 
-/// Owns platform initialization and the legacy provider composition root.
 Future<Widget> initializeApplication(
   AppConfiguration configuration, {
   AppLaunchData? launchData,
 }) async {
-  // Legacy consumers still read dotenv until their feature migration.
   dotenv.env['API_HOST'] = configuration.apiHost;
   final sharedPreferences = await SharedPreferences.getInstance();
   final cacheMigrator = CacheMigrator(
@@ -76,11 +69,8 @@ Future<Widget> initializeApplication(
   );
   await cacheMigrator.noDatabaseMigrate();
 
-  // Account facades share the bootstrap executor and its migration owner.
-  // Their overlap during provider disposal is intentional.
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-  // Initialize Drift database (cross-platform)
   final database = AppDatabase();
 
   try {
@@ -90,8 +80,8 @@ Future<Widget> initializeApplication(
       if (!kIsWeb) {
         await FMTCObjectBoxBackend().initialise();
         final mgmt = const FMTCStore('tileStore').manage;
-        final ready = await mgmt.ready; // Check whether the store exists
-        if (!ready) await mgmt.create(maxLength: 2000); // Create the store
+        final ready = await mgmt.ready;
+        if (!ready) await mgmt.create(maxLength: 2000);
       }
     } catch (e) {
       if (!kIsWeb) {
@@ -108,29 +98,23 @@ Future<Widget> initializeApplication(
         await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
-    ISecureStorage storage;
-    if (kIsWeb) {
-      storage = WebSecureStorage();
-    } else {
-      storage = MobileSecureStorage();
-    }
+    const storage = SecureStorage();
 
-    // Run independent cold-boot I/O (credentials, bundled fallback images, and
-    // native Firebase init) in parallel instead of serially blocking first frame.
-    final (globalData, globalUserData, defaultGroupImageData, defaultErrorImageData, _) =
-        await (
-          GlobalDataRepository.get(sharedPreferences, storage),
-          GlobalDataRepository.getUser(sharedPreferences, storage),
-          rootBundle.load('assets/image/pin_border.png'),
-          rootBundle.load('assets/image/profile_blank.jpg'),
-          kIsWeb
-              ? Future<void>.value()
-              : Firebase.initializeApp(
-                  options: DefaultFirebaseOptions.currentPlatform,
-                ).then(
-                  (_) => FirebaseMessaging.instance.setAutoInitEnabled(true),
-                ),
-        ).wait;
+    final (
+      globalData,
+      defaultGroupImageData,
+      defaultErrorImageData,
+      _,
+    ) = await (
+      GlobalDataRepository.get(sharedPreferences, storage),
+      rootBundle.load('assets/image/pin_border.png'),
+      rootBundle.load('assets/image/profile_blank.jpg'),
+      kIsWeb
+          ? Future<void>.value()
+          : Firebase.initializeApp(
+              options: DefaultFirebaseOptions.currentPlatform,
+            ).then((_) => FirebaseMessaging.instance.setAutoInitEnabled(true)),
+    ).wait;
     final defaultGroupImage = defaultGroupImageData.buffer.asUint8List();
     final defaultErrorImage = defaultErrorImageData.buffer.asUint8List();
 
@@ -139,7 +123,6 @@ Future<Widget> initializeApplication(
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
         secureStorageProvider.overrideWithValue(storage),
         globalDataOnceProvider.overrideWithValue(globalData),
-        currentUserOnceProvider.overrideWithValue(globalUserData),
         defaultGroupPinImageProvider.overrideWithValue(defaultGroupImage),
         defaultErrorImageProvider.overrideWithValue(defaultErrorImage),
         driftRepoProvider.overrideWithValue(database),

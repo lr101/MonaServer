@@ -17,7 +17,6 @@ type ObjectRemover interface {
 	Remove(context.Context, string) error
 }
 
-// ObjectCleanup retries durable object-store deletions left by entity removal.
 type ObjectCleanup struct {
 	q   *db.Queries
 	obj ObjectRemover
@@ -68,7 +67,6 @@ func (s *ObjectCleanup) RunOnce(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// Run drains pending deletions immediately and then retries them at intervals.
 func (s *ObjectCleanup) Run(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = time.Minute

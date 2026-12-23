@@ -19,7 +19,6 @@ class ImageGrid extends ConsumerStatefulWidget {
 
   final ProviderListenable<AsyncValue<List<PinEntity>?>> pinProvider;
 
-  /// Gallery to refresh and to page through while scrolling.
   final PhotoScope? scope;
   final Widget? header;
 
@@ -35,7 +34,6 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
   bool _hasMore = false;
   bool _loadingMore = false;
 
-  /// Tiles left below the viewport when the next page is requested.
   static const int _loadMoreThreshold = 24;
 
   Future<void> _refresh(PhotoScope scope) =>
@@ -51,8 +49,6 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
           .read(photoLibraryProvider)
           .loadMoreGallery(scope);
       _loadingMore = false;
-      // Rebuild so the visible tiles can ask again, for example when every
-      // photo on the new page is hidden.
       if (loaded && mounted) setState(() {});
     });
   }
@@ -156,8 +152,6 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
         return CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           primary: true,
-          // Keep nearby rows mounted; each tile loads and fades in its image as
-          // it approaches the view. RemoteImage shares downloads and cache.
           scrollCacheExtent: ScrollCacheExtent.pixels(tileWidth * 2),
           slivers: [
             if (widget.header != null) SliverToBoxAdapter(child: widget.header),
@@ -186,7 +180,6 @@ class _ImageGridState extends ConsumerState<ImageGrid> {
         );
       },
     );
-    // A failed refresh keeps the last-good grid; it retries in the background.
     return onRefresh == null
         ? grid
         : RefreshIndicator(onRefresh: onRefresh, child: grid);

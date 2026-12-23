@@ -120,13 +120,11 @@ void main() {
 
       expect(middleBuilds, 0);
 
-      // Jump from Tab 0 -> Tab 2 across Tab 1: Tab 1 must never mount.
       update(() => selected = 2);
       await tester.pumpAndSettle();
       expect(middleBuilds, 0);
       expect(find.text('Tab 2'), findsOneWidget);
 
-      // Visiting Tab 1 directly mounts it normally.
       update(() => selected = 1);
       await tester.pumpAndSettle();
       expect(middleBuilds, greaterThan(0));

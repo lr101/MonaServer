@@ -13,7 +13,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// BootstrapServicer implements genserver.BootstrapAPIServicer.
 type BootstrapServicer struct {
 	user       *service.User
 	group      *service.Group
@@ -84,7 +83,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 
 	var wg sync.WaitGroup
 
-	// 1. User profile + XP + presigned profile URLs.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -130,7 +128,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 		}
 	}()
 
-	// 2. User like count.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -144,8 +141,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 		}
 	}()
 
-	// 3. User achievements (skip recomputation on incremental sync when no
-	// achievement-relevant activity occurred since `since`).
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -186,7 +181,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 		achievementDtos = dtos
 	}()
 
-	// 4. Joined groups -> then pins, profile pin IDs, pin design catalogs, and deleted pins in parallel.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -205,7 +199,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 
 		var subWg sync.WaitGroup
 
-		// 4a. Deduplicated pins for joined groups + user's own profile pins (without per-pin presigned URLs).
 		subWg.Add(1)
 		go func() {
 			defer subWg.Done()
@@ -221,7 +214,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			pinDtos = out
 		}()
 
-		// 4b. Complete set of active profile pin IDs for the current user.
 		subWg.Add(1)
 		go func() {
 			defer subWg.Done()
@@ -237,7 +229,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			profilePinIDs = out
 		}()
 
-		// 4c. Bulk pin design catalogs for joined groups (only emit groups with custom/unlocked styles).
 		subWg.Add(1)
 		go func() {
 			defer subWg.Done()
@@ -257,7 +248,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			pinDesignDtos = catalogs
 		}()
 
-		// 4d. Deleted pins (only needed for incremental syncs).
 		if !fullSync {
 			subWg.Add(1)
 			go func() {

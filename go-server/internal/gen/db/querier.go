@@ -11,150 +11,65 @@ import (
 )
 
 type Querier interface {
-	AddAdminJobItem(ctx context.Context, arg AddAdminJobItemParams) error
 	AddAudienceSnapshotMember(ctx context.Context, arg AddAudienceSnapshotMemberParams) error
-	// Members --
 	AddMember(ctx context.Context, arg AddMemberParams) error
 	AddUserXp(ctx context.Context, arg AddUserXpParams) error
-	AdvanceAdminMFAReplayCounter(ctx context.Context, arg AdvanceAdminMFAReplayCounterParams) (AdminMfaReplayCounter, error)
-	AdvanceAdminMFAReplayScope(ctx context.Context, arg AdvanceAdminMFAReplayScopeParams) (AdminMfaReplayScope, error)
 	AdvanceUserAuthGeneration(ctx context.Context, id pgtype.UUID) (int64, error)
-	// Append members under the snapshot row lock so separate materializer batches
-	// cannot reuse ordinals.  The caller order is retained via WITH ORDINALITY;
-	// duplicate IDs in one batch are ignored without changing existing members.
-	AppendAudienceSnapshotMembers(ctx context.Context, arg AppendAudienceSnapshotMembersParams) error
 	AwardGroupXP(ctx context.Context, arg AwardGroupXPParams) error
-	// Additive storage queries for web administration and email-link auth.
-	// Callers use the db.Queries facade below these generated methods so service
-	// code does not duplicate SQL or accidentally escape a caller transaction.
-	// Canonical email claims -----------------------------------------------------
 	BackfillEmailLoginClaims(ctx context.Context) error
 	CanResendSignupConfirmation(ctx context.Context, id pgtype.UUID) (pgtype.Bool, error)
-	// Admin membership and bootstrap -------------------------------------------
-	// The singleton claim serializes competing environment bootstraps. A prior
-	// explicit operator enrollment marks the deployment claimed too.
-	ClaimAdminBootstrap(ctx context.Context) (bool, error)
-	ClaimAdminJobItems(ctx context.Context, arg ClaimAdminJobItemsParams) ([]ClaimAdminJobItemsRow, error)
-	// Expired running leases are made claimable in the same statement that claims
-	// work.  A fresh lease token makes an old worker's acknowledgement harmless.
 	ClaimDurableJobs(ctx context.Context, arg ClaimDurableJobsParams) ([]ClaimDurableJobsRow, error)
-	// Claiming with a kind allowlist keeps queue-family isolation in the same
-	// SELECT ... FOR UPDATE SKIP LOCKED statement as the lease transition.  A
-	// worker therefore never claims a row it will later release because it does
-	// not own that kind.
 	ClaimDurableJobsByKinds(ctx context.Context, arg ClaimDurableJobsByKindsParams) ([]ClaimDurableJobsByKindsRow, error)
 	ClaimEmailLoginClaim(ctx context.Context, arg ClaimEmailLoginClaimParams) (EmailLoginClaim, error)
 	ClaimGroupAchievement(ctx context.Context, arg ClaimGroupAchievementParams) (int64, error)
-	// Claim one requested item for the T07 action boundary.  The candidate row
-	// lock and lease transition are one statement.  A targeted claim waits for an
-	// in-flight row transition, then rechecks eligibility, so a concurrent worker
-	// either observes no claimable row or receives a fresh owner/token pair.  The
-	// token returned here is the acknowledgement fence for this lease attempt.
-	ClaimJobItem(ctx context.Context, arg ClaimJobItemParams) (ClaimJobItemRow, error)
-	ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsParams) ([]ClaimOutboxEventsRow, error)
 	ClaimPendingObjectCleanup(ctx context.Context) (string, error)
 	ClaimPinCreateIdempotency(ctx context.Context, arg ClaimPinCreateIdempotencyParams) (int64, error)
 	ClaimUserAchievement(ctx context.Context, arg ClaimUserAchievementParams) error
 	ClaimUserAchievementAndAwardXP(ctx context.Context, arg ClaimUserAchievementAndAwardXPParams) (pgtype.UUID, error)
-	// Clear the short-lived delivery secret only once the attempt is terminal or
-	// its encrypted payload has expired.  The status/expiry predicate is part of
-	// the same UPDATE, so a retryable outcome cannot clear its payload by racing
-	// a cleanup call.
 	ClearDeliveryAttemptPayload(ctx context.Context, arg ClearDeliveryAttemptPayloadParams) (pgtype.UUID, error)
-	ClearExpiredDeliveryPayloads(ctx context.Context, arg ClearExpiredDeliveryPayloadsParams) error
 	ClearUserRecoveryRestriction(ctx context.Context, id pgtype.UUID) error
 	ConfirmUserEmail(ctx context.Context, id pgtype.UUID) error
-	// The update is the single-use boundary.  Concurrent redemptions can both
-	// read a token, but only one can satisfy consumed_at/revoked_at being NULL.
-	// Purpose and expiry are checked here as well as in the service.
 	ConsumeAccountActionToken(ctx context.Context, arg ConsumeAccountActionTokenParams) (AccountActionToken, error)
-	ConsumeAdminLoginChallenge(ctx context.Context, arg ConsumeAdminLoginChallengeParams) (AdminLoginChallenge, error)
-	// Soft deletion is a containment boundary.  It advances the generation only
-	// once, clears legacy action URLs/codes, and disables password use while the
-	// caller holds the user row lock.
 	ContainUser(ctx context.Context, id pgtype.UUID) (int64, error)
-	CountAdminRuntimeAccounts(ctx context.Context, arg CountAdminRuntimeAccountsParams) (int64, error)
-	CountAdminRuntimeReports(ctx context.Context, arg CountAdminRuntimeReportsParams) (int64, error)
-	CountAudienceSnapshotMembers(ctx context.Context, snapshotID pgtype.UUID) (CountAudienceSnapshotMembersRow, error)
 	CountGalleryPins(ctx context.Context, arg CountGalleryPinsParams) (int32, error)
 	CountGroupMembers(ctx context.Context, groupID pgtype.UUID) (int64, error)
 	CountGroupMembersByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]CountGroupMembersByGroupIDsRow, error)
 	CountLikesForCreator(ctx context.Context, contributorID pgtype.UUID) (int64, error)
 	CountPinLikes(ctx context.Context, photoID pgtype.UUID) (int64, error)
-	// Action tokens -------------------------------------------------------------
 	CreateAccountActionToken(ctx context.Context, arg CreateAccountActionTokenParams) error
-	// Admin jobs and recipient items --------------------------------------------
-	CreateAdminJob(ctx context.Context, arg CreateAdminJobParams) (AdminJob, error)
-	// Login challenges are one-use and account-generation bound.
-	CreateAdminLoginChallenge(ctx context.Context, arg CreateAdminLoginChallengeParams) error
-	CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error
-	CreateAudienceSnapshot(ctx context.Context, arg CreateAudienceSnapshotParams) error
 	CreateAuditEvent(ctx context.Context, arg CreateAuditEventParams) error
-	// Content-only campaign persistence. Campaigns have no audience, provider,
-	// queue, recipient, or delivery state in this release.
 	CreateCampaign(ctx context.Context, arg CreateCampaignParams) (Campaign, error)
-	// Delivery attempts ---------------------------------------------------------
 	CreateDeliveryAttempt(ctx context.Context, arg CreateDeliveryAttemptParams) error
-	// Durable jobs and outbox leases -------------------------------------------
 	CreateDurableJob(ctx context.Context, arg CreateDurableJobParams) error
-	// Group + member queries.
 	CreateGroup(ctx context.Context, arg CreateGroupParams) error
 	CreateGroupSeason(ctx context.Context, arg CreateGroupSeasonParams) error
-	CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventParams) error
-	// Pin queries.
 	CreatePin(ctx context.Context, arg CreatePinParams) error
 	CreatePinPhoto(ctx context.Context, arg CreatePinPhotoParams) error
-	// Refresh tokens --
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error
 	CreateReport(ctx context.Context, arg CreateReportParams) (Report, error)
 	CreateReportNote(ctx context.Context, arg CreateReportNoteParams) (ReportNote, error)
 	CreateSeason(ctx context.Context, arg CreateSeasonParams) (pgtype.UUID, error)
-	// Security incidents and append-only audit ---------------------------------
 	CreateSecurityIncident(ctx context.Context, arg CreateSecurityIncidentParams) error
 	CreateUser(ctx context.Context, arg CreateUserParams) (pgtype.UUID, error)
 	CreateUserSeason(ctx context.Context, arg CreateUserSeasonParams) error
 	DeleteCampaignIfRevision(ctx context.Context, arg DeleteCampaignIfRevisionParams) (int64, error)
-	DeleteEmailLoginClaim(ctx context.Context, canonicalEmail string) error
-	DeleteExpiredAccountActionTokens(ctx context.Context, arg DeleteExpiredAccountActionTokensParams) error
-	DeleteExpiredAudienceSnapshots(ctx context.Context, expiresAt pgtype.Timestamptz) error
 	DeleteLike(ctx context.Context, arg DeleteLikeParams) error
 	DeletePendingObjectCleanup(ctx context.Context, objectKey string) error
 	DeleteRefreshToken(ctx context.Context, token pgtype.UUID) error
-	DisableDeviceRegistration(ctx context.Context, arg DisableDeviceRegistrationParams) error
 	EnqueueObjectCleanup(ctx context.Context, objectKeys []string) error
-	ExtendAdminJobItemLease(ctx context.Context, arg ExtendAdminJobItemLeaseParams) (ExtendAdminJobItemLeaseRow, error)
 	ExtendDurableJobLease(ctx context.Context, arg ExtendDurableJobLeaseParams) (ExtendDurableJobLeaseRow, error)
-	ExtendOutboxEventLease(ctx context.Context, arg ExtendOutboxEventLeaseParams) (ExtendOutboxEventLeaseRow, error)
 	FindBoundaryForPoint(ctx context.Context, arg FindBoundaryForPointParams) (pgtype.UUID, error)
-	FindNearbyPins(ctx context.Context, arg FindNearbyPinsParams) ([]FindNearbyPinsRow, error)
 	FindRefreshToken(ctx context.Context, token pgtype.UUID) (FindRefreshTokenRow, error)
 	FindUsersWithNewPinsSinceLastActive(ctx context.Context) ([]FindUsersWithNewPinsSinceLastActiveRow, error)
-	FinishAdminJobItem(ctx context.Context, arg FinishAdminJobItemParams) (pgtype.UUID, error)
 	FinishDurableJob(ctx context.Context, arg FinishDurableJobParams) (pgtype.UUID, error)
-	// Finish, heartbeat, and retry acknowledgement all carry the worker and the
-	// exact token returned by ClaimJobItem.  A reclaimed row has a different
-	// token, so an old worker's rows-affected result is zero even if it races the
-	// current owner.
-	FinishJobItem(ctx context.Context, arg FinishJobItemParams) (pgtype.UUID, error)
-	FinishOutboxEvent(ctx context.Context, arg FinishOutboxEventParams) (pgtype.UUID, error)
 	FinishPinCreateIdempotency(ctx context.Context, arg FinishPinCreateIdempotencyParams) (int64, error)
+	// External: databases created by the former Spring server lack pins.image, so name the columns.
 	GalleryPhotos(ctx context.Context, arg GalleryPhotosParams) ([]GalleryPhotosRow, error)
 	GetAccountActionTokenByHash(ctx context.Context, tokenHash []byte) (AccountActionToken, error)
 	GetAccountActionTokenByID(ctx context.Context, id pgtype.UUID) (AccountActionToken, error)
-	GetAdminJob(ctx context.Context, id pgtype.UUID) (AdminJob, error)
-	GetAdminJobItem(ctx context.Context, id pgtype.UUID) (GetAdminJobItemRow, error)
-	GetAdminLoginChallenge(ctx context.Context, id pgtype.UUID) (AdminLoginChallenge, error)
-	GetAdminMFAReplayCounter(ctx context.Context, sessionID pgtype.UUID) (AdminMfaReplayCounter, error)
-	// The replay scope is membership/user enrollment scoped and therefore shared
-	// by all authenticated browser sessions for the operator.
-	GetAdminMFAReplayScope(ctx context.Context, arg GetAdminMFAReplayScopeParams) (AdminMfaReplayScope, error)
 	GetAdminMembership(ctx context.Context, userID pgtype.UUID) (AdminMembership, error)
-	// Aggregate dashboard counts. Windows are relative to the supplied instant so
-	// every number in one response describes the same moment.
 	GetAdminMetrics(ctx context.Context, now pgtype.Timestamptz) (GetAdminMetricsRow, error)
 	GetAdminRuntimeAccount(ctx context.Context, userID pgtype.UUID) (GetAdminRuntimeAccountRow, error)
-	GetAdminSessionByHash(ctx context.Context, sessionHash []byte) (GetAdminSessionByHashRow, error)
-	GetAudienceSnapshot(ctx context.Context, id pgtype.UUID) (AudienceSnapshot, error)
 	GetBestGroupSeason(ctx context.Context, groupID pgtype.UUID) (GetBestGroupSeasonRow, error)
 	GetBestGroupSeasonsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]GetBestGroupSeasonsByGroupIDsRow, error)
 	GetBestUserSeason(ctx context.Context, userID pgtype.UUID) (GetBestUserSeasonRow, error)
@@ -169,16 +84,12 @@ type Querier interface {
 	GetGroupAdminUsername(ctx context.Context, id pgtype.UUID) (pgtype.Text, error)
 	GetGroupAvatarProgressionsByIDs(ctx context.Context, arg GetGroupAvatarProgressionsByIDsParams) ([]GetGroupAvatarProgressionsByIDsRow, error)
 	GetGroupByID(ctx context.Context, id pgtype.UUID) (GetGroupByIDRow, error)
-	// Group achievements count active pins that belong to the group.
-	GetGroupPinCount(ctx context.Context, groupID pgtype.UUID) (int32, error)
 	GetGroupPinDesignCatalog(ctx context.Context, groupID pgtype.UUID) (GetGroupPinDesignCatalogRow, error)
 	GetGroupRanking(ctx context.Context, groupID pgtype.UUID) ([]GetGroupRankingRow, error)
 	GetGroupXP(ctx context.Context, id pgtype.UUID) (int32, error)
 	GetLikeByUserAndPin(ctx context.Context, arg GetLikeByUserAndPinParams) (GetLikeByUserAndPinRow, error)
 	GetMapInfo(ctx context.Context, arg GetMapInfoParams) (GetMapInfoRow, error)
-	// Season queries.
 	GetMaxSeasonNumber(ctx context.Context) (int32, error)
-	GetOutboxEvent(ctx context.Context, id pgtype.UUID) (OutboxEvent, error)
 	GetPinByID(ctx context.Context, id pgtype.UUID) (GetPinByIDRow, error)
 	GetPinCreateIdempotencyForUpdate(ctx context.Context, arg GetPinCreateIdempotencyForUpdateParams) (GetPinCreateIdempotencyForUpdateRow, error)
 	GetPinIDForPhoto(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
@@ -189,16 +100,12 @@ type Querier interface {
 	GetSelectedUserAchievementID(ctx context.Context, id pgtype.UUID) (int32, error)
 	GetUserAchievement(ctx context.Context, arg GetUserAchievementParams) (GetUserAchievementRow, error)
 	GetUserByDeletionUrl(ctx context.Context, deletionUrl pgtype.Text) (GetUserByDeletionUrlRow, error)
-	GetUserByEmail(ctx context.Context, btrim string) (GetUserByEmailRow, error)
 	GetUserByEmailConfirmationUrl(ctx context.Context, emailConfirmationUrl pgtype.Text) (GetUserByEmailConfirmationUrlRow, error)
-	// User and refresh-token queries.
 	GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error)
 	GetUserByIDAndCode(ctx context.Context, arg GetUserByIDAndCodeParams) (pgtype.UUID, error)
 	GetUserByResetPasswordUrl(ctx context.Context, resetPasswordUrl pgtype.Text) (GetUserByResetPasswordUrlRow, error)
 	GetUserByUsername(ctx context.Context, username pgtype.Text) (GetUserByUsernameRow, error)
-	// Ranking and map queries (PostGIS).
 	GetUserRanking(ctx context.Context, arg GetUserRankingParams) ([]GetUserRankingRow, error)
-	// User security state --------------------------------------------------------
 	GetUserSecurityState(ctx context.Context, id pgtype.UUID) (GetUserSecurityStateRow, error)
 	GetUserXPByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUserXPByIDsRow, error)
 	GetUsernameByID(ctx context.Context, id pgtype.UUID) (pgtype.Text, error)
@@ -206,15 +113,9 @@ type Querier interface {
 	HardDeleteGroup(ctx context.Context, id pgtype.UUID) error
 	HardDeletePin(ctx context.Context, id pgtype.UUID) error
 	HardDeleteUser(ctx context.Context, id pgtype.UUID) error
-	HeartbeatJobItem(ctx context.Context, arg HeartbeatJobItemParams) (HeartbeatJobItemRow, error)
-	IncrementAdminChallengeFailure(ctx context.Context, id pgtype.UUID) (int32, error)
 	IncrementFailedLogin(ctx context.Context, id pgtype.UUID) error
-	// InsertReport reports whether this transaction won a request-key race. A
-	// losing insert returns no row, allowing the caller to replay the committed
-	// row without consuming quota or writing another audit event.
 	InsertReport(ctx context.Context, arg InsertReportParams) (Report, error)
 	InvalidateUserTokens(ctx context.Context, userID pgtype.UUID) error
-	// Guard queries: fast authorization checks used by middleware.
 	IsGroupAdmin(ctx context.Context, arg IsGroupAdminParams) (bool, error)
 	IsGroupMember(ctx context.Context, arg IsGroupMemberParams) (bool, error)
 	IsGroupPinStyleUnlocked(ctx context.Context, arg IsGroupPinStyleUnlockedParams) (bool, error)
@@ -224,38 +125,23 @@ type Querier interface {
 	IsPinGroupAdmin(ctx context.Context, arg IsPinGroupAdminParams) (bool, error)
 	IsPinPublicOrMember(ctx context.Context, arg IsPinPublicOrMemberParams) (bool, error)
 	ListAdminGroupIDs(ctx context.Context, adminID pgtype.UUID) ([]pgtype.UUID, error)
-	ListAdminJobItems(ctx context.Context, arg ListAdminJobItemsParams) ([]ListAdminJobItemsRow, error)
-	ListAdminJobs(ctx context.Context, arg ListAdminJobsParams) ([]AdminJob, error)
 	ListAdminMetricsDays(ctx context.Context, now pgtype.Timestamptz) ([]ListAdminMetricsDaysRow, error)
-	// Bounded production projections used by the browser-admin runtime adapter.
-	// The service layer owns authorization; these queries deliberately keep all
-	// filtering, counting, and page limits in PostgreSQL.
 	ListAdminRuntimeAccounts(ctx context.Context, arg ListAdminRuntimeAccountsParams) ([]ListAdminRuntimeAccountsRow, error)
 	ListAdminRuntimeAuditEvents(ctx context.Context, arg ListAdminRuntimeAuditEventsParams) ([]AuditEvent, error)
-	ListAdminRuntimeJobItems(ctx context.Context, arg ListAdminRuntimeJobItemsParams) ([]ListAdminRuntimeJobItemsRow, error)
-	ListAdminRuntimeJobs(ctx context.Context, arg ListAdminRuntimeJobsParams) ([]AdminJob, error)
-	ListAdminRuntimeReports(ctx context.Context, arg ListAdminRuntimeReportsParams) ([]ListAdminRuntimeReportsRow, error)
-	ListAllUserEmails(ctx context.Context) ([]pgtype.Text, error)
-	ListAudienceSnapshotMembers(ctx context.Context, arg ListAudienceSnapshotMembersParams) ([]AudienceSnapshotMember, error)
 	ListAuditEvents(ctx context.Context, arg ListAuditEventsParams) ([]AuditEvent, error)
 	ListCampaigns(ctx context.Context, arg ListCampaignsParams) ([]Campaign, error)
 	ListCurrentClaimedUserAchievementIDs(ctx context.Context, userID pgtype.UUID) ([]int32, error)
-	// Delete log --
 	ListDeletedGroupsAfter(ctx context.Context, creationDate pgtype.Timestamptz) ([]pgtype.UUID, error)
 	ListDeletedPinsAfter(ctx context.Context, creationDate pgtype.Timestamptz) ([]pgtype.UUID, error)
-	ListDeviceRegistrations(ctx context.Context, userID pgtype.UUID) ([]DeviceRegistration, error)
 	ListGroupAchievementClaims(ctx context.Context, groupID pgtype.UUID) ([]int32, error)
 	ListGroupAchievementClaimsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]ListGroupAchievementClaimsByGroupIDsRow, error)
-	ListGroupMembers(ctx context.Context, groupID pgtype.UUID) ([]ListGroupMembersRow, error)
 	ListGroupPinDesignCatalogsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]ListGroupPinDesignCatalogsByGroupIDsRow, error)
 	ListGroupPinIDs(ctx context.Context, groupID pgtype.UUID) ([]pgtype.UUID, error)
 	ListPinIDsRemovedWithUser(ctx context.Context, creatorID pgtype.UUID) ([]pgtype.UUID, error)
-	ListPinLikes(ctx context.Context, photoID pgtype.UUID) ([]ListPinLikesRow, error)
 	ListPinPhotoKeys(ctx context.Context, pinID pgtype.UUID) ([]string, error)
 	ListPinPhotos(ctx context.Context, pinID pgtype.UUID) ([]ListPinPhotosRow, error)
 	ListReportNotes(ctx context.Context, arg ListReportNotesParams) ([]ReportNote, error)
 	ListReportNotesPage(ctx context.Context, arg ListReportNotesPageParams) ([]ReportNote, error)
-	ListReports(ctx context.Context, arg ListReportsParams) ([]Report, error)
 	ListReportsPage(ctx context.Context, arg ListReportsPageParams) ([]Report, error)
 	ListSecurityIncidentsForAccount(ctx context.Context, arg ListSecurityIncidentsForAccountParams) ([]SecurityIncident, error)
 	ListUpdatedPinsForBootstrap(ctx context.Context, arg ListUpdatedPinsForBootstrapParams) ([]ListUpdatedPinsForBootstrapRow, error)
@@ -264,70 +150,38 @@ type Querier interface {
 	ListUserAchievementRewardAwardsBeforeVersion(ctx context.Context, arg ListUserAchievementRewardAwardsBeforeVersionParams) ([]int32, error)
 	ListUserAchievements(ctx context.Context, userID pgtype.UUID) ([]ListUserAchievementsRow, error)
 	ListUserLikedPins(ctx context.Context, userID pgtype.UUID) ([]ListUserLikedPinsRow, error)
-	ListUserPinIDs(ctx context.Context, creatorID pgtype.UUID) ([]pgtype.UUID, error)
 	ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUID) ([]pgtype.UUID, error)
 	ListVerifiedUsersForEmailClaim(ctx context.Context, email pgtype.Text) ([]pgtype.UUID, error)
 	LockAccountActionTokenByHash(ctx context.Context, tokenHash []byte) (AccountActionToken, error)
-	LockAdminLoginChallenge(ctx context.Context, id pgtype.UUID) (AdminLoginChallenge, error)
-	// Audience snapshots --------------------------------------------------------
-	// Acquire this lock in a statement before reading the current ordinal.  A
-	// separate statement is required under PostgreSQL READ COMMITTED: a waiting
-	// SELECT FOR UPDATE does not refresh the aggregate's statement snapshot.
+	// External: under READ COMMITTED a waiting FOR UPDATE does not refresh the aggregate's snapshot, so lock in an earlier statement.
 	LockAudienceSnapshot(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockCampaignForLoginSend(ctx context.Context, id pgtype.UUID) (Campaign, error)
 	LockEmailLoginClaim(ctx context.Context, canonicalEmail string) (EmailLoginClaim, error)
 	LockGroupForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
 	LockPinForDelete(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
-	// Shared HMAC-keyed quotas --------------------------------------------------
-	// Advisory locking is scoped to the logical scope/window, so current and
-	// previous HMAC key rows cannot bypass one another during key rotation.
 	LockRateLimitWindow(ctx context.Context, arg LockRateLimitWindowParams) error
-	// Reports -------------------------------------------------------------------
-	// Report submissions and account deletion use the same transaction-scoped
-	// advisory lock. This keeps the target row and report insert in one ordered
-	// critical section even when a hard delete removes the user row.
 	LockReportTarget(ctx context.Context, dollar_1 string) error
 	LockStagedObjectCleanup(ctx context.Context, objectKey string) (string, error)
 	LockUserSecurityState(ctx context.Context, id pgtype.UUID) (LockUserSecurityStateRow, error)
 	LogDeletion(ctx context.Context, arg LogDeletionParams) error
-	MarkAdminBootstrapClaimed(ctx context.Context) error
 	MarkObjectCleanupReady(ctx context.Context, objectKey string) error
 	PinExistsForUserAt(ctx context.Context, arg PinExistsForUserAtParams) (bool, error)
-	// Retention and account cleanup --------------------------------------------
-	// Keep incident and audit rows (their IDs and operational summaries are not
-	// account-owned secrets), while removing credentials, delivery payloads,
-	// sessions, devices and preferences for a physically deleted account.
 	PurgeDeletedAccountData(ctx context.Context, id pgtype.UUID) error
-	PurgeExpiredAdminChallenges(ctx context.Context, arg PurgeExpiredAdminChallengesParams) error
-	PurgeRateLimitBuckets(ctx context.Context, windowEnd pgtype.Timestamptz) error
 	ReconcileUserAchievementClaim(ctx context.Context, arg ReconcileUserAchievementClaimParams) error
 	RecordPinGoneReport(ctx context.Context, arg RecordPinGoneReportParams) error
-	ReleaseAdminJobItemLease(ctx context.Context, arg ReleaseAdminJobItemLeaseParams) (pgtype.UUID, error)
 	ReleaseDurableJobLease(ctx context.Context, arg ReleaseDurableJobLeaseParams) (pgtype.UUID, error)
-	ReleaseOutboxEventLease(ctx context.Context, arg ReleaseOutboxEventLeaseParams) (pgtype.UUID, error)
 	RemoveMember(ctx context.Context, arg RemoveMemberParams) error
 	RescheduleObjectCleanup(ctx context.Context, objectKey string) error
-	ResetAdminMFAReplayScope(ctx context.Context, arg ResetAdminMFAReplayScopeParams) error
 	ResetFailedLogin(ctx context.Context, id pgtype.UUID) error
-	// Retry acceptance returns the item to the retryable outcome only for the
-	// current lease owner.  The token check fences a stale worker from changing
-	// the outcome after another worker has reclaimed the item.
-	RetryJobItem(ctx context.Context, arg RetryJobItemParams) (pgtype.UUID, error)
 	RevokeAccountActionTokens(ctx context.Context, arg RevokeAccountActionTokensParams) error
-	RevokeAccountActionTokensExcept(ctx context.Context, arg RevokeAccountActionTokensExceptParams) error
 	RevokeAdminLoginChallengesForUser(ctx context.Context, userID pgtype.UUID) error
 	RevokeAdminMembership(ctx context.Context, userID pgtype.UUID) error
-	RevokeAdminSession(ctx context.Context, id pgtype.UUID) error
 	RevokeAdminSessionsForUser(ctx context.Context, userID pgtype.UUID) error
-	RevokeExpiredAdminSessions(ctx context.Context, idleExpiresAt pgtype.Timestamptz) error
-	RotateAdminSessionCSRF(ctx context.Context, arg RotateAdminSessionCSRFParams) error
-	SearchBoundaries(ctx context.Context, arg SearchBoundariesParams) ([]SearchBoundariesRow, error)
 	SearchGroups(ctx context.Context, arg SearchGroupsParams) ([]SearchGroupsRow, error)
 	SearchGroupsInUser(ctx context.Context, arg SearchGroupsInUserParams) ([]SearchGroupsInUserRow, error)
 	SearchGroupsNotInUser(ctx context.Context, arg SearchGroupsNotInUserParams) ([]SearchGroupsNotInUserRow, error)
 	SearchPins(ctx context.Context, arg SearchPinsParams) ([]SearchPinsRow, error)
 	SetEmailLoginClaim(ctx context.Context, arg SetEmailLoginClaimParams) error
-	SetGroupInviteUrl(ctx context.Context, arg SetGroupInviteUrlParams) error
 	SetPinGoneWithPreviousState(ctx context.Context, arg SetPinGoneWithPreviousStateParams) (bool, error)
 	SetPinImageBlurhash(ctx context.Context, arg SetPinImageBlurhashParams) (int64, error)
 	SetPinPhotoImageBlurhash(ctx context.Context, arg SetPinPhotoImageBlurhashParams) (int64, error)
@@ -338,17 +192,13 @@ type Querier interface {
 	SetUserSecurityState(ctx context.Context, arg SetUserSecurityStateParams) error
 	SetUserSelectedBatch(ctx context.Context, arg SetUserSelectedBatchParams) error
 	SetUserSelectedBatchColor(ctx context.Context, arg SetUserSelectedBatchColorParams) error
-	SoftDeleteGroup(ctx context.Context, id pgtype.UUID) error
 	SoftDeletePin(ctx context.Context, id pgtype.UUID) error
 	SoftDeleteUser(ctx context.Context, id pgtype.UUID) error
 	StageObjectCleanup(ctx context.Context, objectKey string) error
 	SumRateLimitBuckets(ctx context.Context, arg SumRateLimitBucketsParams) (int64, error)
-	TouchAdminSession(ctx context.Context, arg TouchAdminSessionParams) error
 	TouchPinForPhoto(ctx context.Context, id pgtype.UUID) (int64, error)
 	TouchRefreshToken(ctx context.Context, token pgtype.UUID) error
 	UnlockGroupPinStyle(ctx context.Context, arg UnlockGroupPinStyleParams) error
-	UpdateAdminJobProgress(ctx context.Context, arg UpdateAdminJobProgressParams) error
-	UpdateAudienceSnapshotCounts(ctx context.Context, arg UpdateAudienceSnapshotCountsParams) error
 	UpdateCampaignIfRevision(ctx context.Context, arg UpdateCampaignIfRevisionParams) (Campaign, error)
 	UpdateDeliveryAttemptOutcome(ctx context.Context, arg UpdateDeliveryAttemptOutcomeParams) error
 	UpdateGroup(ctx context.Context, arg UpdateGroupParams) error
@@ -361,11 +211,8 @@ type Querier interface {
 	UpdateUserUsername(ctx context.Context, arg UpdateUserUsernameParams) error
 	UpsertAdminMembership(ctx context.Context, arg UpsertAdminMembershipParams) error
 	UpsertCommunicationPreferences(ctx context.Context, arg UpsertCommunicationPreferencesParams) (CommunicationPreference, error)
-	// Devices and communication preferences -----------------------------------
-	UpsertDeviceRegistration(ctx context.Context, arg UpsertDeviceRegistrationParams) (DeviceRegistration, error)
 	UpsertLike(ctx context.Context, arg UpsertLikeParams) error
 	UpsertRateLimitBucket(ctx context.Context, arg UpsertRateLimitBucketParams) (RateLimitBucket, error)
-	UpsertUserAchievement(ctx context.Context, arg UpsertUserAchievementParams) (UpsertUserAchievementRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

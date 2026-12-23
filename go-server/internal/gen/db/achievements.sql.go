@@ -262,36 +262,3 @@ func (q *Queries) ReconcileUserAchievementClaim(ctx context.Context, arg Reconci
 	_, err := q.db.Exec(ctx, reconcileUserAchievementClaim, arg.ID, arg.AchievementID)
 	return err
 }
-
-const upsertUserAchievement = `-- name: UpsertUserAchievement :one
-INSERT INTO user_achievement (id, user_id, achievement_id, claimed, creation_date, update_date)
-VALUES ($1, $2, $3, FALSE, NOW(), NOW())
-ON CONFLICT (user_id, achievement_id) DO UPDATE
-  SET update_date = NOW()
-RETURNING id, user_id, achievement_id, claimed
-`
-
-type UpsertUserAchievementParams struct {
-	ID            pgtype.UUID `json:"id"`
-	UserID        pgtype.UUID `json:"user_id"`
-	AchievementID int32       `json:"achievement_id"`
-}
-
-type UpsertUserAchievementRow struct {
-	ID            pgtype.UUID `json:"id"`
-	UserID        pgtype.UUID `json:"user_id"`
-	AchievementID int32       `json:"achievement_id"`
-	Claimed       bool        `json:"claimed"`
-}
-
-func (q *Queries) UpsertUserAchievement(ctx context.Context, arg UpsertUserAchievementParams) (UpsertUserAchievementRow, error) {
-	row := q.db.QueryRow(ctx, upsertUserAchievement, arg.ID, arg.UserID, arg.AchievementID)
-	var i UpsertUserAchievementRow
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.AchievementID,
-		&i.Claimed,
-	)
-	return i, err
-}

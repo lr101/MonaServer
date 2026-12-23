@@ -46,18 +46,12 @@ const (
 )
 
 var (
-	// Public errors intentionally do not distinguish an absent account, an
-	// unverified/duplicate address, or a restricted account.
 	ErrEmailRateLimited          = apperrors.New(http.StatusTooManyRequests, "too many requests")
 	ErrEmailDeliveryUnavailable  = apperrors.New(http.StatusServiceUnavailable, "email delivery is unavailable")
 	ErrInvalidEmailLink          = apperrors.New(http.StatusBadRequest, "invalid email link")
 	ErrLoginRecipientUnavailable = apperrors.New(http.StatusGone, "login recipient is no longer eligible")
 )
 
-// EmailRateLimitError keeps the shared quota decision's retry boundary at the
-// typed service edge.  The public handler turns this into both the v3 body
-// field and the Retry-After header; callers that do not expose HTTP can still
-// use errors.Is(err, ErrEmailRateLimited).
 type EmailRateLimitError struct {
 	RetryAt time.Time
 	Now     time.Time
@@ -85,9 +79,6 @@ func (e *EmailRateLimitError) RetryAfterSeconds() int32 {
 	return int32(seconds)
 }
 
-// EmailLoginConfig controls the shared public-email admission limits. HMAC
-// keys are rotated by retaining previous entries; all retained identifiers
-// count toward the same logical quota window.
 type EmailLoginConfig struct {
 	HMACKeyID        string
 	HMACKey          []byte
@@ -116,19 +107,12 @@ type EmailLoginConfig struct {
 	DeliveryKeyRing    *DeliveryKeyRing
 }
 
-// EmailLoginRequest is the service boundary for a public request. Email is
-// the legacy wire field and may contain an email address or username. ClientIP
-// is supplied by trusted route middleware; an empty value is intentionally
-// bucketed as one opaque unknown source rather than trusting a header here.
 type EmailLoginRequest struct {
 	Email          string
 	IdentifierType string
 	ClientIP       string
 }
 
-// EmailLoginCodeExchangeRequest binds the short one-time code to the same
-// public identifier used to request it. ClientIP is supplied by trusted route
-// middleware and is used for brute-force admission limits.
 type EmailLoginCodeExchangeRequest struct {
 	Email          string
 	IdentifierType string
@@ -136,9 +120,6 @@ type EmailLoginCodeExchangeRequest struct {
 	ClientIP       string
 }
 
-// LoginLinkDeliveryRequest is passed to the durable delivery adapter. Token
-// and Code are ephemeral and must only be encrypted by an adapter or delivered
-// to a provider; they must never be logged or stored in plaintext.
 type LoginLinkDeliveryRequest struct {
 	AccountID      uuid.UUID
 	Username       string
@@ -154,19 +135,12 @@ type LoginLinkDeliveryRequest struct {
 	ExpiresAt      time.Time
 }
 
-// LoginLinkDeliveryEnqueuer is deliberately transaction-aware. The adapter
-// must use the supplied transaction facade and must not call a provider.
 type LoginLinkDeliveryEnqueuer interface {
 	EnqueueLoginLink(context.Context, *db.Queries, LoginLinkDeliveryRequest) (*uuid.UUID, error)
 }
 
-// LoginLinkIssueRequest is the typed port for administrative callers. A
-// campaign request binds issuance to an active campaign revision and a stable
-// send ID, while the single-user path keeps the standard email content.
 type LoginLinkIssueRequest struct {
-	AccountID uuid.UUID
-	// ByAdmin marks an operator request. It is audited, and a single-user
-	// request may target the account's current unverified address.
+	AccountID        uuid.UUID
 	ByAdmin          bool
 	Template         *LoginLinkEmailTemplate
 	CampaignID       uuid.UUID
@@ -174,9 +148,6 @@ type LoginLinkIssueRequest struct {
 	CampaignSendID   uuid.UUID
 }
 
-// EmailLinkRequestResult is rich at the service/typed-port boundary but the
-// public handler exposes only Accepted. Action is never rendered by a public
-// response; it exists for the delivery adapter and deterministic tests.
 type EmailLinkRequestResult struct {
 	Accepted       bool
 	Issued         bool
@@ -188,7 +159,6 @@ type EmailLinkRequestResult struct {
 	DeliveryID     *uuid.UUID
 }
 
-// EmailLogin owns public email-link admission and atomic redemption.
 type EmailLogin struct {
 	q         *db.Queries
 	security  *AccountSecurity
@@ -200,9 +170,6 @@ type EmailLogin struct {
 	mu        sync.RWMutex
 }
 
-// NewEmailLogin constructs the service. A nil enqueuer installs the durable
-// adapter when a delivery key ring is configured; otherwise requests fail
-// closed before an action token can commit.
 func NewEmailLogin(q *db.Queries, security *AccountSecurity, tok *token.Helper, cfg EmailLoginConfig, enqueuer LoginLinkDeliveryEnqueuer) *EmailLogin {
 	if security == nil {
 		security = NewAccountSecurity(q)
@@ -219,12 +186,6 @@ func NewEmailLogin(q *db.Queries, security *AccountSecurity, tok *token.Helper, 
 		return security.IssueTokens(ctx, tx, tok, accountID)
 	}
 	return s
-}
-
-// NewEmailLoginService is a descriptive constructor alias for composition
-// code that names services explicitly.
-func NewEmailLoginService(q *db.Queries, security *AccountSecurity, tok *token.Helper, cfg EmailLoginConfig, enqueuer LoginLinkDeliveryEnqueuer) *EmailLogin {
-	return NewEmailLogin(q, security, tok, cfg, enqueuer)
 }
 
 func (c EmailLoginConfig) withDefaults() EmailLoginConfig {
@@ -285,8 +246,6 @@ func (c EmailLoginConfig) withDefaults() EmailLoginConfig {
 	return c
 }
 
-// SetClock makes expiry/quota tests deterministic and keeps the shared
-// security coordinator on the same clock.
 func (s *EmailLogin) SetClock(now func() time.Time) {
 	if s == nil || now == nil {
 		return
@@ -308,8 +267,6 @@ func (s *EmailLogin) SetDeliveryEnqueuer(enqueuer LoginLinkDeliveryEnqueuer) {
 	s.mu.Unlock()
 }
 
-// SetTokenIssuer is a test/composition seam. The default issuer is the T03
-// transaction-preserving AccountSecurity implementation.
 func (s *EmailLogin) SetTokenIssuer(issuer func(context.Context, *db.Queries, uuid.UUID) (*TokenPair, error)) {
 	if s == nil || issuer == nil {
 		return
@@ -329,10 +286,6 @@ func (s *EmailLogin) clock() func() time.Time {
 	return now
 }
 
-// RequestEmailLink applies quotas to every syntactically valid request, then
-// silently suppresses all ineligible accounts. It commits quotas and returns
-// a generic accepted result for absent, unverified, duplicate, deleted, and
-// restricted identifiers.
 func (s *EmailLogin) RequestEmailLink(ctx context.Context, request EmailLoginRequest) (*EmailLinkRequestResult, error) {
 	if s == nil || s.q == nil || s.security == nil {
 		return nil, ErrEmailDeliveryUnavailable
@@ -353,9 +306,6 @@ func (s *EmailLogin) RequestEmailLink(ctx context.Context, request EmailLoginReq
 		if utf8.RuneCountInString(identifier) > 256 {
 			return nil, apperrors.ErrBadRequest
 		}
-		// An unknown username still receives the same generic response and
-		// consumes HMAC-protected address/IP quotas. Known names share their
-		// verified email's address quota with requests by email.
 		canonical = "username:" + strings.ToLower(identifier)
 		user, err := s.q.GetUserByUsername(ctx, identifier)
 		if err != nil {
@@ -368,9 +318,6 @@ func (s *EmailLogin) RequestEmailLink(ctx context.Context, request EmailLoginReq
 			}
 		}
 	}
-	// Quota identifiers are HMAC-derived before they reach shared storage. A
-	// missing deployment secret or key ID must fail closed; a public fallback
-	// would let a restart silently move all callers into a new quota namespace.
 	if !s.quotaKeyConfigured() {
 		return nil, ErrEmailDeliveryUnavailable
 	}
@@ -393,12 +340,6 @@ func (s *EmailLogin) RequestEmailLink(ctx context.Context, request EmailLoginReq
 		return result, nil
 	}
 	err = s.q.InTxRetry(ctx, func(tx *db.Queries) error {
-		// The quota transaction has already committed. This second transaction
-		// owns the account, claim, action-token, and delivery writes so a
-		// delivery failure cannot roll back abuse accounting.
-		// The initial claim read finds the account without locking a claim first.
-		// The account is then locked before the claim, matching all account/email
-		// mutation lock order and preventing stale ownership decisions.
 		claim, err := tx.GetEmailLoginClaim(ctx, canonical)
 		if err != nil || claim == nil || claim.OwnerUserID == nil || claim.State != db.EmailClaimOwned {
 			return err
@@ -427,9 +368,6 @@ func (s *EmailLogin) RequestEmailLink(ctx context.Context, request EmailLoginReq
 		return nil
 	})
 	if err != nil {
-		// The quota transaction has already committed. Returning the generic
-		// accepted result after this transaction rolls back keeps an outage
-		// enumeration-safe without leaving an unusable action or delivery row.
 		if errors.Is(err, ErrEmailDeliveryUnavailable) || errors.Is(err, ErrInvalidAction) {
 			return result, nil
 		}
@@ -438,9 +376,6 @@ func (s *EmailLogin) RequestEmailLink(ctx context.Context, request EmailLoginReq
 	return result, nil
 }
 
-// acquireRequestQuotas commits public abuse accounting independently from the
-// account/action transaction. A provider or database failure while issuing a
-// link must not give an attacker a fresh quota window on every retry.
 func (s *EmailLogin) acquireRequestQuotas(ctx context.Context, canonical, clientIP string, now time.Time) (addressAllowed, rateLimited bool, retryAt time.Time, err error) {
 	err = s.q.InTxRetry(ctx, func(tx *db.Queries) error {
 		addressAllowed, err = s.acquireAddressQuotas(ctx, tx, canonical, now)
@@ -467,7 +402,6 @@ func (s *EmailLogin) acquireRequestQuotas(ctx context.Context, canonical, client
 	return addressAllowed, rateLimited, retryAt, err
 }
 
-// Request is a compact alias used by non-HTTP callers.
 func (s *EmailLogin) Request(ctx context.Context, request EmailLoginRequest) (*EmailLinkRequestResult, error) {
 	return s.RequestEmailLink(ctx, request)
 }
@@ -475,8 +409,6 @@ func (s *EmailLogin) Request(ctx context.Context, request EmailLoginRequest) (*E
 func (s *EmailLogin) acquireAddressQuotas(ctx context.Context, tx *db.Queries, canonical string, now time.Time) (bool, error) {
 	allowed, _, err := s.acquireQuota(ctx, tx, addressBurstScope, canonical, now, s.cfg.AddressWindow, s.cfg.AddressLimit)
 	if err != nil || !allowed {
-		// Still acquire the daily bucket so every address request participates
-		// in both shared limits, even after the short bucket is full.
 		dailyAllowed, _, dailyErr := s.acquireQuota(ctx, tx, addressDailyScope, canonical, now, s.cfg.AddressDailyWindow, s.cfg.AddressDailyLimit)
 		if dailyErr != nil {
 			return false, dailyErr
@@ -586,9 +518,6 @@ func normalizeEmailLoginCode(raw string) (string, bool) {
 	return string(code), true
 }
 
-// loginCodeHashes uses a server-held HMAC key so a database-only disclosure
-// does not make the short code space practical to search offline. Previous
-// keys remain valid for the lifetime of outstanding action tokens.
 func (s *EmailLogin) loginCodeHashes(code, canonicalEmail string) [][]byte {
 	if s == nil || !s.quotaKeyConfigured() {
 		return nil
@@ -621,9 +550,6 @@ func ownedEmailMatches(state *db.UserSecurityState, claim *db.EmailLoginClaim, c
 		db.CanonicalEmail(*state.Email) == canonical
 }
 
-// adminLoginEmailMatches allows the selected-account admin flow to bind a
-// login token to the account's current unverified address. A verified claim
-// owned by another account or an ambiguous address remains ineligible.
 func adminLoginEmailMatches(state *db.UserSecurityState, claim *db.EmailLoginClaim, canonical string, owner uuid.UUID) bool {
 	if canonical == "" || state == nil || owner == uuid.Nil || owner != state.ID || state.IsDeleted || !state.AccountActivated ||
 		state.SecurityState != db.SecurityStateNormal || state.PasswordDisabled || state.PasswordResetRequired || state.Email == nil ||
@@ -663,8 +589,6 @@ func (s *EmailLogin) issueLoginLinkLocked(ctx context.Context, tx *db.Queries, s
 	if err != nil {
 		return nil, ErrEmailDeliveryUnavailable
 	}
-	// issueActionTokenLocked is called after the account and claim locks are
-	// held. It persists only the hash and binds the current generation/email.
 	action, err := s.security.issueActionTokenWithIDLocked(ctx, tx, state, purpose, &canonical, tokenTTL, actionTokenID)
 	if err != nil {
 		return nil, err
@@ -704,8 +628,6 @@ func (s *EmailLogin) issueLoginLinkLocked(ctx context.Context, tx *db.Queries, s
 	}, nil
 }
 
-// IssueLoginLink is the admin typed issuance port. It rechecks the current
-// canonical claim and account state inside the transaction.
 func (s *EmailLogin) IssueLoginLink(ctx context.Context, request LoginLinkIssueRequest) (*EmailLinkRequestResult, error) {
 	if s == nil || s.q == nil || request.AccountID == uuid.Nil {
 		return nil, apperrors.ErrBadRequest
@@ -809,9 +731,6 @@ func campaignLoginLinkActionTokenID(campaignID uuid.UUID, revision int64, sendID
 	return uuid.NewSHA1(campaignID, []byte(key))
 }
 
-// ExchangeEmailLink consumes exactly one login token and creates its refresh
-// credential in the same transaction. A failed credential insert rolls back
-// consumption and sibling revocation.
 func (s *EmailLogin) ExchangeEmailLink(ctx context.Context, rawToken string) (*EmailLinkExchangeResult, error) {
 	if s == nil || s.q == nil || s.security == nil || s.tok == nil || strings.TrimSpace(rawToken) == "" {
 		return nil, ErrInvalidEmailLink
@@ -824,9 +743,6 @@ func (s *EmailLogin) ExchangeEmailLink(ctx context.Context, rawToken string) (*E
 	return s.exchangeLoginActionToken(ctx, hash[:], nil, now)
 }
 
-// ExchangeEmailLoginCode rate-limits verification before looking up a code,
-// binds it to the requested email or username, then redeems it through the
-// same atomic account-token path as the email link.
 func (s *EmailLogin) ExchangeEmailLoginCode(ctx context.Context, request EmailLoginCodeExchangeRequest) (*EmailLinkExchangeResult, error) {
 	if s == nil || s.q == nil || s.security == nil || s.tok == nil {
 		return nil, ErrInvalidEmailLink
@@ -993,11 +909,6 @@ func (s *EmailLogin) exchangeLoginActionToken(ctx context.Context, hash []byte, 
 	return result, nil
 }
 
-// Exchange is a compact alias used by non-HTTP callers.
-func (s *EmailLogin) Exchange(ctx context.Context, rawToken string) (*EmailLinkExchangeResult, error) {
-	return s.ExchangeEmailLink(ctx, rawToken)
-}
-
 type EmailLinkExchangeResult struct {
 	Pair           *TokenPair
 	Username       string
@@ -1005,10 +916,6 @@ type EmailLinkExchangeResult struct {
 	AuthGeneration int64
 }
 
-// authenticatedDeliveryMetadata is encrypted alongside the rendered email.
-// The durable job still contains only an attempt ID, while the delivery-time
-// adapter can fence a queued message against the current account generation,
-// canonical claim, and one-use action row immediately before provider I/O.
 type authenticatedDeliveryMetadata struct {
 	ActionTokenID  uuid.UUID `json:"actionTokenId"`
 	TokenHash      []byte    `json:"tokenHash"`
@@ -1020,7 +927,6 @@ type authenticatedDeliveryMetadata struct {
 
 type authenticatedDeliveryPayload struct {
 	Email *EmailContent                  `json:"email,omitempty"`
-	Push  *PushMessage                   `json:"push,omitempty"`
 	Auth  *authenticatedDeliveryMetadata `json:"auth,omitempty"`
 }
 
@@ -1049,13 +955,6 @@ func boundedDeliveryTTL(configured time.Duration, expiresAt, now time.Time) (tim
 	return configured, configured > 0
 }
 
-// ValidatedDeliveryAttemptStore wraps the T04 attempt store and fences
-// authenticated email payloads at delivery time. Coordinators should pass it
-// to NewDeliveryDispatcher for both delivery.email and delivery.recovery;
-// push attempts are delegated unchanged. Stale login/recovery attempts are
-// marked suppressed/accepted and have their payload cleared by the existing
-// dispatcher, so a queued message after an email change, containment,
-// recovery, expiry, or sibling redemption cannot reach a provider.
 type ValidatedDeliveryAttemptStore struct {
 	base  DeliveryAttemptStore
 	q     *db.Queries
@@ -1227,17 +1126,8 @@ func (s *ValidatedDeliveryAttemptStore) ClearDeliveryAttemptPayload(ctx context.
 	return s.base.ClearDeliveryAttemptPayload(ctx, id, now)
 }
 
-func (s *ValidatedDeliveryAttemptStore) DisableDeviceRegistration(ctx context.Context, deviceID, accountID uuid.UUID) error {
-	if s == nil || s.base == nil {
-		return ErrEmailDeliveryUnavailable
-	}
-	return s.base.DisableDeviceRegistration(ctx, deviceID, accountID)
-}
-
 var _ DeliveryAttemptStore = (*ValidatedDeliveryAttemptStore)(nil)
 
-// DurableLoginLinkEnqueuer encrypts the ephemeral token, writes one delivery
-// attempt, and enqueues one durable delivery job in the caller transaction.
 type DurableLoginLinkEnqueuer struct {
 	keys       *DeliveryKeyRing
 	callback   string
@@ -1245,15 +1135,14 @@ type DurableLoginLinkEnqueuer struct {
 	payloadTTL time.Duration
 }
 
-func NewDurableLoginLinkEnqueuer(keys *DeliveryKeyRing, callback string, clock func() time.Time, payloadTTL ...time.Duration) *DurableLoginLinkEnqueuer {
+func NewDurableLoginLinkEnqueuer(keys *DeliveryKeyRing, callback string, clock func() time.Time, payloadTTL time.Duration) *DurableLoginLinkEnqueuer {
 	if clock == nil {
 		clock = time.Now
 	}
-	ttl := loginDeliveryPayloadTTL
-	if len(payloadTTL) > 0 && payloadTTL[0] > 0 {
-		ttl = payloadTTL[0]
+	if payloadTTL <= 0 {
+		payloadTTL = loginDeliveryPayloadTTL
 	}
-	return &DurableLoginLinkEnqueuer{keys: keys, callback: callback, clock: clock, payloadTTL: ttl}
+	return &DurableLoginLinkEnqueuer{keys: keys, callback: callback, clock: clock, payloadTTL: payloadTTL}
 }
 
 func (e *DurableLoginLinkEnqueuer) EnqueueLoginLink(ctx context.Context, tx *db.Queries, request LoginLinkDeliveryRequest) (*uuid.UUID, error) {
@@ -1319,9 +1208,7 @@ func (e *DurableLoginLinkEnqueuer) EnqueueLoginLink(ctx context.Context, tx *db.
 	if err != nil {
 		return nil, err
 	}
-	// PostgreSQL jsonb renders object separators with a space. Keep the
-	// serialized form aligned with that representation because the existing
-	// durable-job idempotency adapter compares the read-back bytes.
+	// External: PostgreSQL renders jsonb separators with a space, and the idempotency check compares bytes.
 	payload = bytes.Replace(payload, []byte(`":`), []byte(`": `), 1)
 	if _, err := jobs.EnqueueDurableJob(ctx, tx, jobs.EnqueueRequest{
 		Kind: KindEmailDelivery, IdempotencyKey: "email-login:" + request.ActionTokenID.String(),
@@ -1385,8 +1272,6 @@ func loginLinkExpiryLabel(expiresIn time.Duration) string {
 	return "15 minutes"
 }
 
-// EmailLoginClientIPFromContext is the optional context bridge used by the
-// handler. The key is private so a public header cannot spoof it.
 type emailLoginClientIPContextKey struct{}
 
 func WithEmailLoginClientIP(ctx context.Context, clientIP string) context.Context {

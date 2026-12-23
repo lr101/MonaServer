@@ -53,7 +53,7 @@ final class GroupProfileRepoProvider
   }
 }
 
-String _$groupProfileRepoHash() => r'44eecd3d8365230b05f47059911da4bcf480aed7';
+String _$groupProfileRepoHash() => r'4a7b492c4718d49dfa0526cfb368dd6839612243';
 
 @ProviderFor(groupProfileSmallRepo)
 final groupProfileSmallRepoProvider = GroupProfileSmallRepoProvider._();
@@ -100,100 +100,7 @@ final class GroupProfileSmallRepoProvider
 }
 
 String _$groupProfileSmallRepoHash() =>
-    r'75b4019f9a0381512016980ec2da65bc666582b3';
-
-@ProviderFor(groupPinImageRepo)
-final groupPinImageRepoProvider = GroupPinImageRepoProvider._();
-
-final class GroupPinImageRepoProvider
-    extends
-        $FunctionalProvider<
-          IImageRepository,
-          IImageRepository,
-          IImageRepository
-        >
-    with $Provider<IImageRepository> {
-  GroupPinImageRepoProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'groupPinImageRepoProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$groupPinImageRepoHash();
-
-  @$internal
-  @override
-  $ProviderElement<IImageRepository> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  IImageRepository create(Ref ref) {
-    return groupPinImageRepo(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(IImageRepository value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<IImageRepository>(value),
-    );
-  }
-}
-
-String _$groupPinImageRepoHash() => r'0293b65b45d1b5e31f56265c2deeaf7da3c65e5a';
-
-@ProviderFor(userImageSmallRepo)
-final userImageSmallRepoProvider = UserImageSmallRepoProvider._();
-
-final class UserImageSmallRepoProvider
-    extends
-        $FunctionalProvider<
-          IImageRepository,
-          IImageRepository,
-          IImageRepository
-        >
-    with $Provider<IImageRepository> {
-  UserImageSmallRepoProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'userImageSmallRepoProvider',
-        isAutoDispose: false,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$userImageSmallRepoHash();
-
-  @$internal
-  @override
-  $ProviderElement<IImageRepository> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  IImageRepository create(Ref ref) {
-    return userImageSmallRepo(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(IImageRepository value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<IImageRepository>(value),
-    );
-  }
-}
-
-String _$userImageSmallRepoHash() =>
-    r'ec148bcd0876f42b46c2b898cef33314653c84c1';
+    r'eafb39e3fb6e798da0c522dbc53674d710e248d2';
 
 @ProviderFor(userImageRepo)
 final userImageRepoProvider = UserImageRepoProvider._();
@@ -239,7 +146,7 @@ final class UserImageRepoProvider
   }
 }
 
-String _$userImageRepoHash() => r'b4ec8ce917f9d82980b878237012386ff89dfded';
+String _$userImageRepoHash() => r'29a0ffe8b3d251d9faf79b2de54617537a0cbd8d';
 
 @ProviderFor(pinImageRepository)
 final pinImageRepositoryProvider = PinImageRepositoryProvider._();
@@ -286,4 +193,4 @@ final class PinImageRepositoryProvider
 }
 
 String _$pinImageRepositoryHash() =>
-    r'5ed6e08154e6cb4d71debc84bed3febb194bab58';
+    r'00d3461cb749edafe0dd60cff44ec42ff59230cf';

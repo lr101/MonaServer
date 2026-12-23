@@ -1,7 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:buff_lisa/features/map_home/presentation/circle_with_indicator.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/map_marker_bitmaps.dart';
@@ -15,8 +14,6 @@ const _pinSize = Size(
   CustomMarkerContent.markerHeight,
 );
 
-/// A non-square, high-contrast picture so fit, zoom and clipping mistakes
-/// show up as pixel differences.
 ui.Image _groupImage() {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -42,8 +39,6 @@ Future<Uint8List> _pixels(ui.Image image) async {
   return data!.buffer.asUint8List();
 }
 
-/// Mean absolute channel difference (0–255) and share of pixels that differ
-/// by more than a quarter of the range in any channel.
 Future<(double, double)> _difference(ui.Image a, ui.Image b) async {
   expect(a.width, b.width);
   expect(a.height, b.height);
@@ -122,7 +117,6 @@ void main() {
         tester,
       ) async {
         final groupImage = _groupImage();
-        // Leave room for the shadow, like the bitmap margin.
         const margin = MapMarkerBitmaps.pinMargin;
         final canvasSize = Size(
           _pinSize.width + margin * 2,
@@ -165,67 +159,6 @@ void main() {
     }
   }
 
-  for (final count in [3, 46, 1234]) {
-    testWidgets('cached cluster bubble $count matches the widget', (
-      tester,
-    ) async {
-      const margin = MapMarkerBitmaps.bubbleMargin;
-      const canvasSize = Size.square(clusterBubbleHitSize + margin * 2);
-      late TextStyle textStyle;
-      late Color primaryContainer;
-      final widgetImage = await _renderWidget(
-        tester,
-        Builder(
-          builder: (context) {
-            textStyle = DefaultTextStyle.of(context).style
-                .merge(clusterBubbleTextStyle);
-            primaryContainer = Theme.of(context).colorScheme.primaryContainer;
-            return CircleWithIndicator(color: Colors.orange, number: count);
-          },
-        ),
-        canvasSize,
-      );
-      final bitmap = _renderPainter(canvasSize, (canvas) {
-        canvas.translate(margin, margin);
-        paintClusterBubble(
-          canvas,
-          count: count,
-          primaryContainer: primaryContainer,
-          textStyle: textStyle,
-          textScaler: TextScaler.noScaling,
-          textDirection: TextDirection.ltr,
-        );
-      });
-
-      final (mean, strong) = (await tester.runAsync(
-        () => _difference(widgetImage, bitmap),
-      ))!;
-      expect(mean, lessThan(1.5), reason: 'mean channel difference');
-      expect(strong, lessThan(0.01), reason: 'share of differing pixels');
-    });
-  }
-
-  testWidgets('cluster bubble keeps its label and tap target', (tester) async {
-    var taps = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Center(
-          child: SizedBox.square(
-            dimension: 80,
-            child: MapClusterBubble(count: 12, onTap: () => taps++),
-          ),
-        ),
-      ),
-    );
-    expect(find.bySemanticsLabel('Show 12 pins'), findsOneWidget);
-    await tester.tapAt(tester.getCenter(find.byType(MapClusterBubble)));
-    expect(taps, 1);
-    expect(
-      tester.getSize(find.byType(CustomPaint).last),
-      const Size.square(clusterBubbleHitSize),
-    );
-  });
-
   testWidgets('bubble bitmaps are reused for equal inputs', (tester) async {
     MapMarkerBitmaps.clear();
     ui.Image bubble() => MapMarkerBitmaps.bubble(
@@ -261,7 +194,7 @@ void main() {
       final actual = _renderPainter(canvasSize, (canvas) {
         MapMarkerBitmaps.paintBubble(
           canvas,
-          center: Offset(
+          center: const Offset(
             margin + clusterBubbleHitSize / 2,
             margin + clusterBubbleHitSize / 2,
           ),

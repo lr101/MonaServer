@@ -15,7 +15,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// AuthServicer implements genserver.AuthAPIServicer.
 type AuthServicer struct {
 	auth *service.Auth
 	q    *db.Queries
@@ -39,8 +38,6 @@ func (s *AuthServicer) GenerateDeleteCode(ctx context.Context, username string) 
 	url := randomAlphaStr(32)
 	code := randomDeleteCode()
 	exp := time.Now().Add(accountActionExpiry)
-	// The 6-digit code is what the app and the web delete page actually submit
-	// (validated in User.Delete); the deletion URL backs the web confirmation page.
 	if s.mail == nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
@@ -58,8 +55,6 @@ func (s *AuthServicer) GenerateDeleteCode(ctx context.Context, username string) 
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-// randomDeleteCode returns a cryptographically random 6-digit, zero-padded code.
-// The format matches User.Delete's itoaCode comparison.
 func randomDeleteCode() string {
 	n, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
@@ -130,11 +125,4 @@ func (s *AuthServicer) RefreshToken(ctx context.Context, req genserver.RefreshTo
 		return serviceErrResp(ctx, err), nil
 	}
 	return genserver.Response(http.StatusOK, toTokenResponseDto(pair)), nil
-}
-
-func (s *AuthServicer) GetStatus(_ context.Context) (genserver.ImplResponse, error) {
-	return genserver.Response(http.StatusOK, genserver.Status{
-		Notifications: []string{},
-		TokenValidity: time.Now().Add(time.Hour),
-	}), nil
 }

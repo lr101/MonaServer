@@ -8,6 +8,7 @@ on:
       - "admin-web/**"
       - "api/**"
       - ".github/scripts/**"
+      - "mise.toml"
       - ".github/workflows/build-admin-web.yml"
   workflow_dispatch:
 
@@ -17,6 +18,9 @@ permissions:
 concurrency:
   group: admin-web-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_AUTO_INSTALL: "false"
 
 jobs:
   build-and-smoke-test:
@@ -34,16 +38,13 @@ jobs:
           version="$(bash .github/scripts/read_release_version.sh)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Install Node.js from mise.toml
+        uses: jdx/mise-action@v5
         with:
-          node-version: 26.15.1
+          install_args: node
 
-      - name: Test admin web app
-        working-directory: admin-web
-        run: |
-          npm ci --no-audit --no-fund
-          npm test
+      - name: Test and build admin web app
+        run: mise run admin-web-check
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

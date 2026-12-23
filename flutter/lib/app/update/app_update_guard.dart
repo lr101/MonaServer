@@ -3,10 +3,6 @@ import 'dart:async';
 import 'package:buff_lisa/app/update/app_update_source.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Shows a blocking popup above every route when a newer release is available.
-///
-/// The popup is an overlay instead of a dialog route, so startup redirects and
-/// other navigation cannot remove it.
 class AppUpdateGuard extends StatefulWidget {
   const AppUpdateGuard({
     required this.child,
@@ -15,10 +11,8 @@ class AppUpdateGuard extends StatefulWidget {
     super.key,
   });
 
-  /// Minimum time between checks when the app returns to the foreground.
   static const checkInterval = Duration(hours: 1);
 
-  /// How long "Later" silences the popup.
   static const snooze = Duration(hours: 4);
 
   final Widget child;
@@ -68,7 +62,6 @@ class _AppUpdateGuardState extends State<AppUpdateGuard>
   }
 
   void _apply() {
-    // Also snoozes, so cancelling Play's own screen does not prompt again.
     _close();
     unawaited(_source!.apply());
   }
@@ -78,7 +71,6 @@ class _AppUpdateGuardState extends State<AppUpdateGuard>
     if (state == AppLifecycleState.resumed) _check();
   }
 
-  // Registered before the router's observer, so Back closes the popup first.
   @override
   Future<bool> didPopRoute() async {
     if (!_visible) return false;

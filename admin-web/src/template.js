@@ -1,8 +1,5 @@
 import layout from './email-layout.js';
 
-// Email template rules. These mirror login_link_template.go so mistakes show up
-// while writing; the server validates again when it sends.
-
 export const variables = [
   { name: 'username', description: 'The recipient’s username', subject: false },
   { name: 'email', description: 'The address receiving the email', subject: false },
@@ -67,9 +64,6 @@ const sample = {
 
 export const preview = (text) => text.replace(placeholder, (match, name) => sample[name] ?? match);
 
-// The rest renders the message like loginLinkDocument in login_link_template.go.
-// The markup itself is generated from the server's layout.
-
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&#34;', "'": '&#39;', '+': '&#43;' };
 const escape = (text) => text.replace(/[&<>"'+]/g, (character) => entities[character]);
 const fill = (part, value) => part.replace(/__(TEXT|URL|BLOCKS)__/g, () => value);
@@ -92,7 +86,6 @@ function renderText(text) {
   return (html + escape(text.slice(last))).replaceAll('\n', '<br>');
 }
 
-/** The email as sample.username would receive it, as a full HTML page. */
 export function previewEmail({ subject, body }) {
   let html = '';
   let lines = [];

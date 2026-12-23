@@ -8,17 +8,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomImagePicker {
-  static Future<XFile?> pick({
-    required BuildContext context,
-    ImageSource source = ImageSource.gallery,
-  }) async {
+  static Future<XFile?> pick({required BuildContext context}) async {
     try {
       final picker = ImagePicker();
       XFile? pickedFile = await picker.pickImage(
-        source: source,
+        source: ImageSource.gallery,
         imageQuality: 25,
       );
-      // Lost-data recovery is only implemented on native Android.
+      // External: image_picker recovers lost data only on native Android.
       if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
         final LostDataResponse response = await picker.retrieveLostData();
         if (response.file != null) {
@@ -32,9 +29,6 @@ class CustomImagePicker {
     return null;
   }
 
-  /// opens the input picker for selecting an image from the gallery
-  /// after selecting an image it is opened in an image cropper
-  /// check if 100 < width, height and image is square
   static Future<Uint8List?> pickAndCrop({
     required int minHeight,
     required int minWidth,
@@ -57,16 +51,12 @@ class CustomImagePicker {
     return null;
   }
 
-  /// crops the image programmatically to a 3:4 aspect ratio
   static Future<Uint8List?> autoCrop({required XFile? res}) async {
     if (res == null) return null;
     final Uint8List bytes = await res.readAsBytes();
-    return compute(_normalizePinImage, bytes);
+    return await compute(_normalizePinImage, bytes);
   }
 
-  /// opens the input picker for selecting an image from the gallery
-  /// after selecting an image it is opened in an image cropper
-  /// check if 100 < width, height and image is square
   static Future<Uint8List?> crop({
     required XFile? res,
     required int minHeight,

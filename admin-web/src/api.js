@@ -2,7 +2,7 @@ export class AdminError extends Error {
   constructor(status, message) {
     super(message);
     this.name = 'AdminError';
-    this.status = status; // 0 when the server could not be reached
+    this.status = status;
   }
 }
 

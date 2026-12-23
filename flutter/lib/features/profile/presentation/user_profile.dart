@@ -16,9 +16,9 @@ import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_sca
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class UserProfile extends ConsumerStatefulWidget {
   const UserProfile({super.key});
@@ -61,8 +61,9 @@ class _UserProfileState extends ConsumerState<UserProfile>
   @override
   Widget build(BuildContext context) {
     ref.listen<ProfileTab>(profileTabProvider, (_, tab) {
-      if (_tabController.index != tab.index)
+      if (_tabController.index != tab.index) {
         _tabController.animateTo(tab.index);
+      }
     });
     final userId = ref.watch(userIdProvider);
     final currentUser = ref.watch(currentUserProvider);

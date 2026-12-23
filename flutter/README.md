@@ -38,14 +38,7 @@ Run these commands from the monorepo root:
 mise run flutter-setup
 ```
 
-3) Generate code (Freezed, Json Serializable, Riverpod)
-```
-# Generates all code
-cd flutter
-dart run build_runner build
-```
-
-4) Run the app
+3) Run the app
 ```
 # Android
 mise run flutter-run -- -d android
@@ -87,63 +80,12 @@ smoke-tests the image, and publishes the same image without rebuilding it.
 `docker/Dockerfile` remains the standalone source-to-image build. See
 [`../docs/BUILD_SPEED.md`](../docs/BUILD_SPEED.md) for cache and timing details.
 
-### Browser verification and Playwright MCP
+### Browser tests
 
-For changes that affect the web UI or startup path, first start the disposable
-PostGIS, RustFS, and Go API stack and seed its reusable scenarios from the
-repository root:
-
-```bash
-test -f .env.test || cp .env.test.example .env.test
-# Replace the placeholder values in .env.test with local-only values.
-# Follow docs/AGENT_LOCAL_STACK.md to start the native test services.
-TEST_API_URL=http://127.0.0.1:8081 mise run testdata-seed
-```
-
-The check builds `flutter/build/web`, starts a static file server on port 4173,
-and verifies login and the Groups screen against the configured API origin.
-The reusable accounts, groups, pins,
-likes, and scenario IDs are documented in [`../testdata/README.md`](../testdata/README.md)
-and generated under ignored `testdata/` files. The default test API is
-loopback-only; set `TESTDATA_ALLOW_REMOTE_API=1` only when intentionally using
-a disposable remote test API. The Playwright fallback setup has its separate
-`E2E_ALLOW_REMOTE_API=1` opt-in.
-
-The root `.mcp.json` registers Playwright MCP. For an interactive agent
-session, build and serve the app, then navigate the MCP browser to
-`http://localhost:4173/`:
-
-```bash
-E2E_API_URL=http://127.0.0.1:8081 mise run flutter-build-web
-cd flutter/e2e && npm ci && npm run install:browsers
-node static_server.mjs
-```
-
-Enable Flutter web accessibility by activating the `Enable accessibility`
-control before using DOM locators. Log in as `stickitviewer` and use the
-scenario groups from `testdata/scenarios.json` to inspect joined, public
-unjoined, private, and empty states. GitHub Actions performs the build and
-artifact checks but does not run this browser E2E suite; agents run it locally
-when UI behavior needs verification. See `flutter/AGENTS.md` for the
-agent-specific workflow.
-
-### Optional: API generator setup
-The shared OpenAPI contract lives at `../api/openapi.yaml` when these commands run from `flutter/`.
-```
-# Install the OpenAPI generator
-pip install openapi-generator-cli
-
-# Generate OpenAPI client
-flutter pub global activate openapi_generator_cli
-export PATH="$PATH":"$HOME/.pub-cache/bin"
-openapi-generator generate -i ../api/openapi.yaml -g dart -o ./api
-```
+`mise run e2e` builds the web app, starts a disposable server and runs the
+Playwright tests. See [the local stack guide](../docs/AGENT_LOCAL_STACK.md).
 
 ## Developer references
-
-### Set new icon
-1. change asset path in pubspec.yaml
-2. run: ```flutter packages pub run flutter_launcher_icons:main```
 
 ### Build Android APK
 1. run: ```flutter build apk```
@@ -155,9 +97,9 @@ workflow. A Codemagic push webhook starts `flutter-android` for updates merged
 into `main`. Configure the Android keystore, Firebase, Google Play, and app
 configuration variables before enabling the webhook.
 
-### Generate API (summary)
-1. Activate openapi-generator: `flutter pub global activate openapi_generator_cli`
-2. Run from `flutter/`: `openapi-generator generate -i ../api/openapi.yaml -g dart -o ./api`
+### Generated code
+The Dart API client in `api/` and the `.g.dart` files come from `mise run generate`.
+CI fails when they do not match their sources.
 
 ## Troubleshooting
 
@@ -165,9 +107,8 @@ configuration variables before enabling the webhook.
   - Error: The plugin "firebase_core" requires iOS 15.0+.
   - Fix: In `ios/Podfile`, set `platform :ios, '15.0'` and ensure the `post_install` hook sets `IPHONEOS_DEPLOYMENT_TARGET` to `15.0` for all pods. Then run on macOS: `flutter clean && flutter pub get && cd ios && pod repo update && pod install`.
 
-- Code generation errors (Freezed/Riverpod):
-  - Run: `dart run build_runner build`.
-  - Ensure your files contain the correct `part 'file.freezed.dart';` and `part 'file.g.dart';` statements when required.
+- Code generation errors (Drift/Riverpod):
+  - Run: `mise run generate`.
 
 - Android build issues:
   - Run: `flutter clean && flutter pub get`.

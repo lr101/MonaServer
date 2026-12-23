@@ -35,13 +35,10 @@ import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_s
 import 'package:buff_lisa/widgets/report_issue/presentation/report_issue_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-final authStateProvider = StateProvider<bool>((ref) => false);
 
 Uint8List? _cameraImageFromRouteExtra(Object? extra) {
   if (extra is Uint8List) return extra;
@@ -116,7 +113,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           .cleanupRequired;
       final location = state.matchedLocation;
 
-      // Account cleanup takes precedence over opening an invitation.
       if (cleanupRequired && location != '/logout') {
         return sessionRedirect(
           status: data.sessionStatus,
@@ -133,8 +129,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         );
         if (unauthenticatedRedirect != null) {
           if (unauthenticatedRedirect == '/login') {
-            // Keep invite query data in memory while the user signs in. It is
-            // not passed through the server's login-link callback URL.
             ref.read(pendingAppDestinationProvider.notifier).state = state.uri
                 .toString();
           }
@@ -146,8 +140,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         final pendingDestination = ref.read(pendingAppDestinationProvider);
         if (pendingDestination != null) {
           if (state.uri.toString() == pendingDestination) {
-            // The app launched directly into the invite while already signed
-            // in. Do not reopen it on a later visit to the home screen.
             ref.read(pendingAppDestinationProvider.notifier).state = null;
           } else if (location == '/home') {
             ref.read(pendingAppDestinationProvider.notifier).state = null;
@@ -163,7 +155,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       );
     },
     routes: [
-      // WEB ---
       GoRoute(
         path: '/web',
         name: 'web',
@@ -239,8 +230,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/logout',
         name: 'logout',
-        // In the URL rather than `extra`, so reloading the page during a cache
-        // clear cannot turn it into a logout.
         builder: (context, state) => LogoutScreen(
           isCacheOnly: state.uri.queryParameters['cacheOnly'] == 'true',
         ),
@@ -255,7 +244,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (contet, state) => const Navigation(),
           ),
 
-          // --- CAMERA FLOW (Passing complex data via 'extra') ---
           GoRoute(
             path: '/camera/select-location',
             name: 'selectLocation',
@@ -289,7 +277,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
 
-          // --- GROUPS ---
           GoRoute(
             path: '/groups/search',
             name: 'groupSearch',
@@ -300,7 +287,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             name: 'groupCreate',
             builder: (context, state) => const GroupCreate(),
           ),
-          // Path parameter used for the ID
           GoRoute(
             path: '/groups/:id',
             name: 'groupOverview',
@@ -336,13 +322,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
-            path: '/groups/:id/edit', // Passing DTO via extra
+            path: '/groups/:id/edit',
             name: 'groupEdit',
             builder: (context, state) =>
                 GroupEdit(groupid: state.pathParameters['id']!),
           ),
 
-          // --- USERS ---
           GoRoute(
             path: '/users/:id',
             name: 'userProfile',
@@ -374,7 +359,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             },
           ),
 
-          // --- PINS / IMAGES ---
           GoRoute(
             path: '/pins/:id',
             name: 'viewImage',
@@ -384,13 +368,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ),
 
-          // --- SETTINGS & PROFILE ---
           GoRoute(
             path: '/settings',
             name: 'settings',
             builder: (context, state) => const Settings(),
             routes: [
-              // These act as sub-routes: /settings/profile
               GoRoute(
                 path: 'profile',
                 name: "profileSettings",
@@ -424,11 +406,9 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
 
-          // --- MISC ---
           GoRoute(
             path: '/osm-copyright',
             name: 'osmCopyright',
-            // Assuming you have a widget for this
             builder: (context, state) => const OsmCopyright(),
           ),
           GoRoute(

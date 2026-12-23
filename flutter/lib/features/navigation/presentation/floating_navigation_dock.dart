@@ -7,7 +7,6 @@ const navigationTransitionDuration = Duration(milliseconds: 220);
 const navigationDockHeight = 64.0;
 const navigationDockMargin = 12.0;
 
-/// Shared horizontal bounds for the dock and its attached map tray.
 double navigationDockWidth(double availableWidth) {
   final margin = ((availableWidth - 252) / 2).clamp(0.0, 16.0);
   return (availableWidth - margin * 2).clamp(0.0, 420.0);
@@ -21,7 +20,6 @@ const navigationDestinations = <(IconData, IconData, String)>[
   (Icons.person_outline, Icons.person, 'Profile'),
 ];
 
-/// Only the capsule paints or intercepts input; its surrounding overlay is clear.
 class FloatingNavigationDock extends StatelessWidget {
   const FloatingNavigationDock({
     super.key,

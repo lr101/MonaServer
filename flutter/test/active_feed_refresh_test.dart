@@ -59,7 +59,7 @@ void main() {
             find.byType(PagingListener<int, PinEntity>),
           )
           .controller;
-      controller.value = PagingState(pages: [old], keys: [0]);
+      controller.value = PagingState(pages: [old], keys: const [0]);
       updates.add([pin('older', 3, photoId: 'new'), ...old]);
       await tester.idle();
       expect(controller.value.items.map((item) => item.entryId), [
@@ -126,7 +126,10 @@ void main() {
           find.byType(PagingListener<int, PinEntity>),
         )
         .controller;
-    controller.value = PagingState(pages: [pins.take(9).toList()], keys: [0]);
+    controller.value = PagingState(
+      pages: [pins.take(9).toList()],
+      keys: const [0],
+    );
     updates.add(List.of(pins));
     await tester.idle();
     expect(controller.value.items.length, 9);

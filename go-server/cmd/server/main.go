@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +76,6 @@ func main() {
 			}
 		}()
 	}
-	guardSvc := service.NewGuard(q)
 
 	objSvc := initObjectService(ctx, cfg, log, 30*time.Second)
 	if objSvc != nil {
@@ -85,45 +83,7 @@ func main() {
 	}
 	notifSvc := service.NewNotification(ctx, cfg.FirebaseConfigPath)
 
-	userSvc := service.NewUser(q, objSvc, tok, authSvc, mailSvc)
-	groupSvc := service.NewGroup(q, objSvc, userSvc)
-	pinSvc := service.NewPin(q, objSvc)
-	memberSvc := service.NewMember(q, objSvc, groupSvc)
-	likeSvc := service.NewLike(q)
-	rankSvc := service.NewRanking(q)
 	seasonSvc := service.NewSeason(q)
-
-	// Servicers wrapping business logic and implementing genserver interfaces.
-	authServicer := handler.NewAuthServicer(authSvc, q, mailSvc)
-	groupsServicer := handler.NewGroupsServicer(groupSvc, guardSvc)
-	groupPinDesignCatalog := service.NewGroupPinDesignCatalogService(q)
-	groupPinDesignsServicer := handler.NewGroupPinDesignsServicer(groupPinDesignCatalog, groupSvc, guardSvc)
-	pinsServicer := handler.NewPinsServicer(pinSvc, groupSvc, guardSvc, q)
-	membersServicer := handler.NewMembersServicer(memberSvc, guardSvc)
-	likesServicer := handler.NewLikesServicer(likeSvc, guardSvc)
-	rankingServicer := handler.NewRankingServicer(rankSvc)
-	reportServicer := handler.NewReportServicer(mailSvc, q, reportConfig)
-	publicServicer := handler.NewPublicServicer()
-	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
-	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
-	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
-
-	// Generated controllers (handle HTTP param parsing).
-	authCtrl := genserver.NewAuthAPIController(authServicer)
-	groupsCtrl := genserver.NewGroupsAPIController(groupsServicer)
-	groupPinDesignsCtrl := genserver.NewGroupPinDesignsAPIController(groupPinDesignsServicer, genserver.WithGroupPinDesignsAPIErrorHandler(handler.V3ErrorHandler))
-	pinsCtrl := genserver.NewPinsAPIController(pinsServicer)
-	galleryCtrl := genserver.NewGalleryAPIController(pinsServicer)
-	membersCtrl := genserver.NewMembersAPIController(membersServicer)
-	likesCtrl := genserver.NewLikesAPIController(likesServicer)
-	rankingCtrl := genserver.NewRankingAPIController(rankingServicer)
-	reportCtrl := genserver.NewReportAPIController(reportServicer)
-	publicCtrl := genserver.NewPublicAPIController(publicServicer)
-	usersCtrl := genserver.NewUsersAPIController(usersServicer)
-	bootstrapCtrl := genserver.NewBootstrapAPIController(bootstrapServicer)
-	batchCtrl := genserver.NewBatchAPIController(batchServicer, genserver.WithBatchAPIErrorHandler(handler.BatchAPIErrorHandler))
-
-	viewsH := handler.NewViews(q, tok, cfg.PublicWebURL())
 
 	sched := scheduler.New()
 	_ = sched.AddWeeklyNotification(func(c context.Context) {
@@ -154,72 +114,13 @@ func main() {
 	sched.Start()
 	defer sched.Stop()
 
-	r := chi.NewRouter()
-	r.Use(chimw.RequestID)
-	r.Use(middleware.TrustedRealIP(cfg.TrustedProxyCIDRs))
-	r.Use(chimw.Recoverer)
-	r.Use(chimw.Compress(5))
-	r.Use(chimw.Timeout(30 * time.Second))
-	r.Use(requestLogger(log))
-	r.Use(consumerCORS())
-
-	// OpenAPI spec + Swagger UI.
-	r.Get("/public/api-docs", serveOpenAPISpec)
-	r.Get("/public/api-docs/", serveOpenAPISpec)
-	r.Get("/swagger-ui", serveSwaggerUI)
-
-	// HTML view routes (no auth).
-	r.Get("/", viewsH.Root)
-	r.Get("/favicon.ico", viewsH.Favicon)
-	r.Get("/public/favicon.ico", viewsH.Favicon)
-	r.Get("/public/recover/{url}", viewsH.RecoverPassword)
-	r.Get("/public/delete-account/code", viewsH.RequestDeleteCode)
-	r.Get("/public/delete-account/{url}", viewsH.DeleteAccountView)
-	r.Get("/public/email-confirmation/{url}", viewsH.EmailConfirmation)
-	r.Get("/public/agb", viewsH.Agb)
-	r.Get("/public/privacy-policy", viewsH.PrivacyPolicy)
-
-	// Public routes (no auth): login, signup, refresh, recover, delete-code + public info.
-	// Account entry and delete-code workflows are public routes.
-	r.Group(func(r chi.Router) {
-		registerRoutes(r, authCtrl, isPublicRoute)
-		registerRoutes(r, authCtrl, isDeleteCodeRoute)
-		registerRoutes(r, publicCtrl, alwaysTrue)
+	r := newPublicRouter(publicRouterDeps{
+		cfg: cfg, log: log, q: q, tok: tok, auth: authSvc, mail: mailSvc,
+		emailLogin: emailLogin, objects: objSvc, pinObjects: objSvc, reportConfig: reportConfig,
 	})
-
-	// Status endpoint — requires valid JWT to confirm token validity.
-	registerProtectedStatusRoutes(r, authCtrl, tok, authSvc)
-
-	// Authenticated routes: require JWT + USER role.
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.JWT(tok, authSvc))
-		r.Use(middleware.RequireRole(middleware.RoleUser))
-		r.Use(redirectImageResponses)
-		r.Use(requireCompatibilityJSONFields)
-		r.Use(validateCoupledQueryParameters)
-		r.Use(unpagedWhenPageMissing)
-		r.Use(validateBatchReadJSON)
-
-		registerRoutes(r, groupsCtrl, alwaysTrue)
-		registerRoutes(r, groupPinDesignsCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CapturePinCreateIdempotency), pinsCtrl, alwaysTrue)
-		registerRoutes(r, galleryCtrl, alwaysTrue)
-		registerRoutes(r, membersCtrl, alwaysTrue)
-		registerRoutes(r, likesCtrl, alwaysTrue)
-		registerRoutes(r, rankingCtrl, alwaysTrue)
-		// CaptureReportRequest runs after TrustedRealIP (installed on the root
-		// router), so the service receives the bounded idempotency key and the
-		// trusted client address used by the shared report quota.
-		registerRoutes(r.With(handler.CaptureReportRequest), reportCtrl, alwaysTrue)
-		registerRoutes(r, usersCtrl, alwaysTrue)
-		registerRoutes(r, bootstrapCtrl, alwaysTrue)
-		registerRoutes(r, batchCtrl, alwaysTrue)
-	})
-
-	registerV3Routes(r, cfg, tok, authSvc, emailLogin, authSvc.Security())
 
 	if cfg.WebAdminAPI {
-		go serveAdmin(log, cfg.AdminListenAddr, newAdminRouter(log, q, emailLogin, mailSvc, notifSvc))
+		go serveAdmin(log, cfg.AdminListenAddr, newAdminRouter(log, q, emailLogin, mailSvc))
 	}
 
 	addr := ":" + cfg.Port
@@ -235,7 +136,7 @@ func initObjectService(ctx context.Context, cfg *config.Config, log *slog.Logger
 	if cfg.RustfsEndpoint == "" {
 		return nil
 	}
-	o, err := service.NewObjectWithExternalSSL(cfg.RustfsEndpoint, cfg.RustfsExternalEndpoint,
+	o, err := service.NewObject(cfg.RustfsEndpoint, cfg.RustfsExternalEndpoint,
 		cfg.RustfsAccessKey, cfg.RustfsSecretKey,
 		cfg.RustfsBucket, cfg.RustfsUseSSL, cfg.RustfsExternalUseSSL, cfg.RustfsURLExpiry)
 	if err != nil {
@@ -297,7 +198,6 @@ func newMailService(cfg *config.Config) *service.Email {
 	return service.NewEmail(cfg, nil)
 }
 
-// decodeKey accepts key material as hex, base64, or raw bytes.
 func decodeKey(raw string) []byte {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -329,7 +229,6 @@ func newReportServiceConfig(cfg *config.Config) (service.ReportServiceConfig, er
 	return reportConfig, nil
 }
 
-// registerRoutes registers controller routes into r, filtered by predicate on the pattern.
 func registerRoutes(r chi.Router, ctrl genserver.Router, pred func(string) bool) {
 	for _, route := range ctrl.OrderedRoutes() {
 		if pred(route.Pattern) {
@@ -347,14 +246,12 @@ func consumerCORS() func(http.Handler) http.Handler {
 	})
 }
 
-// registerV3Routes installs the public email-login surface behind its feature
-// flag. Admin routes are never registered here; see newAdminRouter.
-func registerV3Routes(r chi.Router, cfg *config.Config, tok *token.Helper, lookup middleware.UserLookup, emailLogin *service.EmailLogin, emailSecurity *service.AccountSecurity) {
-	publicAuthCtrl := genserver.NewPublicAuthAPIController(handler.NewPublicAuthServicer(emailLogin, nil), genserver.WithPublicAuthAPIErrorHandler(handler.PublicAuthV3ErrorHandler))
+func registerV3Routes(r chi.Router, cfg *config.Config, tok *token.Helper, lookup middleware.UserLookup, emailLogin *service.EmailLogin, emailSecurity *service.AccountSecurity, recovery *service.AccountRecovery) {
+	publicAuthCtrl := genserver.NewPublicAuthAPIController(handler.NewPublicAuthServicer(emailLogin, recovery), genserver.WithPublicAuthAPIErrorHandler(handler.PublicAuthV3ErrorHandler))
 	sessionAuthCtrl := genserver.NewSessionAuthAPIController(handler.NewSessionAuthServicer(emailSecurity), genserver.WithSessionAuthAPIErrorHandler(handler.PublicAuthV3ErrorHandler))
 
-	// Public email-link and recovery endpoints are intentionally public, but
-	// remain unavailable while PUBLIC_EMAIL_LOGIN is false.
+	registerRoutes(r, publicAuthCtrl, isRecoveryRoute)
+
 	r.Group(func(r chi.Router) {
 		r.Use(v3FeatureFlag(cfg.PublicEmailLogin))
 		r.Use(func(next http.Handler) http.Handler {
@@ -366,10 +263,9 @@ func registerV3Routes(r chi.Router, cfg *config.Config, tok *token.Helper, looku
 				next.ServeHTTP(w, request.WithContext(service.WithEmailLoginClientIP(request.Context(), clientIP)))
 			})
 		})
-		registerRoutes(r, publicAuthCtrl, alwaysTrue)
+		registerRoutes(r, publicAuthCtrl, func(pattern string) bool { return !isRecoveryRoute(pattern) })
 	})
 
-	// Own-session revoke uses a consumer Bearer credential.
 	r.Group(func(r chi.Router) {
 		r.Use(v3FeatureFlag(cfg.PublicEmailLogin))
 		r.Use(middleware.JWT(tok, lookup))
@@ -396,16 +292,8 @@ func isPublicRoute(pattern string) bool {
 	return false
 }
 
-func isStatusRoute(pattern string) bool {
-	return pattern == "/api/v2/status"
-}
-
-func registerProtectedStatusRoutes(r chi.Router, ctrl genserver.Router, tok *token.Helper, auth *service.Auth) {
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.JWT(tok, auth))
-		r.Use(middleware.RequireRole(middleware.RoleUser))
-		registerRoutes(r, ctrl, isStatusRoute)
-	})
+func isRecoveryRoute(pattern string) bool {
+	return pattern == "/api/v3/public/auth/recovery/complete"
 }
 
 func isDeleteCodeRoute(pattern string) bool {
@@ -428,75 +316,6 @@ func validateBatchReadJSON(next http.Handler) http.Handler {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		next.ServeHTTP(w, r)
 	})
-}
-
-// redirectImageResponses translates the generated controllers' URL response
-// into the 301 response documented by the image endpoints.
-func redirectImageResponses(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		redirect, err := strconv.ParseBool(r.URL.Query().Get("redirect"))
-		if err != nil || !redirect || !isImageRoute(r.URL.Path) {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		buffered := newBufferedResponse()
-		next.ServeHTTP(buffered, r)
-		if buffered.status != http.StatusOK {
-			buffered.writeTo(w)
-			return
-		}
-		var target string
-		if err := json.Unmarshal(buffered.body.Bytes(), &target); err != nil || target == "" {
-			buffered.writeTo(w)
-			return
-		}
-		w.Header().Set("Location", target)
-		w.WriteHeader(http.StatusMovedPermanently)
-	})
-}
-
-func isImageRoute(path string) bool {
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if len(parts) != 5 || parts[0] != "api" || parts[1] != "v2" {
-		return false
-	}
-	switch parts[2] {
-	case "groups":
-		return parts[4] == "profile_image" || parts[4] == "profile_image_small" || parts[4] == "pin_image"
-	case "pins":
-		return parts[4] == "image"
-	case "users":
-		return parts[4] == "profile_picture" || parts[4] == "profile_picture_small"
-	default:
-		return false
-	}
-}
-
-type bufferedResponse struct {
-	header http.Header
-	body   bytes.Buffer
-	status int
-}
-
-func newBufferedResponse() *bufferedResponse {
-	return &bufferedResponse{header: make(http.Header), status: http.StatusOK}
-}
-
-func (w *bufferedResponse) Header() http.Header { return w.header }
-
-func (w *bufferedResponse) WriteHeader(status int) { w.status = status }
-
-func (w *bufferedResponse) Write(p []byte) (int, error) { return w.body.Write(p) }
-
-func (w *bufferedResponse) writeTo(target http.ResponseWriter) {
-	for key, values := range w.header {
-		for _, value := range values {
-			target.Header().Add(key, value)
-		}
-	}
-	target.WriteHeader(w.status)
-	_, _ = target.Write(w.body.Bytes())
 }
 
 func unpagedWhenPageMissing(next http.Handler) http.Handler {
@@ -617,12 +436,6 @@ func must(err error, context string) {
 	}
 }
 
-// requestLogger logs method, path, status code, and duration for every request.
-// Legacy action links carry their bearer-equivalent secret in the path. Keep
-// the public route shape while replacing that segment before structured logs
-// are emitted. Reverse proxies should apply the same rules to
-// /public/recover/*, /public/delete-account/* (except /code), and
-// /public/email-confirmation/* before forwarding access logs.
 func requestLogger(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

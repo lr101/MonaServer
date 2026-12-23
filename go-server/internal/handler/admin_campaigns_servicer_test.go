@@ -11,7 +11,9 @@ import (
 
 func TestAdminCampaignsServicerEnforcesLifecycle(t *testing.T) {
 	ctx := context.Background()
-	servicer := NewAdminCampaignsServicer(service.NewCampaignService(service.NewMemoryCampaignStore()))
+	authServicer, _ := setupAuthServicer(t)
+	q := authServicer.q
+	servicer := NewAdminCampaignsServicer(service.NewCampaignService(service.NewProductionCampaignStore(q)))
 	subject := "September"
 
 	created, err := servicer.CreateAdminCampaign(ctx, genserver.AdminCampaignCreateRequestDto{

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
+import 'support/batch_read.dart';
 import 'support/pin_image_test_cache.dart';
 
 void main() {
@@ -97,8 +98,12 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       if (find.byType(RawImage).evaluate().isNotEmpty ||
-          find.byIcon(Icons.image_not_supported_outlined).evaluate().isNotEmpty)
+          find
+              .byIcon(Icons.image_not_supported_outlined)
+              .evaluate()
+              .isNotEmpty) {
         break;
+      }
     }
     await tester.pump(const Duration(seconds: 11));
   }

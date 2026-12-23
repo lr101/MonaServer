@@ -1,12 +1,7 @@
 import { api } from './api.js';
 
-// A send is one pass over the eligible accounts with one send ID. The server
-// queues an account at most once per send ID, so repeating a request after a
-// lost response or a closed tab never sends a second email.
-
 const storagePrefix = 'admin.login-email-send.';
 const batchSize = 5;
-// These mean the remaining accounts would fail the same way.
 const stopStatuses = [0, 404, 409, 503];
 
 export function isEligible(user) {
@@ -36,7 +31,6 @@ export function newSend(campaign, ids) {
 
 export const remaining = (send) => [...send.failedIds, ...send.pendingIds];
 
-// crypto.randomUUID only exists on HTTPS and localhost.
 export function randomId() {
   if (crypto.randomUUID) return crypto.randomUUID();
   const value = crypto.getRandomValues(new Uint8Array(16));
@@ -46,7 +40,6 @@ export function randomId() {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Queues every remaining account, reporting progress after each batch. */
 export async function runSend(send, { sendLoginLink = api.sendLoginLink, onProgress = () => {}, shouldStop = () => false } = {}) {
   let current = { ...send, failedIds: [], pendingIds: remaining(send) };
   const context = { campaignId: send.campaignId, campaignRevision: send.campaignRevision, sendId: send.sendId };
@@ -75,10 +68,9 @@ export async function runSend(send, { sendLoginLink = api.sendLoginLink, onProgr
 }
 
 export function saveSend(send, storage = localStorage) {
-  try { storage.setItem(storagePrefix + send.campaignId, JSON.stringify(send)); } catch { /* storage may be blocked or full */ }
+  try { storage.setItem(storagePrefix + send.campaignId, JSON.stringify(send)); } catch {}
 }
 
-/** Returns the last send of this campaign revision, so it can be resumed. */
 export function restoreSend(campaign, storage = localStorage) {
   try {
     const send = JSON.parse(storage.getItem(storagePrefix + campaign.id));
@@ -91,7 +83,6 @@ export function restoreSend(campaign, storage = localStorage) {
   }
 }
 
-// The running send lives outside React so it survives page changes.
 let active = null;
 let stopRequested = false;
 const listeners = new Set();

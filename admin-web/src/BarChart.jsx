@@ -1,7 +1,6 @@
 import { useId, useState } from 'react';
 import { axisMaximum, day, number } from './format.js';
 
-/** One daily series. Hover, touch or arrow keys read out a day; the table holds every value. */
 export function BarChart({ title, unit, tone, days }) {
   const [selected, setSelected] = useState(null);
   const titleId = useId();

@@ -4,7 +4,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	cryptorand "crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,19 +21,12 @@ var (
 
 const defaultDeliveryPayloadTTL = 15 * time.Minute
 
-// EncryptedDeliveryPayload is the only form of a short-lived delivery
-// payload that may be persisted.  Ciphertext is nonce-prefixed AES-GCM data;
-// KeyID is a lookup label and never contains key material.
 type EncryptedDeliveryPayload struct {
 	Ciphertext []byte    `json:"ciphertext"`
 	KeyID      string    `json:"keyId"`
 	ExpiresAt  time.Time `json:"expiresAt"`
 }
 
-// DeliveryKeyRing keeps the active key for new payloads and retained keys for
-// decrypting attempts created before a rotation. Removing an old key causes
-// decryption to fail closed, which is preferable to guessing or sending a
-// payload with unknown provenance.
 type DeliveryKeyRing struct {
 	mu       sync.RWMutex
 	keys     map[string][]byte
@@ -42,9 +34,6 @@ type DeliveryKeyRing struct {
 	maxTTL   time.Duration
 }
 
-// NewDeliveryKeyRing validates all configured AES keys and the active key.
-// A 32-byte key is required so deployments do not accidentally configure a
-// weak or truncated delivery secret.
 func NewDeliveryKeyRing(keys map[string][]byte, activeID string, maxTTL time.Duration) (*DeliveryKeyRing, error) {
 	if maxTTL <= 0 {
 		maxTTL = defaultDeliveryPayloadTTL
@@ -76,8 +65,6 @@ func validateDeliveryKey(id string, key []byte) error {
 	return nil
 }
 
-// AddKey installs a retained key. It does not make the key active until
-// SetActiveKey succeeds, allowing rotation to be staged safely.
 func (r *DeliveryKeyRing) AddKey(id string, key []byte) error {
 	if r == nil {
 		return ErrDeliveryKeyUnavailable
@@ -118,9 +105,6 @@ func (r *DeliveryKeyRing) RemoveKey(id string) error {
 	return nil
 }
 
-// EncryptPayload seals plaintext for one delivery attempt. The expiry is
-// stored outside ciphertext for efficient DB retention and checked again on
-// decryption. TTL cannot exceed the configured short-lived maximum.
 func (r *DeliveryKeyRing) EncryptPayload(plaintext []byte, now time.Time, ttl time.Duration) (EncryptedDeliveryPayload, error) {
 	if r == nil || len(plaintext) == 0 || now.IsZero() {
 		return EncryptedDeliveryPayload{}, ErrInvalidDeliveryPayload
@@ -182,19 +166,4 @@ func (r *DeliveryKeyRing) DecryptPayload(envelope EncryptedDeliveryPayload, now 
 		return nil, ErrInvalidDeliveryPayload
 	}
 	return plaintext, nil
-}
-
-func MarshalEncryptedDeliveryPayload(payload EncryptedDeliveryPayload) ([]byte, error) {
-	if len(payload.Ciphertext) == 0 || strings.TrimSpace(payload.KeyID) == "" || payload.ExpiresAt.IsZero() {
-		return nil, ErrInvalidDeliveryPayload
-	}
-	return json.Marshal(payload)
-}
-
-func UnmarshalEncryptedDeliveryPayload(raw []byte) (EncryptedDeliveryPayload, error) {
-	var payload EncryptedDeliveryPayload
-	if len(raw) == 0 || json.Unmarshal(raw, &payload) != nil || len(payload.Ciphertext) == 0 || strings.TrimSpace(payload.KeyID) == "" || payload.ExpiresAt.IsZero() {
-		return EncryptedDeliveryPayload{}, ErrInvalidDeliveryPayload
-	}
-	return payload, nil
 }

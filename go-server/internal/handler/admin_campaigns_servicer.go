@@ -8,7 +8,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// AdminCampaignsServicer adapts the campaign service to the admin contract.
 type AdminCampaignsServicer struct {
 	campaigns *service.CampaignService
 }

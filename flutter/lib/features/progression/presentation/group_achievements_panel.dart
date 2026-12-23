@@ -72,9 +72,7 @@ class _GroupAchievementsPanelState
         await ref
             .read(groupProgressionProvider(widget.groupId).future)
             .timeout(const Duration(seconds: 3));
-      } catch (_) {
-        /* A reward claim must not depend on XP availability. */
-      }
+      } catch (_) {}
       if (!mounted || !session.isActive) return;
       await ref
           .read(groupApiProvider)

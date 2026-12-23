@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/google/uuid"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func TestEndpointGalleryPhotos(t *testing.T) {
@@ -56,7 +57,6 @@ func TestEndpointGalleryPhotos(t *testing.T) {
 	if len(first.Items) != 1 || first.Items[0].Photo["id"] != update["id"] || first.NextCursor == "" {
 		t.Fatalf("first page: %+v", first)
 	}
-	// One pin with an original and an update photo counts once.
 	if first.PinCount == nil || *first.PinCount != 1 {
 		t.Fatalf("first page pin count: %v", first.PinCount)
 	}

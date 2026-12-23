@@ -257,13 +257,11 @@ void main() {
       await tester.pump();
       expect(runs, 1);
 
-      // Enqueue an offline pin -> triggers automatic background retry.
       pendingController.add({'draft-pin-1'});
       await tester.pump();
       await tester.pump(const Duration(seconds: 15));
       expect(runs, 2);
 
-      // Outbox emptied after upload -> stops automatic outbox retries.
       pendingController.add(const <String>{});
       await tester.pump();
       await tester.pump(const Duration(minutes: 5));

@@ -11,7 +11,9 @@ class GroupOrderService extends _$GroupOrderService {
   @override
   List<String> build() {
     final userGroupList = ref.watch(
-      userGroupServiceProvider.select((e) => e.value?.map((e) => e.groupId).toList() ?? [],),
+      userGroupServiceProvider.select(
+        (e) => e.value?.map((e) => e.groupId).toList() ?? [],
+      ),
     );
     if (userGroupList.isEmpty) {
       return [];
@@ -24,8 +26,12 @@ class GroupOrderService extends _$GroupOrderService {
     final sharedPrefs = ref.watch(sharedPreferencesProvider);
     final orderedGroups = sharedPrefs.getStringList('groupOrder') ?? [];
     final userGroupSet = Set<String>.from(userGroupList);
-    final List<String> updatedGroups = orderedGroups.where(userGroupSet.contains).toList();
-    updatedGroups.addAll(userGroupList.where((id) => !updatedGroups.contains(id)));
+    final List<String> updatedGroups = orderedGroups
+        .where(userGroupSet.contains)
+        .toList();
+    updatedGroups.addAll(
+      userGroupList.where((id) => !updatedGroups.contains(id)),
+    );
     sharedPrefs.setStringList('groupOrder', updatedGroups);
     return updatedGroups;
   }
@@ -38,11 +44,7 @@ class GroupOrderService extends _$GroupOrderService {
 }
 
 @riverpod
-String roundGroupId(Ref ref) => throw UnimplementedError();
-
-@riverpod
 class GroupActiveService extends _$GroupActiveService {
-  
   @override
   List<String> build() {
     final userGroups = ref.read(userGroupServiceProvider).value ?? [];
@@ -50,9 +52,7 @@ class GroupActiveService extends _$GroupActiveService {
 
     final backendActiveIds = <String>[];
     for (final id in orderedIds) {
-      final group = userGroups.firstWhereOrNull(
-        (g) => g.groupId == id
-      );
+      final group = userGroups.firstWhereOrNull((g) => g.groupId == id);
       if (group != null && group.isActivated) {
         backendActiveIds.add(id);
       }
@@ -60,7 +60,6 @@ class GroupActiveService extends _$GroupActiveService {
     return backendActiveIds;
   }
 
-  /// Toggles the activation state INSTANTLY locally, then calls the backend.
   void toggle(String groupId, bool isActive) {
     final orderedIds = ref.read(groupOrderServiceProvider);
     final currentActiveSet = state.toSet();

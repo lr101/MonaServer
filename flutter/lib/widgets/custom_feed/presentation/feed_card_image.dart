@@ -10,10 +10,10 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_description.dart
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class FeedCardImage extends ConsumerStatefulWidget {
@@ -393,9 +393,9 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
                             size: MediaQuery.sizeOf(context).width >= 720
                                 ? 20
                                 : 18,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
                           ),
                         ],
                       ),
@@ -617,7 +617,6 @@ class _PhotoProgressDotsState extends State<_PhotoProgressDots> {
       key: ValueKey(dotIndex),
       duration: const Duration(milliseconds: 180),
       curve: Curves.easeOut,
-      // Reserve the pill's extra width before laying out its neighbors.
       left:
           slot * _PhotoProgressDots._dotSlotWidth +
           (dotIndex > widget.index

@@ -38,7 +38,6 @@ func (q *Queries) CountGalleryPins(ctx context.Context, arg CountGalleryPinsPara
 }
 
 const createPin = `-- name: CreatePin :exec
-
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,
                   title, description, creator_id, group_id, state_province_id,
                   image_blurhash)
@@ -58,7 +57,6 @@ type CreatePinParams struct {
 	ImageBlurhash   pgtype.Text        `json:"image_blurhash"`
 }
 
-// Pin queries.
 func (q *Queries) CreatePin(ctx context.Context, arg CreatePinParams) error {
 	_, err := q.db.Exec(ctx, createPin,
 		arg.ID,
@@ -150,105 +148,6 @@ func (q *Queries) FindBoundaryForPoint(ctx context.Context, arg FindBoundaryForP
 	return id, err
 }
 
-const findNearbyPins = `-- name: FindNearbyPins :many
-SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date,
-       p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
-       p.image_blurhash,
-       COALESCE(g.name, '')::text AS group_name,
-       ROUND(ST_Distance(
-         ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-         ST_SetSRID(ST_Point($1::float8, $2::float8), 4326)::geography
-       ))::int AS distance_meters
-FROM pins p
-JOIN groups g ON g.id = p.group_id
-WHERE p.is_deleted = FALSE
-  AND g.is_deleted = FALSE
-  AND ST_DWithin(
-      ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-      ST_SetSRID(ST_Point($1::float8, $2::float8), 4326)::geography,
-      $3::float8
-  )
-  AND (
-      g.visibility = 0
-      OR EXISTS (
-          SELECT 1
-          FROM members m
-          WHERE m.group_id = g.id
-            AND m.user_id = $4::uuid
-            AND m.is_deleted = FALSE
-      )
-  )
-ORDER BY ST_Distance(
-    ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-    ST_SetSRID(ST_Point($1::float8, $2::float8), 4326)::geography
-  ), p.id
-LIMIT $5
-`
-
-type FindNearbyPinsParams struct {
-	Longitude    float64     `json:"longitude"`
-	Latitude     float64     `json:"latitude"`
-	RadiusMeters float64     `json:"radius_meters"`
-	CallerID     pgtype.UUID `json:"caller_id"`
-	Lim          int32       `json:"lim"`
-}
-
-type FindNearbyPinsRow struct {
-	ID              pgtype.UUID        `json:"id"`
-	Latitude        pgtype.Float8      `json:"latitude"`
-	Longitude       pgtype.Float8      `json:"longitude"`
-	CreationDate    pgtype.Timestamptz `json:"creation_date"`
-	UpdateDate      pgtype.Timestamptz `json:"update_date"`
-	Description     pgtype.Text        `json:"description"`
-	CreatorID       pgtype.UUID        `json:"creator_id"`
-	GroupID         pgtype.UUID        `json:"group_id"`
-	StateProvinceID pgtype.UUID        `json:"state_province_id"`
-	IsGone          bool               `json:"is_gone"`
-	ImageBlurhash   pgtype.Text        `json:"image_blurhash"`
-	GroupName       string             `json:"group_name"`
-	DistanceMeters  int32              `json:"distance_meters"`
-}
-
-func (q *Queries) FindNearbyPins(ctx context.Context, arg FindNearbyPinsParams) ([]FindNearbyPinsRow, error) {
-	rows, err := q.db.Query(ctx, findNearbyPins,
-		arg.Longitude,
-		arg.Latitude,
-		arg.RadiusMeters,
-		arg.CallerID,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []FindNearbyPinsRow
-	for rows.Next() {
-		var i FindNearbyPinsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Latitude,
-			&i.Longitude,
-			&i.CreationDate,
-			&i.UpdateDate,
-			&i.Description,
-			&i.CreatorID,
-			&i.GroupID,
-			&i.StateProvinceID,
-			&i.IsGone,
-			&i.ImageBlurhash,
-			&i.GroupName,
-			&i.DistanceMeters,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const findUsersWithNewPinsSinceLastActive = `-- name: FindUsersWithNewPinsSinceLastActive :many
 SELECT u.id, u.firebase_token, COUNT(DISTINCT p.id)::int AS pin_count
 FROM users u
@@ -294,7 +193,11 @@ func (q *Queries) FindUsersWithNewPinsSinceLastActive(ctx context.Context) ([]Fi
 }
 
 const galleryPhotos = `-- name: GalleryPhotos :many
-SELECT pp.id, pp.pin_id, pp.contributor_id, pp.contributor_username, pp.image_key, pp.idempotency_key, pp.request_hash, pp.caption, pp.observed_at, pp.created_at, pp.is_original, pp.image_blurhash, p.id, p.creation_date, p.latitude, p.longitude, p.update_date, p.image, p.is_deleted, p.creator_id, p.group_id, p.state_province_id, p.description, p.is_gone, p.title, p.image_blurhash
+SELECT pp.id AS photo_id, pp.contributor_id, pp.contributor_username, pp.image_key,
+       pp.caption, pp.observed_at, pp.is_original, pp.image_blurhash AS photo_blurhash,
+       p.id AS pin_id, p.creation_date, p.latitude, p.longitude, p.update_date,
+       p.creator_id, p.group_id, p.description, p.is_gone, p.title,
+       p.image_blurhash AS pin_blurhash
 FROM pin_photos pp
 JOIN pins p ON p.id = pp.pin_id
 JOIN groups g ON g.id = p.group_id
@@ -322,10 +225,28 @@ type GalleryPhotosParams struct {
 }
 
 type GalleryPhotosRow struct {
-	PinPhoto PinPhoto `json:"pin_photo"`
-	Pin      Pin      `json:"pin"`
+	PhotoID             pgtype.UUID        `json:"photo_id"`
+	ContributorID       pgtype.UUID        `json:"contributor_id"`
+	ContributorUsername string             `json:"contributor_username"`
+	ImageKey            string             `json:"image_key"`
+	Caption             pgtype.Text        `json:"caption"`
+	ObservedAt          pgtype.Timestamptz `json:"observed_at"`
+	IsOriginal          bool               `json:"is_original"`
+	PhotoBlurhash       pgtype.Text        `json:"photo_blurhash"`
+	PinID               pgtype.UUID        `json:"pin_id"`
+	CreationDate        pgtype.Timestamptz `json:"creation_date"`
+	Latitude            pgtype.Float8      `json:"latitude"`
+	Longitude           pgtype.Float8      `json:"longitude"`
+	UpdateDate          pgtype.Timestamptz `json:"update_date"`
+	CreatorID           pgtype.UUID        `json:"creator_id"`
+	GroupID             pgtype.UUID        `json:"group_id"`
+	Description         pgtype.Text        `json:"description"`
+	IsGone              bool               `json:"is_gone"`
+	Title               pgtype.Text        `json:"title"`
+	PinBlurhash         pgtype.Text        `json:"pin_blurhash"`
 }
 
+// External: databases created by the former Spring server lack pins.image, so name the columns.
 func (q *Queries) GalleryPhotos(ctx context.Context, arg GalleryPhotosParams) ([]GalleryPhotosRow, error) {
 	rows, err := q.db.Query(ctx, galleryPhotos,
 		arg.CallerID,
@@ -344,32 +265,25 @@ func (q *Queries) GalleryPhotos(ctx context.Context, arg GalleryPhotosParams) ([
 	for rows.Next() {
 		var i GalleryPhotosRow
 		if err := rows.Scan(
-			&i.PinPhoto.ID,
-			&i.PinPhoto.PinID,
-			&i.PinPhoto.ContributorID,
-			&i.PinPhoto.ContributorUsername,
-			&i.PinPhoto.ImageKey,
-			&i.PinPhoto.IdempotencyKey,
-			&i.PinPhoto.RequestHash,
-			&i.PinPhoto.Caption,
-			&i.PinPhoto.ObservedAt,
-			&i.PinPhoto.CreatedAt,
-			&i.PinPhoto.IsOriginal,
-			&i.PinPhoto.ImageBlurhash,
-			&i.Pin.ID,
-			&i.Pin.CreationDate,
-			&i.Pin.Latitude,
-			&i.Pin.Longitude,
-			&i.Pin.UpdateDate,
-			&i.Pin.Image,
-			&i.Pin.IsDeleted,
-			&i.Pin.CreatorID,
-			&i.Pin.GroupID,
-			&i.Pin.StateProvinceID,
-			&i.Pin.Description,
-			&i.Pin.IsGone,
-			&i.Pin.Title,
-			&i.Pin.ImageBlurhash,
+			&i.PhotoID,
+			&i.ContributorID,
+			&i.ContributorUsername,
+			&i.ImageKey,
+			&i.Caption,
+			&i.ObservedAt,
+			&i.IsOriginal,
+			&i.PhotoBlurhash,
+			&i.PinID,
+			&i.CreationDate,
+			&i.Latitude,
+			&i.Longitude,
+			&i.UpdateDate,
+			&i.CreatorID,
+			&i.GroupID,
+			&i.Description,
+			&i.IsGone,
+			&i.Title,
+			&i.PinBlurhash,
 		); err != nil {
 			return nil, err
 		}
@@ -758,30 +672,6 @@ func (q *Queries) ListUpdatedPinsForGroups(ctx context.Context, arg ListUpdatedP
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUserPinIDs = `-- name: ListUserPinIDs :many
-SELECT id FROM pins WHERE creator_id = $1 AND is_deleted = FALSE ORDER BY creation_date DESC
-`
-
-func (q *Queries) ListUserPinIDs(ctx context.Context, creatorID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listUserPinIDs, creatorID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

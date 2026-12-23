@@ -11,8 +11,6 @@ import (
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
 )
 
-// Campaign is the persisted content-only campaign record. It deliberately
-// excludes audience, provider, queue, recipient, and delivery state.
 type Campaign struct {
 	ID              uuid.UUID
 	Name            string
@@ -90,9 +88,6 @@ func (q *Queries) GetCampaign(ctx context.Context, id uuid.UUID) (*Campaign, err
 	return &campaign, nil
 }
 
-// LockCampaignForLoginSend prevents a campaign update or archive from
-// racing with issuance of one recipient's login link. Callers must use it
-// inside their own transaction.
 func (q *Queries) LockCampaignForLoginSend(ctx context.Context, id uuid.UUID) (*Campaign, error) {
 	if id == uuid.Nil {
 		return nil, nil

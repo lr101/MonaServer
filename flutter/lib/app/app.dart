@@ -34,11 +34,7 @@ class MyApp extends ConsumerWidget {
               router: router,
               child: XpGainBannerHost(child: child!),
             );
-            // Most dependencies (flutter_map, flutter_login, select_dialog,
-            // webview_flutter, ...) still build on the framework's Material
-            // library. The bridge maps this app's material_ui theme and
-            // localizations onto it. Flutter ships it pre-deprecated as a
-            // temporary utility; remove it once those packages migrate.
+            // External: flutter_map, flutter_login, select_dialog and webview_flutter still read the framework's Material theme.
             // ignore: deprecated_member_use
             return MaterialUiCompatibilityBridge(
               child: AppUpdateGuard(child: content),

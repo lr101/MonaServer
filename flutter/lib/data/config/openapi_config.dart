@@ -16,7 +16,6 @@ part 'openapi_config.g.dart';
 typedef RefreshAccessToken = Future<String?> Function();
 typedef HttpClientFactory = http.Client Function();
 
-/// Signals that the server confirmed the refresh token has expired.
 class InvalidRefreshCredentialsException implements Exception {
   const InvalidRefreshCredentialsException();
 
@@ -24,8 +23,6 @@ class InvalidRefreshCredentialsException implements Exception {
   String toString() => 'Invalid refresh credentials';
 }
 
-/// Decodes the `exp` claim from a JWT access token without verifying its
-/// signature (verification stays server-side). Returns null for non-JWT tokens.
 DateTime? jwtExpiresAt(String token) {
   final parts = token.split('.');
   if (parts.length != 3 || parts[1].isEmpty) return null;
@@ -47,7 +44,6 @@ DateTime? jwtExpiresAt(String token) {
   return null;
 }
 
-/// Owns the in-memory access token and serializes refresh attempts.
 class AccessTokenManager {
   factory AccessTokenManager({
     required RefreshAccessToken refreshAccessToken,
@@ -78,8 +74,6 @@ class AccessTokenManager {
 
   static const _refreshInterval = Duration(minutes: 1);
   static const _jwtExpiryMargin = Duration(seconds: 30);
-  // Long enough that queued requests share one failure, but shorter than any
-  // retry delay. Otherwise retries fail without ever reaching the server.
   static const _refreshFailureCooldown = Duration(seconds: 2);
 
   final RefreshAccessToken _refreshAccessToken;
@@ -150,9 +144,6 @@ class AccessTokenManager {
           _onAccessTokenUpdated?.call(accessToken);
         } on ApiException catch (error, stackTrace) {
           _lifetime.checkOpen();
-          // The API uses 410 with this exact plain-text body only when the
-          // refresh token has expired. Other responses can come from a proxy
-          // or gateway; keep the session and let the persisted upload retry.
           if (_isExpiredRefreshResponse(error)) {
             await _rejectCredentials();
           }
@@ -190,10 +181,7 @@ class AccessTokenManager {
     _clearCredentials();
     try {
       await _onInvalidCredentials?.call();
-    } catch (_) {
-      // A persistence failure cannot revive this rejected session or replace
-      // the typed authentication failure with potentially sensitive details.
-    }
+    } catch (_) {}
     throw const InvalidRefreshCredentialsException();
   }
 
@@ -219,8 +207,6 @@ class AccessTokenManager {
 
 @Riverpod(keepAlive: true)
 class OpenApiConfig extends _$OpenApiConfig {
-  AccessTokenManager? _tokenManager;
-
   @override
   ApiClient build() {
     final session = ref.watch(
@@ -232,16 +218,14 @@ class OpenApiConfig extends _$OpenApiConfig {
         ),
       ),
     );
-    // Each build captures one session, including the refresh transport.
     final global = ref.read(globalDataServiceProvider.notifier);
-    final initialAccessToken = ref.read(globalDataServiceProvider).accessToken ?? '';
+    final initialAccessToken =
+        ref.read(globalDataServiceProvider).accessToken ?? '';
     final generation = global.generation;
     ISecureStorage? storage;
     try {
       storage = ref.read(secureStorageProvider);
-    } catch (_) {
-      // Isolated provider tests may omit secure storage bootstrap.
-    }
+    } catch (_) {}
     final refreshApiClient = ApiClient(basePath: session.host);
     final issued = global.issuedAccessToken;
     final effectiveInitialToken = issued?.token.isNotEmpty == true
@@ -259,7 +243,10 @@ class OpenApiConfig extends _$OpenApiConfig {
         if (storage != null && ref.mounted && global.generation == generation) {
           unawaited(
             storage
-                .write(key: GlobalDataRepository.accessTokenKey, value: accessToken)
+                .write(
+                  key: GlobalDataRepository.accessTokenKey,
+                  value: accessToken,
+                )
                 .catchError((Object _) {}),
           );
         }
@@ -276,7 +263,6 @@ class OpenApiConfig extends _$OpenApiConfig {
         return response?.accessToken;
       },
     );
-    _tokenManager = tokenManager;
     final authentication = HttpBearerAuth()
       ..accessToken = () => tokenManager.accessToken;
     final resources = OpenApiClientFactory().create(
@@ -295,13 +281,8 @@ class OpenApiConfig extends _$OpenApiConfig {
     });
     return resources.apiClient;
   }
-
-  Future<void> provideAccessToken({bool force = false}) async {
-    await _tokenManager?.refresh(force: force);
-  }
 }
 
-/// Builds the OpenAPI HTTP stack and owns the client it creates.
 class OpenApiClientFactory {
   OpenApiClientFactory({
     HttpClientFactory? httpClientFactory,
@@ -337,7 +318,6 @@ class OpenApiClientFactory {
   }
 }
 
-/// Closes the complete HTTP stack created for an [ApiClient].
 class OpenApiClientResources {
   OpenApiClientResources(this.apiClient, this._tokenManager);
 
@@ -350,8 +330,6 @@ class OpenApiClientResources {
   }
 }
 
-/// Public auth uses a distinct unauthenticated client so requesting a link
-/// cannot refresh or otherwise alter an existing consumer session.
 final publicAuthApiProvider = Provider<PublicAuthApi>((ref) {
   final client = ApiClient(
     basePath: ref.watch(globalDataServiceProvider.select((data) => data.host)),
@@ -359,11 +337,6 @@ final publicAuthApiProvider = Provider<PublicAuthApi>((ref) {
   ref.onDispose(client.client.close);
   return PublicAuthApi(client);
 });
-
-/// Session-auth calls use the established authenticated OpenAPI stack.
-final sessionAuthApiProvider = Provider<SessionAuthApi>(
-  (ref) => SessionAuthApi(ref.watch(openApiConfigProvider)),
-);
 
 http.Client createRetryingAuthClient({
   required http.Client inner,
@@ -399,7 +372,6 @@ http.Client createRetryingAuthClient({
   );
 }
 
-/// Adds authentication and a bounded concurrency limit to API requests.
 class RateLimitedAuthClient extends http.BaseClient {
   RateLimitedAuthClient({
     required this.inner,
@@ -463,7 +435,6 @@ class RateLimitedAuthClient extends http.BaseClient {
   }
 }
 
-/// Fences asynchronous work and response streams when their owner is disposed.
 class _ClientLifetime {
   final _closed = StreamController<void>.broadcast(sync: true);
   bool isClosed = false;
@@ -538,8 +509,6 @@ class _ClientLifetime {
         await closure?.cancel();
       },
     );
-    // Check at delivery, including completion: the source can finish before
-    // buffered events reach the consumer and before the session is closed.
     return controller.stream.transform(
       StreamTransformer<T, T>.fromHandlers(
         handleData: (data, sink) {

@@ -156,4 +156,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2/2'), findsOneWidget);
   });
+
+  testWidgets('stays on the selected update when older ones load', (
+    tester,
+  ) async {
+    PinPhotoDto update(int day) => PinPhotoDto(
+      id: 'update-$day',
+      pinId: 'pin',
+      contributorUsername: 'walker',
+      observedAt: DateTime.utc(2026, 2, day),
+      isOriginal: false,
+    );
+    final sources = createTestImageSources();
+    final pages = <int>[];
+    Widget carousel(List<PinPhotoDto> photos) => ProviderScope(
+      overrides: [pinImageSourcesProvider.overrideWithValue(sources)],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(
+              width: 320,
+              child: PinPhotoCarousel(
+                initialPhotoId: 'update-4',
+                photos: photos,
+                originalImage: Uint8List.fromList(kTransparentImage),
+                onPageChanged: pages.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(carousel([update(3), update(4)]));
+    expect(find.text('3/3'), findsOneWidget);
+
+    await tester.pumpWidget(carousel([for (var i = 1; i <= 4; i++) update(i)]));
+    await tester.pumpAndSettle();
+    expect(find.text('5/5'), findsOneWidget);
+    expect(pages.last, 4);
+  });
 }

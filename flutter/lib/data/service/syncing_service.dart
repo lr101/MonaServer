@@ -17,7 +17,6 @@ import 'package:buff_lisa/data/repository/user_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
@@ -54,8 +53,6 @@ Set<String> removedUserGroupIdsFromRemote(
   return removed;
 }
 
-/// Whether this session's data was downloaded at least once. Until then an
-/// empty local list means "not loaded yet", not "there is nothing".
 final initialSyncCompleteProvider = Provider<bool>(
   (ref) =>
       ref.watch(lastSeenProvider(GlobalDataRepository.lastSeenKey)) != null,
@@ -88,8 +85,6 @@ class SyncingService extends _$SyncingService {
     final seedCache = ref.read(bootstrapSeedCacheProvider);
     final bootstrapApi = ref.read(bootstrapSyncApiProvider);
     try {
-      // The watermark is only valid together with the data it describes. If the
-      // local database is empty, request everything again.
       final localGroups = await _groupRepository.watchUserGroups().first;
       if (!isCurrent()) return;
       final lastSeen = localGroups.isEmpty
@@ -123,7 +118,7 @@ class SyncingService extends _$SyncingService {
           } else {
             firstError = error;
             firstStackTrace = stackTrace;
-            usedBootstrap = true; // Do not double-fetch on real network error.
+            usedBootstrap = true;
           }
         }
       }
@@ -150,8 +145,6 @@ class SyncingService extends _$SyncingService {
       }
       if (!isCurrent()) return;
       try {
-        // A failed remote pull must not prevent an already-saved post from
-        // getting its next upload attempt on app open or resume.
         await _syncOfflinePins(isCurrent);
       } catch (error, stackTrace) {
         firstError ??= error;
@@ -175,7 +168,6 @@ class SyncingService extends _$SyncingService {
           .setLastSeen(serverCursor ?? startedAt);
       state = SyncState.finished;
       if (_lastRunFailed) {
-        // These reads may have used up their own retries during the outage.
         _lastRunFailed = false;
         final userId = ref.read(userIdProvider);
         ref.invalidate(userXpProvider(userId));
@@ -191,7 +183,6 @@ class SyncingService extends _$SyncingService {
     }
   }
 
-  /// Refreshes the signed-in user's own details on the legacy fallback path.
   Future<void> _syncCurrentUser(bool Function() isCurrent) async {
     final userId = ref.read(userIdProvider);
     if (userId.isEmpty) return;
@@ -202,7 +193,6 @@ class SyncingService extends _$SyncingService {
     final user = await userApi.getUser(userId);
     if (!isCurrent()) return;
     if (user == null) throw StateError('User sync returned no response');
-    // A profile edit saved during the request is newer than this response.
     final latest = await users.get(userId);
     if (!isCurrent()) return;
     if (latest != null &&
@@ -216,9 +206,6 @@ class SyncingService extends _$SyncingService {
       error is ApiException &&
       (error.code == 404 || error.code == 405 || error.code == 501);
 
-  /// Consolidated single-request bootstrap / delta sync that commits all
-  /// SQLite changes in one atomic transaction so Drift streams and map
-  /// clustering update once without UI stutters.
   Future<DateTime?> _syncFromBootstrap(
     BootstrapSyncApi bootstrapApi,
     BootstrapSeedCache seedCache,
@@ -241,9 +228,6 @@ class SyncingService extends _$SyncingService {
         : await userRepository.get(currentUserId);
     if (!isCurrent()) return null;
 
-    // Force a full bootstrap whenever the local group cache is empty (e.g.
-    // fresh login or cleared browser storage) so incremental watermarks never
-    // leave the client with an empty cache.
     final effectiveSince = localUserGroups.isEmpty ? null : lastSeen;
     final payload = await bootstrapApi.fetch(since: effectiveSince);
     if (!isCurrent()) return null;
@@ -258,8 +242,6 @@ class SyncingService extends _$SyncingService {
       remoteGroupIds,
     ).toList(growable: false);
 
-    // Pre-register short-lived signed URLs for user and joined groups so avatar
-    // widgets load immediately without extra batch-read round-trips.
     final registry = ref.read(suppliedImageUrlRegistryProvider);
     if (payload.userProfileImage case final url? when url.isNotEmpty) {
       registry.register(BatchReadKind.userImage, userId, url);
@@ -271,8 +253,6 @@ class SyncingService extends _$SyncingService {
       registerGroupImageUrls(ref, groupDto);
     }
 
-    // Collect affected groups for deletions in one bulk query instead of N
-    // sequential SQLite reads.
     final affectedGroups = <String>{};
     if (payload.deletedPins.isNotEmpty) {
       final deletedEntities = await _getPinsInChunks(
@@ -345,8 +325,6 @@ class SyncingService extends _$SyncingService {
       onlySession: false,
     );
 
-    // Ensure repositories finish startup cleanup before opening the single
-    // atomic transaction so writes cannot deadlock or interleave.
     await Future.wait([
       if (groupRepository case final CacheImpl cache) cache.ready,
       if (pinRepository case final CacheImpl cache) cache.ready,
@@ -356,8 +334,6 @@ class SyncingService extends _$SyncingService {
     ]);
     if (!isCurrent()) return null;
 
-    // Commit every cache table update in ONE Drift transaction so Drift
-    // coalesces stream emissions to a single notification per watcher.
     await db.transaction(() async {
       if (removedGroupIds.isNotEmpty) {
         await groupRepository.deleteMultiple(removedGroupIds);
@@ -386,11 +362,6 @@ class SyncingService extends _$SyncingService {
     });
     if (!isCurrent()) return null;
 
-    // Capture whether progression providers already hold stale values from an
-    // earlier sync BEFORE releasing the bootstrap barrier. Providers that are
-    // currently awaiting finishBootstrap() will consume the fresh seed
-    // directly; invalidating them after they wake would clear the seed and
-    // trigger duplicate REST calls.
     final hadUserXpValueBeforeSeed =
         ref.read(userXpProvider(userId).exists) &&
         ref.read(userXpProvider(userId)).hasValue;
@@ -398,12 +369,9 @@ class SyncingService extends _$SyncingService {
         ref.read(achievementsProvider.exists) &&
         ref.read(achievementsProvider).hasValue;
 
-    // Publish in-memory bootstrap caches and release waiting startup providers.
     seedCache.seed(payload);
     seedCache.finishBootstrap(succeeded: true);
 
-    // If a photo library is already active in this session, update it without
-    // forcing eager gallery hydration on cold Map launch.
     if (ref.read(photoLibraryProvider.exists)) {
       final photoLibrary = ref.read(photoLibraryProvider);
       for (final groupId in removedGroupIds) {
@@ -422,8 +390,6 @@ class SyncingService extends _$SyncingService {
       }
     }
 
-    // Refresh dependent progression providers only when they already held a
-    // prior value before this sync (e.g., background/resume delta sync).
     if (hadUserXpValueBeforeSeed) {
       ref.invalidate(userXpProvider(userId));
     }
@@ -589,7 +555,7 @@ class SyncingService extends _$SyncingService {
       ref.invalidate(groupAchievementsProvider(groupId));
     }
     for (final groupUpdate in response.groupUpdates) {
-      prefetchGroupMediaInBackground(ref, groupUpdate.group, keepAlive: true);
+      registerGroupImageUrls(ref, groupUpdate.group);
     }
     return response.deletedPins.toSet();
   }
@@ -619,8 +585,6 @@ class SyncingService extends _$SyncingService {
           (pinId) => !cachedProfilePinIds.contains(pinId),
         );
 
-    // Store the start of this walk as the next incremental watermark. If a pin
-    // changes while pages are loading, the next sync will include that change.
     final syncStartedAt = DateTime.now().toUtc();
     final updatedAfter = hasMissingProfilePins ? null : existingProfile?.ttl;
     final profileDeletedPinIds = {...deletedPinIds};
@@ -689,8 +653,6 @@ class SyncingService extends _$SyncingService {
     await photoLibrary.refreshGallery(PhotoScope(userId: userId));
     if (!isCurrent()) return;
 
-    // Publishing the index last prevents a profile opened during sync from
-    // seeing a partially cached set of photos and metadata.
     await profileRepository.put(
       UserPinsEntity(
         userId: userId,
@@ -710,7 +672,6 @@ class SyncingService extends _$SyncingService {
         .map((row) => row.pinId)
         .toSet();
     final images = ref.read(pinImageRepositoryProvider);
-    // Upgrade Android drafts made by earlier versions into the shared outbox.
     for (final pin in (await _pinRepository.getAll()).where(
       (item) => item.lastSynced == null && item.creator == owner,
     )) {

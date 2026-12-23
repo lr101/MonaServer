@@ -1,8 +1,5 @@
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_login/flutter_login.dart';
-import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:string_validator/string_validator.dart';
 
@@ -13,13 +10,6 @@ class LoginService {
 
   LoginService({required this.ref});
 
-  /// Navigates to the NavBar Widget when authentication was successful
-  void handleLoginComplete(BuildContext context) {
-    context.goNamed('home');
-  }
-
-  /// This method is called when the user tries to login with a username and password to an existing account
-  /// return returns null when login was successful and an error message on errors
   Future<String?> authUser(LoginData data) async {
     try {
       return await ref
@@ -30,8 +20,6 @@ class LoginService {
     }
   }
 
-  /// Starts signup or resends the verification email for a pending account.
-  /// A successful response does not create an authenticated session.
   Future<String?> signupUser(SignupData data) async {
     try {
       if (data.name == null || data.password == null) {
@@ -52,8 +40,6 @@ class LoginService {
     }
   }
 
-  /// This method starts the recovery process for a given existing username
-  /// Returns null on a successful call to the server or an error message on errors
   Future<String?> recoverPassword(String name) {
     try {
       return ref.read(authServiceProvider.notifier).recover(name).then((value) {
@@ -64,8 +50,6 @@ class LoginService {
     }
   }
 
-  /// Validator Method for validating password
-  /// returns null on success or an error message for an incorrect input
   static String? passwordValidator(String? s) {
     final alphanumeric = RegExp(
       r'^[a-zA-Z0-9!@#$%^&*(),.?":{}|<>~`/\\[\]\-_=+]*$',
@@ -82,8 +66,6 @@ class LoginService {
     return null;
   }
 
-  /// Validator Method for validating password
-  /// returns null on success or an error message for an incorrect input
   static String? userValidator(String? s) {
     final alphanumeric = RegExp(r'^[a-zA-Z0-9!#$%^&*]*$');
     if (s == null) {
@@ -98,8 +80,6 @@ class LoginService {
     return null;
   }
 
-  /// Validator method for validating emails
-  /// returns true on success or false for an incorrect input
   static bool emailValidator(String? s) {
     if (s != null && isEmail(s)) {
       return true;

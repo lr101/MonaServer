@@ -72,7 +72,7 @@ func run(force bool) error {
 		return fmt.Errorf("connect to database: %w", err)
 	}
 
-	objects, err := service.NewObjectWithExternalSSL(
+	objects, err := service.NewObject(
 		cfg.RustfsEndpoint,
 		cfg.RustfsExternalEndpoint,
 		cfg.RustfsAccessKey,

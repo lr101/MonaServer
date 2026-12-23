@@ -12,7 +12,6 @@ import 'package:material_ui/material_ui.dart';
 const double _navigationBarHeight = 80;
 const double _navigationBarGap = 8;
 
-/// Shows earned XP over the lower edge of the current route.
 class XpGainBannerHost extends ConsumerStatefulWidget {
   const XpGainBannerHost({super.key, required this.child});
   final Widget child;

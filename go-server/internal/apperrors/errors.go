@@ -23,16 +23,14 @@ func New(code int, msg string) *AppError {
 }
 
 var (
-	ErrNotFound     = &AppError{Code: http.StatusNotFound, Message: "not found"}
-	ErrConflict     = &AppError{Code: http.StatusConflict, Message: "conflict"}
-	ErrForbidden    = &AppError{Code: http.StatusForbidden, Message: "forbidden"}
-	ErrBadRequest   = &AppError{Code: http.StatusBadRequest, Message: "bad request"}
-	ErrUnauthorized = &AppError{Code: http.StatusUnauthorized, Message: "unauthorized"}
-	ErrInternal     = &AppError{Code: http.StatusInternalServerError, Message: "internal server error"}
-	ErrUnavailable  = &AppError{Code: http.StatusServiceUnavailable, Message: "service unavailable"}
+	ErrNotFound    = &AppError{Code: http.StatusNotFound, Message: "not found"}
+	ErrConflict    = &AppError{Code: http.StatusConflict, Message: "conflict"}
+	ErrForbidden   = &AppError{Code: http.StatusForbidden, Message: "forbidden"}
+	ErrBadRequest  = &AppError{Code: http.StatusBadRequest, Message: "bad request"}
+	ErrInternal    = &AppError{Code: http.StatusInternalServerError, Message: "internal server error"}
+	ErrUnavailable = &AppError{Code: http.StatusServiceUnavailable, Message: "service unavailable"}
 )
 
-// HTTPStatus returns the HTTP status code for an error.
 func HTTPStatus(err error) int {
 	if err == nil {
 		return http.StatusOK
@@ -48,7 +46,6 @@ func HTTPStatus(err error) int {
 	return http.StatusInternalServerError
 }
 
-// Message extracts a human-readable message from an error for use in JSON responses.
 func Message(err error) string {
 	if err == nil {
 		return ""
@@ -64,14 +61,12 @@ func Message(err error) string {
 	return "internal server error"
 }
 
-// WriteJSONError writes a JSON {"error": msg} response with the given status code.
 func WriteJSONError(w http.ResponseWriter, msg string, code int) {
 	w.Header().Set("Content-Type", "application/json; charset=UTF-8")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
 }
 
-// WriteError translates domain errors to JSON HTTP responses.
 func WriteError(w http.ResponseWriter, err error) {
 	if err == nil {
 		return

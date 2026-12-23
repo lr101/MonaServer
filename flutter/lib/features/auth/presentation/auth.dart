@@ -208,9 +208,6 @@ class _AuthState extends ConsumerState<Auth> {
   });
 
   void _togglePasswordSignIn() {
-    // The password field is only mounted in password mode. Drop the active
-    // connection before rebuilding so autofill sees the fields in the new mode
-    // instead of a stale, partial field list.
     FocusScope.of(context).unfocus();
     final showPassword = !_showPassword;
     setState(() {
@@ -240,67 +237,70 @@ class _AuthState extends ConsumerState<Auth> {
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                minHeight: (constraints.maxHeight - 48).clamp(0.0, double.infinity),
+                minHeight: (constraints.maxHeight - 48).clamp(
+                  0.0,
+                  double.infinity,
+                ),
               ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: isLight
-                      ? theme.colorScheme.surfaceContainerLowest
-                      : theme.colorScheme.surfaceContainer,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: isLight ? 0.35 : 0.65,
+                    decoration: BoxDecoration(
+                      color: isLight
+                          ? theme.colorScheme.surfaceContainerLowest
+                          : theme.colorScheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: isLight ? 0.35 : 0.65,
+                        ),
+                      ),
+                      boxShadow: isLight
+                          ? [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.06),
+                                blurRadius: 24,
+                                offset: const Offset(0, 8),
+                              ),
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.03),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ]
+                          : null,
                     ),
-                  ),
-                  boxShadow: isLight
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 26,
+                        vertical: 28,
+                      ),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        reverseDuration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, .02),
+                              end: Offset.zero,
+                            ).animate(animation),
+                            child: child,
                           ),
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.03),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
+                        ),
+                        child: switch (_mode) {
+                          _AuthMode.login => _loginForm(
+                            theme,
+                            global.sessionStatus,
                           ),
-                        ]
-                      : null,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 26,
-                    vertical: 28,
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 260),
-                    reverseDuration: const Duration(milliseconds: 180),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, .02),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
+                          _AuthMode.signup => _signupForm(theme),
+                          _AuthMode.verificationPending =>
+                            _verificationPendingForm(theme),
+                        },
                       ),
-                    ),
-                    child: switch (_mode) {
-                      _AuthMode.login => _loginForm(
-                        theme,
-                        global.sessionStatus,
-                      ),
-                      _AuthMode.signup => _signupForm(theme),
-                      _AuthMode.verificationPending => _verificationPendingForm(
-                        theme,
-                      ),
-                    },
                     ),
                   ),
                 ),
@@ -309,7 +309,6 @@ class _AuthState extends ConsumerState<Auth> {
           ),
         ),
       ),
-    ),
     );
   }
 

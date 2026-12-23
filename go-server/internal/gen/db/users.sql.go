@@ -56,7 +56,6 @@ func (q *Queries) ConfirmUserEmail(ctx context.Context, id pgtype.UUID) error {
 }
 
 const createRefreshToken = `-- name: CreateRefreshToken :exec
-
 INSERT INTO refresh_token (id, token, user_id, creation_date, update_date, last_active_date)
 VALUES ($1, $2, $3, NOW(), NOW(), NOW())
 `
@@ -67,7 +66,6 @@ type CreateRefreshTokenParams struct {
 	UserID pgtype.UUID `json:"user_id"`
 }
 
-// Refresh tokens --
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error {
 	_, err := q.db.Exec(ctx, createRefreshToken, arg.ID, arg.Token, arg.UserID)
 	return err
@@ -157,80 +155,6 @@ func (q *Queries) GetUserByDeletionUrl(ctx context.Context, deletionUrl pgtype.T
 	return i, err
 }
 
-const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, username, email, password, xp, description, profile_picture_exists,
-       email_confirmed, failed_login_attempts, firebase_token,
-       code, code_expiration, reset_password_url, reset_password_expiration,
-       deletion_url, email_confirmation_url, last_username_update, selected_batch,
-       selected_batch_color, auth_generation, security_state, password_disabled, password_reset_required,
-       compromised_at, account_activated
-FROM users
-WHERE lower(btrim(email)) = lower(btrim($1)) AND is_deleted = FALSE
-ORDER BY id
-LIMIT 1
-`
-
-type GetUserByEmailRow struct {
-	ID                      pgtype.UUID        `json:"id"`
-	Username                pgtype.Text        `json:"username"`
-	Email                   pgtype.Text        `json:"email"`
-	Password                pgtype.Text        `json:"password"`
-	Xp                      int32              `json:"xp"`
-	Description             pgtype.Text        `json:"description"`
-	ProfilePictureExists    bool               `json:"profile_picture_exists"`
-	EmailConfirmed          bool               `json:"email_confirmed"`
-	FailedLoginAttempts     int32              `json:"failed_login_attempts"`
-	FirebaseToken           pgtype.Text        `json:"firebase_token"`
-	Code                    pgtype.Text        `json:"code"`
-	CodeExpiration          pgtype.Timestamptz `json:"code_expiration"`
-	ResetPasswordUrl        pgtype.Text        `json:"reset_password_url"`
-	ResetPasswordExpiration pgtype.Timestamptz `json:"reset_password_expiration"`
-	DeletionUrl             pgtype.Text        `json:"deletion_url"`
-	EmailConfirmationUrl    pgtype.Text        `json:"email_confirmation_url"`
-	LastUsernameUpdate      pgtype.Timestamptz `json:"last_username_update"`
-	SelectedBatch           pgtype.UUID        `json:"selected_batch"`
-	SelectedBatchColor      string             `json:"selected_batch_color"`
-	AuthGeneration          int64              `json:"auth_generation"`
-	SecurityState           string             `json:"security_state"`
-	PasswordDisabled        bool               `json:"password_disabled"`
-	PasswordResetRequired   bool               `json:"password_reset_required"`
-	CompromisedAt           pgtype.Timestamptz `json:"compromised_at"`
-	AccountActivated        bool               `json:"account_activated"`
-}
-
-func (q *Queries) GetUserByEmail(ctx context.Context, btrim string) (GetUserByEmailRow, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, btrim)
-	var i GetUserByEmailRow
-	err := row.Scan(
-		&i.ID,
-		&i.Username,
-		&i.Email,
-		&i.Password,
-		&i.Xp,
-		&i.Description,
-		&i.ProfilePictureExists,
-		&i.EmailConfirmed,
-		&i.FailedLoginAttempts,
-		&i.FirebaseToken,
-		&i.Code,
-		&i.CodeExpiration,
-		&i.ResetPasswordUrl,
-		&i.ResetPasswordExpiration,
-		&i.DeletionUrl,
-		&i.EmailConfirmationUrl,
-		&i.LastUsernameUpdate,
-		&i.SelectedBatch,
-		&i.SelectedBatchColor,
-		&i.AuthGeneration,
-		&i.SecurityState,
-		&i.PasswordDisabled,
-		&i.PasswordResetRequired,
-		&i.CompromisedAt,
-		&i.AccountActivated,
-	)
-	return i, err
-}
-
 const getUserByEmailConfirmationUrl = `-- name: GetUserByEmailConfirmationUrl :one
 SELECT id, username, email
 FROM users
@@ -253,7 +177,6 @@ func (q *Queries) GetUserByEmailConfirmationUrl(ctx context.Context, emailConfir
 }
 
 const getUserByID = `-- name: GetUserByID :one
-
 SELECT id, username, email, password, xp, description, profile_picture_exists,
        email_confirmed, failed_login_attempts, firebase_token,
        code, code_expiration, reset_password_url, reset_password_expiration,
@@ -292,7 +215,6 @@ type GetUserByIDRow struct {
 	AccountActivated        bool               `json:"account_activated"`
 }
 
-// User and refresh-token queries.
 func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error) {
 	row := q.db.QueryRow(ctx, getUserByID, id)
 	var i GetUserByIDRow
@@ -530,30 +452,6 @@ func (q *Queries) ListAdminGroupIDs(ctx context.Context, adminID pgtype.UUID) ([
 			return nil, err
 		}
 		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAllUserEmails = `-- name: ListAllUserEmails :many
-SELECT email FROM users WHERE is_deleted = FALSE AND email IS NOT NULL AND email_confirmed = TRUE
-`
-
-func (q *Queries) ListAllUserEmails(ctx context.Context) ([]pgtype.Text, error) {
-	rows, err := q.db.Query(ctx, listAllUserEmails)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.Text
-	for rows.Next() {
-		var email pgtype.Text
-		if err := rows.Scan(&email); err != nil {
-			return nil, err
-		}
-		items = append(items, email)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

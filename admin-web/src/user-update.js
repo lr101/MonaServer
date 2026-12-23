@@ -5,7 +5,6 @@ export const securityStates = {
   secured_manual_recovery_required: 'Locked, needs recovery',
 };
 
-// An account can be "normal" and still have its password restricted.
 export const isRestricted = (user) => user.securityState === 'normal' && (user.passwordDisabled || user.passwordResetRequired);
 
 export const formValues = (user) => ({
@@ -17,7 +16,6 @@ export const formValues = (user) => ({
   isAdmin: user.isAdmin,
 });
 
-/** Builds a PATCH body with only the changed fields, or null without changes. */
 export function userUpdate(user, values) {
   const before = formValues(user);
   const update = {};

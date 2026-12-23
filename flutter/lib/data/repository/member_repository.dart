@@ -4,12 +4,11 @@ import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'member_repository.g.dart';
 
-abstract class IMemberRepository implements CacheApi<MembersEntity> {}
+abstract class IMemberRepository implements CacheApi<MembersEntity>;
 
 class MemberRepository extends CacheImpl<MembersEntity>
     implements IMemberRepository {
@@ -112,7 +111,7 @@ class MemberRepository extends CacheImpl<MembersEntity>
     final countExp = db.memberEntities.isarId.count();
     final query = db.selectOnly(db.memberEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override

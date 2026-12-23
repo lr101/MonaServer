@@ -6,7 +6,7 @@ layout. Existing Spring access tokens require refresh or login after cutover.
 
 ## Requirements
 
-- **Go 1.25+** (required by transitive deps — Firebase Admin, `kin-openapi`)
+- **Go**: the version in `go.mod`, pinned in the repository `mise.toml`
 - **PostgreSQL 14+ with PostGIS** (any version `postgis/postgis:17-master`
   supports). The database is migrated on startup by `golang-migrate` from the
   embedded SQL files in `internal/db/migrations/`.
@@ -15,7 +15,7 @@ layout. Existing Spring access tokens require refresh or login after cutover.
 - **Firebase service-account JSON** — optional; push notification sends become
   no-ops if not provided.
 - **SMTP server** — optional; only needed for password recovery, account
-  deletion, email confirmation, and admin bulk mail.
+  deletion, email confirmation, email sign-in, and admin email campaigns.
 
 ## Quick start (local)
 
@@ -49,8 +49,7 @@ Existing access tokens then fail verification; database-backed refresh tokens
 remain valid and can issue a new access token. Run a single API process per
 deployment when using this process-local key.
 Moderator rights in the consumer app come from database admin membership, which
-the admin UI can switch on per user. The old `TOKEN_ADMIN_USERNAME` setting is unused and can be removed from existing env
-files.
+the admin UI can switch on per user.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -60,7 +59,7 @@ files.
 | `TOKEN_REFRESH_EXPIRY` | `8760h` | Inactivity limit (365 days); each successful refresh restarts it. Go duration string; zero or negative values use the default. |
 | `APP_MAX_LOGIN_ATTEMPTS` | `10` | Failed-login lockout threshold |
 | `WEB_HOST` | — | Public hostname; canonical domain for email links and the API root redirect |
-| `PUBLIC_EMAIL_LOGIN` | `false` | Enables the v3 email-link and own-session revoke routes; restricted recovery completion remains unavailable |
+| `PUBLIC_EMAIL_LOGIN` | `false` | Enables the v3 email-link and own-session revoke routes |
 | `EMAIL_LOGIN_TOKEN_TTL` | `15m` | Public email sign-in link lifetime as a Go duration string; maximum `24h` |
 | `EMAIL_LOGIN_HMAC_KEY`, `EMAIL_LOGIN_HMAC_KEY_ID` | — | At least 32 bytes and stable ID for public request quotas; required when email login is enabled |
 | `EMAIL_DELIVERY_KEY`, `EMAIL_DELIVERY_KEY_ID` | — | 32-byte AES key and stable ID for durable email payloads; required when email login is enabled |
@@ -194,15 +193,7 @@ no longer exist. Their database tables are still present but unused, except
 ## API
 
 The source of truth is the OpenAPI spec at `../api/openapi.yaml`. Regenerate the
-Go API types and the runtime controller/model package with:
-
-```bash
-mise exec -- make gen-api
-OPENAPI_GENERATOR_JAR=/path/to/openapi-generator-cli-7.19.0.jar make gen-server
-```
-
-The second command also requires Java. Normal build, test, and run workflows
-need only the Go tools pinned in the repository `mise.toml`.
+code generated from it with `mise run generate`, which needs Java.
 
 The running server exposes the bundled specification at these paths:
 
@@ -217,7 +208,7 @@ Endpoint authentication and role requirements are:
 |---|---|
 | `/api/v2/public/*` | none (signup, login, refresh) |
 | `/api/v2/*` | JWT + `USER` role |
-| `/api/v2/admin/*`, `/api/v3/admin/*` | none; served only on the private admin listener |
+| `/api/v3/admin/*` | none; served only on the private admin listener |
 | `/api/v3/sync` | JWT + `USER` role |
 
 Fine-grained guards cover group administrators, group members, and pin creators.
@@ -225,7 +216,7 @@ Fine-grained guards cover group administrators, group members, and pin creators.
 ## Build
 
 ```bash
-make build                      # local binary -> bin/server
+mise run build                  # local binary -> bin/server
 docker build -t stick-it-go .   # multi-stage -> distroless static image
 ```
 
@@ -255,7 +246,7 @@ go-server/
 │   ├── gen/api/             oapi-codegen output (types + ServerInterface)
 │   ├── handler/             HTTP handlers
 │   ├── image/               pin compositing + resize (embedded PNG templates)
-│   ├── middleware/          JWT, role, guards, RequireAny
+│   ├── middleware/          JWT identity, roles, client address
 │   ├── password/            bcrypt
 │   ├── scheduler/           cron (weekly notification, daily season tick)
 │   ├── service/             auth, guard, object, email, notification, …

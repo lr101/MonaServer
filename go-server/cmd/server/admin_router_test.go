@@ -31,15 +31,12 @@ func (e *routerLoginLinkEnqueuer) EnqueueLoginLink(_ context.Context, _ *db.Quer
 	return &id, nil
 }
 
-// adminRoutePaths covers one route of every admin controller.
 var adminRoutePaths = []struct{ method, path string }{
 	{http.MethodGet, "/api/v3/admin/metrics"},
 	{http.MethodGet, "/api/v3/admin/users"},
 	{http.MethodGet, "/api/v3/admin/campaigns"},
 	{http.MethodGet, "/api/v3/admin/reports"},
 	{http.MethodGet, "/api/v3/admin/audit"},
-	{http.MethodPost, "/api/v2/admin/mail"},
-	{http.MethodPost, "/api/v2/admin/notification"},
 }
 
 func TestPublicRouterNeverServesAdminRoutes(t *testing.T) {
@@ -56,7 +53,7 @@ func TestPublicRouterNeverServesAdminRoutes(t *testing.T) {
 }
 
 func TestAdminRouterRegistersEveryAdminController(t *testing.T) {
-	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil)
+	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil)
 	for _, route := range adminRoutePaths {
 		if !admin.(chi.Router).Match(chi.NewRouteContext(), route.method, route.path) {
 			t.Errorf("%s %s is not registered on the admin router", route.method, route.path)
@@ -65,10 +62,10 @@ func TestAdminRouterRegistersEveryAdminController(t *testing.T) {
 }
 
 func TestAdminRouterRejectsMutationsFromOtherWebsites(t *testing.T) {
-	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil)
+	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil)
 	send := func(headers map[string]string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPost, "http://admin.example/api/v2/admin/mail",
-			strings.NewReader(`{"mails":["person@example.com"],"subject":"subject","message":"message"}`))
+		request := httptest.NewRequest(http.MethodPost, "http://admin.example/api/v3/admin/campaigns",
+			strings.NewReader(`{}`))
 		for name, value := range headers {
 			request.Header.Set(name, value)
 		}
@@ -87,8 +84,7 @@ func TestAdminRouterRejectsMutationsFromOtherWebsites(t *testing.T) {
 			t.Errorf("%s response allowed a cross-origin reader", name)
 		}
 	}
-	// Mail is not configured here, so reaching the handler answers 503.
-	if recorder := send(map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://admin.example"}); recorder.Code != http.StatusServiceUnavailable {
+	if recorder := send(map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://admin.example"}); recorder.Code != http.StatusBadRequest {
 		t.Errorf("same-origin mutation = %d, want it to reach the handler", recorder.Code)
 	}
 }
@@ -121,7 +117,7 @@ func newAdminRouterFixture(t *testing.T) *adminRouterFixture {
 		HMACKey:   []byte("router-email-login-key"),
 	}, enqueuer)
 	return &adminRouterFixture{t: t, q: q, enqueuer: enqueuer,
-		handler: newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), q, login, nil, nil)}
+		handler: newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), q, login, nil)}
 }
 
 func (f *adminRouterFixture) createUser(username, email string) uuid.UUID {
@@ -162,7 +158,6 @@ func TestAdminRouterManagesUsersWithoutLogin(t *testing.T) {
 		t.Fatalf("verified user = %#v", details)
 	}
 
-	// An explicit false filter differs from an omitted one.
 	var unverified, everyone genserver.AdminUserPageDto
 	f.send(http.MethodGet, "/api/v3/admin/users?verifiedEmail=false", "", http.StatusOK, &unverified)
 	f.send(http.MethodGet, "/api/v3/admin/users", "", http.StatusOK, &everyone)
@@ -219,7 +214,7 @@ func TestAdminRouterManagesCampaignsAndReports(t *testing.T) {
 	f.send(http.MethodPost, "/api/v3/admin/campaigns", `{}`, http.StatusBadRequest, nil)
 	f.send(http.MethodDelete, "/api/v3/admin/campaigns/"+campaign.Id, `{"expectedRevision":1}`, http.StatusNoContent, nil)
 
-	report, err := service.NewReportService(f.q).Submit(context.Background(), service.ReportSubmission{ReporterID: reporter, Body: "router report"})
+	report, err := service.NewReportService(f.q, service.ReportServiceConfig{}).Submit(context.Background(), service.ReportSubmission{ReporterID: reporter, Body: "router report"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
 	}

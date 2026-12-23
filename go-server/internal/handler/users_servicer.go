@@ -12,7 +12,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// UsersServicer implements genserver.UsersAPIServicer.
 type UsersServicer struct {
 	user  *service.User
 	guard *service.Guard
@@ -119,7 +118,7 @@ func (s *UsersServicer) DeleteUser(ctx context.Context, userID string, code int3
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -131,13 +130,10 @@ func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID str
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -148,9 +144,6 @@ func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string, 
 	}
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
-	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
 	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
@@ -212,8 +205,6 @@ func (s *UsersServicer) GetUserAchievements(ctx context.Context, userID string) 
 	dtos := make([]genserver.UserAchievementsDtoInner, 0, len(items))
 	for _, a := range items {
 		if !isOwner {
-			// Public profiles show earned achievements only. Hide live activity
-			// progress and reward details from other users.
 			dtos = append(dtos, genserver.UserAchievementsDtoInner{
 				AchievementId:  a.ID,
 				Name:           a.Name,

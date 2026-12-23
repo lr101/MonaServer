@@ -36,7 +36,6 @@ class GalleryPhotoPage {
   final List<GalleryPhotoRecord> items;
   final String? nextCursor;
 
-  /// Distinct pins in the whole gallery; sent with the first page only.
   final int? pinCount;
 }
 
@@ -53,34 +52,26 @@ class PhotoGallerySnapshot {
   final Object? error;
   final bool refreshing;
 
-  /// The first page has loaded. Later pages load on demand.
   final bool loaded;
   final bool hasMore;
 
-  /// Distinct pins in the whole gallery, not only in the loaded pages.
   final int? pinCount;
 }
 
-/// The contiguous newest-first part of a gallery loaded so far.
 class _GalleryWalk {
   final Set<String> ids = {};
   final Set<String> cursors = {};
 
-  /// Next page to request, or null once the last page has loaded.
   String? cursor;
 
-  /// Observation date of the oldest loaded photo while pages remain.
   DateTime? boundary;
   DateTime? newest;
   int? pinCount;
 
-  /// Older pages no longer match the server, so the next refresh starts over.
   bool stale = false;
   bool get complete => cursor == null;
 }
 
-/// One session owns photo identity, persisted last-good metadata, and all read
-/// coordination. PinEntity is only a compatibility projection for existing UI.
 class PhotoLibrary {
   PhotoLibrary({
     required this.histories,
@@ -95,9 +86,6 @@ class PhotoLibrary {
     this.galleryRetryDelays = defaultGalleryRetryDelays,
   }) : _now = clock ?? DateTime.now;
 
-  /// Backoff for automatically retrying a retained gallery after a transient
-  /// failure, such as the connection not being ready yet when the app resumes.
-  /// The last delay repeats while the gallery stays on screen.
   static const List<Duration> defaultGalleryRetryDelays = [
     Duration(seconds: 2),
     Duration(seconds: 5),
@@ -124,8 +112,6 @@ class PhotoLibrary {
   static const Duration _hydratedUrlFreshness = Duration(minutes: 5);
   final Map<PhotoScope, Object> _errors = {};
   final Set<PhotoScope> _scopes = {};
-  // Sync can discover updates for the map/feed without mounting a gallery.
-  // Keep failed scopes until a successful resume retry discovers those photos.
   final Set<PhotoScope> _failedScopes = {};
   final Map<PhotoScope, int> _galleryWatchers = {};
   final Map<PhotoScope, Timer> _galleryRetryTimers = {};
@@ -134,7 +120,6 @@ class PhotoLibrary {
   final Map<String, int> _historyWatchers = {};
   final Map<PhotoScope, Future<void>> _galleryRequests = {};
   final Map<PhotoScope, Future<bool>> _moreRequests = {};
-  // Scopes whose next page failed temporarily and resumes after a retry.
   final Set<PhotoScope> _failedMore = {};
   final Map<String, Future<List<PinPhotoDto>>> _historyRequests = {};
   final Map<String, Completer<PinPhotoDto?>> _urlRequests = {};
@@ -280,8 +265,6 @@ class PhotoLibrary {
 
   PinEntity? parent(String pinId) => _pins[pinId];
   List<PinPhotoDto> history(String pinId) {
-    // Response publication and persistence read many histories at the same
-    // revision. Group once instead of rescanning every photo for each pin.
     if (_historyIndexRevision != _revision) {
       _historyIndex.clear();
       for (final photo in _photos.values) {
@@ -301,8 +284,6 @@ class PhotoLibrary {
           final pin = _pins[p.pinId];
           return pin != null &&
               scope.contains(pin, p) &&
-              // Cached photos past the loaded pages would leave gaps where
-              // unloaded photos belong. Show them when their page arrives.
               (boundary == null ||
                   pin.lastSynced == null ||
                   !p.observedAt.isBefore(boundary));
@@ -353,7 +334,6 @@ class PhotoLibrary {
     StreamSubscription<void>? sub;
     stream = StreamController(
       onListen: () {
-        // Install the subscription before local hydration or network publication.
         _retainGallery(scope);
         sub = _changesForScope(scope).listen((_) {
           if (!stream.isClosed) stream.add(gallery(scope));
@@ -371,23 +351,18 @@ class PhotoLibrary {
     return stream.stream;
   }
 
-  /// Loads the newest page. Pages the user already scrolled through stay.
   Future<void> refreshGallery(PhotoScope scope) => _startGalleryRefresh(scope);
 
-  /// Loads the next older page. Returns false when nothing was loaded: at the
-  /// end of the gallery, or while a failed page waits for its retry.
   Future<bool> loadMoreGallery(PhotoScope scope) =>
       _moreRequests[scope] ??= _loadMoreGallery(scope).whenComplete(() {
         _moreRequests.remove(scope);
       });
 
-  /// Loads every page, for views that address an arbitrary photo by position.
   Future<void> loadEntireGallery(PhotoScope scope) async {
     if (!_galleries.containsKey(scope)) await refreshGallery(scope);
     while (await loadMoreGallery(scope)) {}
   }
 
-  /// Refreshes [scope] when it is shown again after its data has aged.
   Future<void> refreshStaleGallery(PhotoScope scope) async {
     if (_closed || _isGalleryFresh(scope)) return;
     await refreshGallery(scope);
@@ -423,8 +398,6 @@ class PhotoLibrary {
     _galleryRetryTimers[scope] = Timer(delay, () {
       _galleryRetryTimers.remove(scope);
       if (_closed || !_scopes.contains(scope)) return;
-      // Keep any visible error until this attempt actually succeeds, so an
-      // offline gallery does not flicker on every background attempt.
       unawaited(_startGalleryRefresh(scope, clearError: false));
     });
   }
@@ -444,7 +417,7 @@ class PhotoLibrary {
       if (!_isTransientGalleryFailure(error) || _closed) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (_closed) rethrow;
-      return fetchPage(scope, cursor);
+      return await fetchPage(scope, cursor);
     }
   }
 
@@ -452,10 +425,8 @@ class PhotoLibrary {
     PhotoScope scope, {
     bool clearError = true,
   }) async {
-    // Changes made while the cache hydrates must win over the response too.
     final started = _revision;
     if (clearError && _errors.remove(scope) != null) {
-      // A rejected cursor must not be reused after an explicit retry.
       _galleries.remove(scope);
       _notify(scopes: [scope]);
     }
@@ -506,8 +477,6 @@ class PhotoLibrary {
     }
   }
 
-  /// Fetches the newest page, or the page after [previous], and reconciles the
-  /// date range that page covers with the photos known locally.
   Future<void> _loadGalleryPage(
     PhotoScope scope,
     _GalleryWalk? previous,
@@ -551,7 +520,6 @@ class PhotoLibrary {
           (_mutations[photo.id] ?? 0) > started) {
         return false;
       }
-      // Photos on a page edge may belong to the neighboring page.
       if (previous != null &&
           (previous.ids.contains(photo.id) ||
               (pageStart != null && photo.observedAt.isAfter(pageStart)))) {
@@ -570,7 +538,6 @@ class PhotoLibrary {
         current != null &&
         !current.stale &&
         pageIds.any(current.ids.contains)) {
-      // The newest page still connects to the loaded pages, so keep them.
       walk = current;
     } else {
       walk = _GalleryWalk();
@@ -620,10 +587,6 @@ class PhotoLibrary {
   Future<void> _handleGalleryFailure(PhotoScope scope, Object error) async {
     if (_closed) return;
     final transient = _isTransientGalleryFailure(error);
-    // A gallery that already loaded keeps showing its last-good photos. A
-    // transient background failure (for example on app resume before the
-    // connection is ready) is retried automatically instead of being shown
-    // as a persistent error over a usable grid.
     if (!transient || !_galleries.containsKey(scope)) {
       _errors[scope] = error;
     }
@@ -661,7 +624,6 @@ class PhotoLibrary {
   }
 
   void _reportGalleryCacheFailure(Object error) {
-    // Keep credentials, signed image URLs, and cached content out of logs.
     developer.log(
       'Gallery cache unavailable (${error.runtimeType})',
       name: 'PhotoLibrary',
@@ -678,8 +640,6 @@ class PhotoLibrary {
       if (_closed) return;
       await _persist({for (final id in ids) id: history(id)});
     } catch (error) {
-      // A local write failure must not turn a successful remote page into a
-      // gallery error or stop the remaining pages from loading.
       _reportGalleryCacheFailure(error);
     }
   }
@@ -719,8 +679,6 @@ class PhotoLibrary {
       return result;
     } catch (error) {
       if (_closed || (_deletedPins[pinId] ?? 0) > started) return [];
-      // A more recent authorized read/upload already recovered this pin. Its
-      // result wins over a delayed failure, including an obsolete 403/404.
       if ((_metadataUpdates[pinId] ?? 0) > started) return history(pinId);
       if (!_closed) {
         _historyErrors[pinId] = error;
@@ -759,7 +717,6 @@ class PhotoLibrary {
           final freshFromGallery =
               loadedAt != null &&
               cached.isNotEmpty &&
-              // A partially loaded gallery may miss older photos of this pin.
               (_galleries[PhotoScope(groupId: pin!.groupId)]?.complete ??
                   false) &&
               _historyErrors[pinId] == null &&
@@ -804,7 +761,6 @@ class PhotoLibrary {
         caption: dto.description,
       );
       if (previousPhoto == null) {
-        // Sync also delivers old pins the server count already includes.
         _countNewPhoto(pin, photo, onlyNewest: true);
       }
       _pins[dto.id] = pin;
@@ -825,7 +781,6 @@ class PhotoLibrary {
     await _persist({for (final id in affected) id: history(id)});
   }
 
-  /// A membership change adds or removes photos on every loaded page.
   void _markWalksStale(String groupId) {
     for (final MapEntry(key: scope, value: walk) in _galleries.entries) {
       if (scope.groupId == null || scope.groupId == groupId) walk.stale = true;
@@ -851,8 +806,6 @@ class PhotoLibrary {
     }
   }
 
-  /// Capture before a remote upload so a later access change can fence its
-  /// response. A new authorized upload after rejoining captures a new revision.
   int beginWrite() => _revision;
 
   void restoreGroupAccess(String groupId, {required int startedAt}) {
@@ -898,21 +851,17 @@ class PhotoLibrary {
 
   Future<void> removeGroup(String groupId) async {
     if (_closed) return;
-    // Fence pages that began before the membership change, including records
-    // for pins that were not yet present in this session's cache.
     _removedGroups[groupId] = ++_revision;
     _markWalksStale(groupId);
     var savedPins = <PinEntity>[];
     try {
       savedPins = await pins.getAll();
     } catch (error) {
-      // Cache availability must not prevent revoking known in-memory photos.
       _reportGalleryCacheFailure(error);
     }
     if (_closed) return;
     _removedGroups[groupId] = ++_revision;
     _failedScopes.removeWhere((scope) => scope.groupId == groupId);
-    // User galleries can contain this group's photos, so they are stale too.
     _galleryLoadedAt.removeWhere(
       (scope, _) => scope.groupId == null || scope.groupId == groupId,
     );
@@ -922,15 +871,10 @@ class PhotoLibrary {
           if (pin.groupId == groupId) pin.pinId,
       });
     } finally {
-      // Enumeration can fail before any persisted pin is hydrated. Remove
-      // parents by group as well so a restart cannot rehydrate their photos.
       if (!_closed) await pins.deleteByGroupId(groupId);
     }
   }
 
-  /// Reloads open galleries after [removeGroup] handled a lost membership.
-  /// Public groups stay visible to non-members; the server decides which of
-  /// the purged photos may come back.
   Future<void> reloadAfterLeaving(String groupId) async {
     final affected = {
       ..._scopes,
@@ -939,7 +883,6 @@ class PhotoLibrary {
     await Future.wait([
       for (final scope in affected.toList())
         () async {
-          // A request from before the removal skips this group's photos.
           await _galleryRequests[scope];
           if (!_closed) await refreshGallery(scope);
         }(),
@@ -1113,13 +1056,10 @@ class PhotoLibrary {
   }
 }
 
-/// Typed additive adapter over the existing authenticated generated client.
-/// The OpenAPI contract remains authoritative; no generated Dart is modified.
 class PhotoApi {
   PhotoApi(this.client);
   final ApiClient client;
 
-  /// A few screens of grid tiles, in full rows of three and four columns.
   static const int pageSize = 60;
 
   Future<Map<String, Object?>> _request(
@@ -1252,7 +1192,6 @@ final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
       return result;
     },
     resolvePhotos: (ids) {
-      // Mounted images can still ask for URLs while logout is in progress.
       if (session.userId?.isNotEmpty != true) {
         return Future.error(const BatchReadDisposedException());
       }

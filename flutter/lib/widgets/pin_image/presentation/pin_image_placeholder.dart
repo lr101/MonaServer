@@ -28,8 +28,6 @@ class PinImagePlaceholder extends StatelessWidget {
   }
 }
 
-/// Caches decoded 16x16 blurhash placeholders in Flutter's [ImageCache] so
-/// scrolling or switching tabs never re-decodes the same hash or leaks images.
 class _CachedBlurHashImage extends ImageProvider<_CachedBlurHashImage> {
   const _CachedBlurHashImage(this.blurHash);
 

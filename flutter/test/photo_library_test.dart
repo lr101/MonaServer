@@ -233,7 +233,6 @@ void main() {
 
   group('paged gallery', () {
     const scope = PhotoScope(groupId: 'group');
-    // Newest first: photo 0 is the most recent.
     PinPhotoDto dated(int index) => PinPhotoDto(
       id: 'p$index',
       pinId: 'p$index',
@@ -372,7 +371,6 @@ void main() {
       expect(await owner.loadMoreGallery(scope), isFalse);
       expect(owner.gallery(scope).error, isNull);
       expect(ids(owner), range(0, 10));
-      // Scrolling does not hammer the server while a retry is pending.
       final before = requested.length;
       expect(await owner.loadMoreGallery(scope), isFalse);
       expect(requested, hasLength(before));
@@ -383,7 +381,6 @@ void main() {
 
     test('leaving a public group restores photos on every page', () async {
       const user = PhotoScope(userId: 'alice');
-      // Photos of another group keep the newest page connected.
       PinEntity mixed(int i) => place(i, group: i.isEven ? 'group' : 'other');
       final owner = library(
         fetch: (scope, cursor) async {
@@ -452,7 +449,6 @@ void main() {
         await owner.refreshGallery(scope);
         expect(owner.gallery(scope).loaded, isTrue);
 
-        // App resume while the connection is still coming up.
         offline = true;
         final before = calls;
         await owner.refreshActive();
@@ -460,7 +456,6 @@ void main() {
         expect(owner.gallery(scope).error, isNull);
         expect(owner.gallery(scope).photos.single.id, 'pin');
 
-        // The connection returns; the retained gallery retries by itself.
         offline = false;
         items = [photo('pin'), photo('update')];
         await pumpUntil(() => owner.gallery(scope).photos.length == 2);
@@ -581,7 +576,7 @@ void main() {
             );
           }
           secondPageStarted.complete();
-          return nextPage.future;
+          return await nextPage.future;
         },
       );
       addTearDown(owner.dispose);
@@ -651,7 +646,6 @@ void main() {
     fail = true;
     await owner.refreshGallery(scope);
     expect(owner.gallery(scope).photos.length, 2);
-    // A transient failure keeps the last-good gallery without flagging it.
     expect(owner.gallery(scope).error, isNull);
     fail = false;
     items = [photo('pin')];
@@ -1364,9 +1358,8 @@ void main() {
     () async {
       var publishCount = 0;
       final owner = library(
-        fetch: (_, _) async => GalleryPhotoPage(
-          items: [GalleryPhotoRecord(pin, photo('pin'))],
-        ),
+        fetch: (_, _) async =>
+            GalleryPhotoPage(items: [GalleryPhotoRecord(pin, photo('pin'))]),
         publish: (_, _) => publishCount++,
       );
       addTearDown(owner.dispose);
@@ -1376,75 +1369,63 @@ void main() {
     },
   );
 
-  test(
-    'watchGallery reuses fresh gallery on resubscribe until invalidated or explicitly refreshed',
-    () async {
-      var pageFetches = 0;
-      const scope = PhotoScope(userId: 'alice');
-      final owner = library(
-        fetch: (_, _) async {
-          pageFetches++;
-          return GalleryPhotoPage(
-            items: [GalleryPhotoRecord(pin, photo('pin'))],
-          );
-        },
-      );
-      addTearDown(owner.dispose);
+  test('watchGallery reuses fresh gallery on resubscribe until invalidated or explicitly refreshed', () async {
+    var pageFetches = 0;
+    const scope = PhotoScope(userId: 'alice');
+    final owner = library(
+      fetch: (_, _) async {
+        pageFetches++;
+        return GalleryPhotoPage(items: [GalleryPhotoRecord(pin, photo('pin'))]);
+      },
+    );
+    addTearDown(owner.dispose);
 
-      final firstSub = owner.watchGallery(scope).listen((_) {});
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(pageFetches, 1);
-      await firstSub.cancel();
+    final firstSub = owner.watchGallery(scope).listen((_) {});
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(pageFetches, 1);
+    await firstSub.cancel();
 
-      // Re-subscribing immediately (e.g. switching back to Profile tab) reuses
-      // the in-memory gallery without re-fetching or rewriting Drift rows.
-      final snapshots = <PhotoGallerySnapshot>[];
-      final secondSub = owner.watchGallery(scope).listen(snapshots.add);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(pageFetches, 1);
-      expect(snapshots, isNotEmpty);
-      expect(snapshots.last.loaded, isTrue);
-      expect(snapshots.last.photos.map((p) => p.id), ['pin']);
-      await secondSub.cancel();
+    final snapshots = <PhotoGallerySnapshot>[];
+    final secondSub = owner.watchGallery(scope).listen(snapshots.add);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(pageFetches, 1);
+    expect(snapshots, isNotEmpty);
+    expect(snapshots.last.loaded, isTrue);
+    expect(snapshots.last.photos.map((p) => p.id), ['pin']);
+    await secondSub.cancel();
 
-      // Explicit refresh always fetches.
-      await owner.refreshGallery(scope);
-      expect(pageFetches, 2);
+    await owner.refreshGallery(scope);
+    expect(pageFetches, 2);
 
-      // Joining/restoring a group invalidates user-scoped freshness.
-      owner.restoreGroupAccess('group-2', startedAt: owner.beginWrite());
-      final thirdSub = owner.watchGallery(scope).listen((_) {});
-      addTearDown(thirdSub.cancel);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(pageFetches, 3);
-    },
-  );
+    owner.restoreGroupAccess('group-2', startedAt: owner.beginWrite());
+    final thirdSub = owner.watchGallery(scope).listen((_) {});
+    addTearDown(thirdSub.cancel);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(pageFetches, 3);
+  });
 
-  test(
-    'hydrate keeps cached history offline without publishing stale presigned URLs',
-    () async {
-      await pins.put(pin);
-      await histories.putMultiple({
-        'pin': [photo('pin')],
-      });
-      final published = <String>[];
-      final staleNow = DateTime.now().toUtc().add(const Duration(hours: 2));
-      final owner = PhotoLibrary(
-        histories: histories,
-        pins: pins,
-        fetchPage: (_, _) async => const GalleryPhotoPage(items: []),
-        fetchHistory: (_) async => const [],
-        resolvePhotos: (_) async => const {},
-        publish: (id, _) => published.add(id),
-        clock: () => staleNow,
-      );
-      addTearDown(owner.dispose);
+  test('hydrate keeps cached history offline without publishing stale presigned URLs', () async {
+    await pins.put(pin);
+    await histories.putMultiple({
+      'pin': [photo('pin')],
+    });
+    final published = <String>[];
+    final staleNow = DateTime.now().toUtc().add(const Duration(hours: 2));
+    final owner = PhotoLibrary(
+      histories: histories,
+      pins: pins,
+      fetchPage: (_, _) async => const GalleryPhotoPage(items: []),
+      fetchHistory: (_) async => const [],
+      resolvePhotos: (_) async => const {},
+      publish: (id, _) => published.add(id),
+      clock: () => staleNow,
+    );
+    addTearDown(owner.dispose);
 
-      await owner.hydrate();
-      expect(owner.history('pin').map((p) => p.id), ['pin']);
-      expect(published, isEmpty);
-    },
-  );
+    await owner.hydrate();
+    expect(owner.history('pin').map((p) => p.id), ['pin']);
+    expect(published, isEmpty);
+  });
 
   test(
     'renew publishes only freshly resolved photos through publishRenewed',

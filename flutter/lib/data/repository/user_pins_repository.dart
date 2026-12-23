@@ -170,7 +170,7 @@ class UserPinsRepository extends CacheImpl<UserPinsEntity>
     final countExp = db.userPinsEntities.isarId.count();
     final query = db.selectOnly(db.userPinsEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override

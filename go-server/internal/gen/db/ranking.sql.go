@@ -166,7 +166,6 @@ func (q *Queries) GetMapInfo(ctx context.Context, arg GetMapInfoParams) (GetMapI
 }
 
 const getUserRanking = `-- name: GetUserRanking :many
-
 SELECT post.creator_id, u.username, u.description, u.selected_batch_color,
        COUNT(post.creator_id)::int AS points,
        ua.achievement_id
@@ -212,7 +211,6 @@ type GetUserRankingRow struct {
 	AchievementID      pgtype.Int4 `json:"achievement_id"`
 }
 
-// Ranking and map queries (PostGIS).
 func (q *Queries) GetUserRanking(ctx context.Context, arg GetUserRankingParams) ([]GetUserRankingRow, error) {
 	rows, err := q.db.Query(ctx, getUserRanking,
 		arg.Gid0,
@@ -237,56 +235,6 @@ func (q *Queries) GetUserRanking(ctx context.Context, arg GetUserRankingParams) 
 			&i.Points,
 			&i.AchievementID,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchBoundaries = `-- name: SearchBoundaries :many
-SELECT 0 AS level, gid_0 AS gid, name_0 AS name
-FROM admin2_boundaries
-WHERE ($3::text IS NULL OR name_0 ILIKE '%' || $3::text || '%')
-GROUP BY gid_0, name_0
-UNION ALL
-SELECT 1 AS level, gid_1 AS gid, name_1 AS name
-FROM admin2_boundaries
-WHERE ($3::text IS NULL OR name_1 ILIKE '%' || $3::text || '%')
-GROUP BY gid_1, name_1
-UNION ALL
-SELECT 2 AS level, gid_2 AS gid, name_2 AS name
-FROM admin2_boundaries
-WHERE ($3::text IS NULL OR name_2 ILIKE '%' || $3::text || '%')
-ORDER BY level, gid
-LIMIT $2 OFFSET $1
-`
-
-type SearchBoundariesParams struct {
-	Off    int32       `json:"off"`
-	Lim    int32       `json:"lim"`
-	Search pgtype.Text `json:"search"`
-}
-
-type SearchBoundariesRow struct {
-	Level int32       `json:"level"`
-	Gid   pgtype.Text `json:"gid"`
-	Name  pgtype.Text `json:"name"`
-}
-
-func (q *Queries) SearchBoundaries(ctx context.Context, arg SearchBoundariesParams) ([]SearchBoundariesRow, error) {
-	rows, err := q.db.Query(ctx, searchBoundaries, arg.Off, arg.Lim, arg.Search)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SearchBoundariesRow
-	for rows.Next() {
-		var i SearchBoundariesRow
-		if err := rows.Scan(&i.Level, &i.Gid, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

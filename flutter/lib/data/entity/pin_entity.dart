@@ -16,17 +16,13 @@ class PinEntity extends CacheEntity {
   final String? description;
   final String? imageBlurhash;
 
-  int get creatorFastId => fastHash(creator);
-  final String creator; // Assuming this is a userId
+  final String creator;
 
-  int get groupFastId => fastHash(groupId);
-
-  final String groupId; // Assuming this is a groupId
+  final String groupId;
   final bool isHidden;
   final bool isGone;
   final DateTime? lastSynced;
 
-  /// Set only on transient feed/profile entries for later photographs.
   final String? photoId;
   final String? photoUrl;
   final String? photoThumbnailUrl;

@@ -54,8 +54,6 @@ function serveStatic(request, response, staticRoot) {
     if (statSync(file).isDirectory()) file = join(file, 'index.html');
     statSync(file);
   } catch {
-    // Client-side routes fall back to the Flutter shell. A missing asset must
-    // remain a real 404 so failed configuration and script loads are visible.
     file = extname(candidate) === '' ? join(staticRoot, 'index.html') : null;
   }
 
@@ -66,8 +64,6 @@ function serveStatic(request, response, staticRoot) {
   }
 
   const contentType = contentTypes.get(extname(file).toLowerCase());
-  // Mirror the deployment: unhashed file names always revalidate, and the
-  // build identifier is never stored.
   const headers = {
     'cache-control': file.endsWith('/app-version.json') ? 'no-store' : 'no-cache',
   };

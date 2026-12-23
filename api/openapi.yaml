@@ -6,8 +6,6 @@ servers:
 - url: https://stick-it.lr-projects.de
 - url: http://localhost:8080
 tags:
-- description: Everything about the public apiF
-  name: public
 - description: Everything about Authentication
   name: auth
 - description: Everything about Groups
@@ -24,8 +22,6 @@ tags:
   name: report
 - description: Everything about Likes
   name: likes
-- description: Everything only allowed by Admins
-  name: admin
 - description: Everything about user rankings
   name: ranking
 - description: Bounded authenticated resource reads
@@ -470,232 +466,6 @@ paths:
       summary: Claim a group achievement and receive its reward
       tags:
       - groups
-  /api/v2/groups/{groupId}/profile_image:
-    get:
-      operationId: getGroupProfileImage
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get profile of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/profile_image_small:
-    get:
-      operationId: getGroupProfileImageSmall
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get small profile image url of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/pin_image:
-    get:
-      operationId: getGroupPinImage
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-      responses:
-        "200":
-          content:
-            image/png:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get pin image of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/description:
-    get:
-      operationId: getGroupDescription
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get description of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/link:
-    get:
-      operationId: getGroupLink
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get link of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/admin:
-    get:
-      operationId: getGroupAdmin
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get admin of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/invite_url:
-    get:
-      operationId: getGroupInviteUrl
-      parameters:
-      - description: group id
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get invite url of group
-      tags:
-      - groups
   /api/v2/groups/{groupId}/members:
     delete:
       operationId: deleteMemberFromGroup
@@ -1080,45 +850,6 @@ paths:
       summary: Create a new pin
       tags:
       - pins
-  /api/v2/pins/nearby:
-    get:
-      operationId: getNearbyPins
-      description: Returns up to ten visible pins within the requested radius, ordered by distance. Gone pins remain included so they can be found as historical pins.
-      parameters:
-      - description: Latitude for the nearby search center
-        in: query
-        name: latitude
-        required: true
-        schema:
-          $ref: "#/components/schemas/latitude"
-      - description: Longitude for the nearby search center
-        in: query
-        name: longitude
-        required: true
-        schema:
-          $ref: "#/components/schemas/longitude"
-      - description: Search radius, limited to 1000 meters
-        in: query
-        name: radiusMeters
-        required: true
-        schema:
-          $ref: "#/components/schemas/radiusMeters"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/nearbyPinsDto"
-          description: Nearby pins visible to the authenticated user
-        "400":
-          description: Coordinates or radius are outside the supported range
-        "401":
-          description: Unauthenticated
-      security:
-      - token: []
-      summary: Find nearby visible pins
-      tags:
-      - pins
   /api/v2/pins/{pinId}:
     delete:
       operationId: deletePin
@@ -1270,74 +1001,7 @@ paths:
       summary: Add a photo update to an existing pin
       tags:
       - pins
-  /api/v2/pins/{pinId}/image:
-    get:
-      operationId: getPinImage
-      parameters:
-      - in: path
-        name: pinId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to target image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Pin does not exist
-      security:
-      - token: []
-      summary: Get the image associated with a pin by ID
-      tags:
-      - pins
   /api/v2/pins/{pinId}/likes:
-    get:
-      description: Get likes for the original pin photo or a selected update photo.
-      operationId: getPinLikes
-      parameters:
-      - in: path
-        name: pinId
-        description: Original pin ID or update photo ID.
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/pinLikeDto"
-          description: OK
-        "401":
-          description: Unauthorized
-        "403":
-          description: Forbidden
-        "400":
-          description: Bad request
-        "404":
-          description: Pin not found
-      security:
-      - token: []
-      summary: Get pin likes
-      tags:
-      - likes
     post:
       description: Create or update a like for the original pin photo or a selected update photo.
       operationId: createOrUpdateLike
@@ -1395,21 +1059,6 @@ paths:
       summary: Get user's likes
       tags:
       - likes
-  /api/v2/public/infos:
-    get:
-      operationId: getServerInfo
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: "#/components/schemas/infoDto"
-                type: array
-          description: Successful response
-      summary: Get public server statistics
-      tags:
-      - public
   /api/v2/users/{userId}:
     delete:
       operationId: deleteUser
@@ -1494,80 +1143,6 @@ paths:
       security:
       - token: []
       summary: Update user information by userId
-      tags:
-      - users
-  /api/v2/users/{userId}/profile_picture_small:
-    get:
-      operationId: getUserProfileImageSmall
-      parameters:
-      - in: path
-        name: userId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: User does not exist
-      security:
-      - token: []
-      summary: Get the small profile picture of a user by userId
-      tags:
-      - users
-  /api/v2/users/{userId}/profile_picture:
-    get:
-      operationId: getUserProfileImage
-      parameters:
-      - in: path
-        name: userId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: User does not exist
-      security:
-      - token: []
-      summary: Get the profile picture of a user by userId
       tags:
       - users
   /api/v2/users/{userId}/xp:
@@ -1759,35 +1334,6 @@ paths:
       - token: []
       tags:
       - ranking
-  /api/v2/ranking/search:
-    get:
-      operationId: searchRanking
-      parameters:
-      - in: query
-        name: search
-        schema:
-          type: string
-      - description: page number
-        in: query
-        name: page
-        schema:
-          type: integer
-      - description: page size. Defaults to 20
-        in: query
-        name: size
-        schema:
-          default: 20
-          type: integer
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/rankingSearchDto"
-          description: "List of countries, states and counties"
-      summary: Search for a location
-      tags:
-      - ranking
   /api/v2/map:
     get:
       operationId: getMapInfo
@@ -1821,95 +1367,6 @@ paths:
       - token: []
       tags:
       - ranking
-  /api/v2/map/geojson:
-    get:
-      description: Gets the geojson info of a specific gid
-      operationId: getGeoJson
-      parameters:
-      - description: County ID. Only one allowed
-        in: query
-        name: gid2
-        required: false
-        schema:
-          type: string
-      - description: State ID. Only one allowed
-        in: query
-        name: gid1
-        required: false
-        schema:
-          type: string
-      - description: Country ID. Only one allowed
-        in: query
-        name: gid0
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  type: string
-                type: array
-          description: OK
-        "404":
-          description: Country not found
-      security:
-      - token: []
-      tags:
-      - ranking
-  /api/v2/status:
-    get:
-      operationId: getStatus
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/status"
-          description: Successful response
-      security:
-      - token: []
-      summary: Gets the status of the server and user specific information
-      tags:
-      - auth
-  /api/v2/admin/mail:
-    post:
-      operationId: sendAdminMail
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminMailDto"
-      responses:
-        "200":
-          description: Successfully sent mail(s)
-        "400":
-          description: Failure
-      security: []
-      summary: Send an admin mail
-      tags:
-      - admin
-  /api/v2/admin/notification:
-    post:
-      description: Post a notification with a given title and body to a specific topic
-      operationId: sendNotification
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/notificationDto"
-        required: true
-      responses:
-        "201":
-          description: Notification sent
-        "500":
-          description: Internal server error
-      security: []
-      summary: Post a notification to a specific topic
-      tags:
-      - admin
   /api/v3/sync:
     get:
       operationId: sync
@@ -3876,10 +3333,6 @@ components:
           nullable: true
           type: string
       type: object
-    imageUrl:
-      example: https://storage.example.com/stick-it/1/1.png
-      format: url
-      type: string
     memberResponseDto:
       example:
         ranking: 0
@@ -4271,30 +3724,6 @@ components:
       - latitude
       - longitude
       type: object
-    nearbyPinDto:
-      properties:
-        pin:
-          $ref: "#/components/schemas/pinWithOptionalImageDto"
-        distanceMeters:
-          minimum: 0
-          type: integer
-        groupName:
-          type: string
-      required:
-      - distanceMeters
-      - groupName
-      - pin
-      type: object
-    nearbyPinsDto:
-      properties:
-        items:
-          items:
-            $ref: "#/components/schemas/nearbyPinDto"
-          maxItems: 10
-          type: array
-      required:
-      - items
-      type: object
     pinLikeDto:
       example:
         likedByUser: true
@@ -4324,23 +3753,6 @@ components:
           type: integer
       required:
       - likeCount
-      type: object
-    infoDto:
-      example:
-        num-groups: 6.027456183070403
-        num-users: 0.8008281904610115
-        num-pins: 1.4658129805029452
-      properties:
-        num-users:
-          type: number
-        num-groups:
-          type: number
-        num-pins:
-          type: number
-      required:
-      - num-groups
-      - num-pins
-      - num-users
       type: object
     userInfoDto:
       example:
@@ -4732,10 +4144,6 @@ components:
       items:
         $ref: "#/components/schemas/userRankingDto_inner"
       type: array
-    rankingSearchDto:
-      items:
-        $ref: "#/components/schemas/rankingSearchDto_inner"
-      type: array
     latitude:
       maximum: 90
       minimum: -90
@@ -4744,10 +4152,6 @@ components:
       maximum: 180
       minimum: -180
       type: number
-    radiusMeters:
-      maximum: 1000
-      minimum: 1
-      type: integer
     mapInfoDto:
       example:
         gid2: gid2
@@ -4794,70 +4198,6 @@ components:
       - nae1
       - name0
       - name2
-      type: object
-    status:
-      example:
-        notifications:
-        - notifications
-        - notifications
-        token-validity: 2017-01-10T14:55:32+01:00
-      properties:
-        notifications:
-          items:
-            description: A notification message list to be shown to the user
-            type: string
-          type: array
-        token-validity:
-          example: 2017-01-10T14:55:32+01:00
-          format: date-time
-          type: string
-      required:
-      - notifications
-      - token-validity
-      type: object
-    adminMailDto:
-      properties:
-        mails:
-          description: List of emails when null all users will get this mail
-          items:
-            format: email
-            type: string
-          nullable: true
-          type: array
-        subject:
-          maxLength: 256
-          type: string
-        message:
-          description: Plaintext message
-          nullable: false
-          type: string
-        messageHtml:
-          description: Html message
-          nullable: true
-          type: string
-      required:
-      - mails
-      - message
-      - subject
-      type: object
-    notificationDto:
-      properties:
-        title:
-          description: The title of the notification
-          example: This is a notification
-          type: string
-        body:
-          description: The body of the notification
-          example: This is the notification body
-          type: string
-        topic:
-          description: The topic to send the notification to
-          example: info
-          type: string
-      required:
-      - body
-      - title
-      - topic
       type: object
     bootstrapSyncDto:
       properties:
@@ -5013,13 +4353,6 @@ components:
       - deletedPins
       - groupUpdates
       type: object
-    image:
-      example: iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=
-      format: byte
-      type: string
-    visibility:
-      description: "The visibility of the group. 0 for public, 1 for private"
-      type: integer
     seasonItemDto:
       example:
         season:
@@ -5048,14 +4381,6 @@ components:
       - rank
       - season
       type: object
-    email:
-      format: email
-      maximum: 265
-      type: string
-    veryLongStringNullable:
-      maxLength: 1024
-      nullable: true
-      type: string
     seasonDto:
       example:
         month: 6
@@ -5213,31 +4538,6 @@ components:
         points:
           minimum: 0
           type: integer
-      type: object
-    rankingSearchDto_inner:
-      example:
-        gid: DE
-        adminLevel: 0
-        name: Germany
-      properties:
-        adminLevel:
-          description: "0: Country, 1: State, 2: County/City"
-          example: 0
-          maximum: 2
-          minimum: 0
-          type: integer
-        name:
-          description: "Name of the country, state or county"
-          example: Germany
-          type: string
-        gid:
-          description: "ID of the country, state or county"
-          example: DE
-          type: string
-      required:
-      - adminLevel
-      - gid
-      - name
       type: object
     syncDto_groupUpdates_inner:
       description: A group and its respective pin changes

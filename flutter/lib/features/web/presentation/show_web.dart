@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart'; // Ensure you add this package
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class ShowWebWidget extends ConsumerStatefulWidget {
@@ -25,12 +25,10 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
     super.initState();
 
     if (kIsWeb) {
-      // Defer the redirect slightly so the widget tree can safely mount first
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _performWebRedirect();
       });
     } else {
-      // Initialize the controller exactly ONCE for mobile
       _controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.disabled)
         ..setNavigationDelegate(
@@ -48,12 +46,10 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
   }
 
   Future<void> _performWebRedirect() async {
-    // We use ref.read here safely since it's inside an isolated function
     final url = Uri.parse(widget.route);
     debugPrint(widget.route);
 
     if (await canLaunchUrl(url)) {
-      // webOnlyWindowName: '_self' forces it to act as a redirect in the current tab
       await launchUrl(url);
       if (mounted && Navigator.canPop(context)) {
         Navigator.pop(context);
@@ -68,7 +64,6 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
 
   @override
   Widget build(BuildContext context) {
-    // On the web, show a simple loading state while the browser executes the redirect
     if (kIsWeb) {
       return Scaffold(
         appBar: AppBar(
@@ -81,7 +76,6 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
       );
     }
 
-    // Standard mobile UI
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -89,9 +83,7 @@ class ShowWebWidgetState extends ConsumerState<ShowWebWidget> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-      body: WebViewWidget(
-        controller: _controller,
-      ), // Passed the cached controller
+      body: WebViewWidget(controller: _controller),
       floatingActionButton: Padding(
         padding: const EdgeInsets.all(10),
         child: FloatingActionButton(

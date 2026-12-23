@@ -169,8 +169,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(usersApi.claimedId, 3);
 
-    // Claiming the first milestone advances this track to its next unclaimed
-    // tier without moving through other achievement categories.
     expect(find.text('Collector'), findsOneWidget);
     expect(find.textContaining('Pins · 3 / 40'), findsOneWidget);
     expect(find.text('Keep going to unlock this reward'), findsNothing);
@@ -292,7 +290,6 @@ class _ProfilePinImageRepository implements IImageRepository {
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) async => Uint8List.fromList(kTransparentImage);
 

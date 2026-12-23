@@ -85,45 +85,6 @@ func (q *Queries) GetLikeByUserAndPin(ctx context.Context, arg GetLikeByUserAndP
 	return i, err
 }
 
-const listPinLikes = `-- name: ListPinLikes :many
-SELECT l.id, l.user_id, u.username, l.like_all
-FROM likes l JOIN users u ON u.id = l.user_id
-WHERE l.photo_id = $1 AND l.like_all = TRUE
-ORDER BY l.creation_date DESC
-`
-
-type ListPinLikesRow struct {
-	ID       pgtype.UUID `json:"id"`
-	UserID   pgtype.UUID `json:"user_id"`
-	Username pgtype.Text `json:"username"`
-	LikeAll  bool        `json:"like_all"`
-}
-
-func (q *Queries) ListPinLikes(ctx context.Context, photoID pgtype.UUID) ([]ListPinLikesRow, error) {
-	rows, err := q.db.Query(ctx, listPinLikes, photoID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListPinLikesRow
-	for rows.Next() {
-		var i ListPinLikesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Username,
-			&i.LikeAll,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listUserLikedPins = `-- name: ListUserLikedPins :many
 SELECT l.pin_id, l.photo_id, l.like_all
 FROM likes l

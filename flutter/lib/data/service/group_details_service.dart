@@ -7,7 +7,6 @@ import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Group metadata. Pins and images load separately from this state.
 class GroupDetailsState {
   const GroupDetailsState({required this.group});
   final GroupEntity? group;
@@ -18,10 +17,6 @@ class GroupDetailsState {
 
 final groupDetailsProvider = StreamProvider.autoDispose
     .family<GroupDetailsState, String>((ref, groupId) {
-      // A single-subscription controller buffers values until Riverpod
-      // attaches to the stream. The upstream listeners below can emit during
-      // provider construction, so a broadcast controller would drop the
-      // initial details state.
       final controller = StreamController<GroupDetailsState>();
       GroupEntity? group;
       var metadataReady = false;
@@ -54,8 +49,6 @@ final groupDetailsProvider = StreamProvider.autoDispose
       return controller.stream;
     });
 
-/// Every pin of a group, newest first. Reading this fetches all of them, so
-/// views that only show photos or a count use the paged gallery instead.
 final groupDetailsPinsProvider = Provider.autoDispose
     .family<AsyncValue<List<PinEntity>?>, String>((ref, groupId) {
       final pins = ref.watch(pinGroupServiceProvider(groupId));
@@ -69,24 +62,4 @@ final groupDetailsPinsProvider = Provider.autoDispose
         error: (error, stackTrace) =>
             AsyncError<List<PinEntity>?>(error, stackTrace),
       );
-    });
-
-/// Compatibility projection for consumers that only need the group entity.
-final groupDetailsReadyProvider = StreamProvider.autoDispose
-    .family<GroupEntity?, String>((ref, groupId) {
-      final controller = StreamController<GroupEntity?>();
-      ref.listen<AsyncValue<GroupDetailsState>>(groupDetailsProvider(groupId), (
-        _,
-        next,
-      ) {
-        next.when(
-          data: (details) => controller.add(details.group),
-          loading: () {},
-          error: controller.addError,
-        );
-      }, fireImmediately: true);
-      ref.onDispose(() {
-        unawaited(controller.close());
-      });
-      return controller.stream;
     });

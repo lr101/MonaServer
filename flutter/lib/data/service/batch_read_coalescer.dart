@@ -6,7 +6,6 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 
-/// The resource kinds supported by the authenticated batch-read endpoint.
 enum BatchReadKind {
   pinImage,
   pinImageThumbnail,
@@ -21,7 +20,6 @@ enum BatchReadKind {
   groupProgression,
 }
 
-/// A single, de-duplicatable resource read.
 class BatchReadKey {
   const BatchReadKey(this.kind, this.id);
 
@@ -50,28 +48,6 @@ BatchReadItemKindEnum batchItemKind(BatchReadKind kind) => switch (kind) {
   BatchReadKind.groupProgression => BatchReadItemKindEnum.groupProgression,
 };
 
-BatchReadResultKindEnum batchResultKind(BatchReadItemKindEnum kind) =>
-    switch (kind) {
-      BatchReadItemKindEnum.pinImage => BatchReadResultKindEnum.pinImage,
-      BatchReadItemKindEnum.pinImageThumbnail =>
-        BatchReadResultKindEnum.pinImageThumbnail,
-      BatchReadItemKindEnum.userImageSmall =>
-        BatchReadResultKindEnum.userImageSmall,
-      BatchReadItemKindEnum.userImage => BatchReadResultKindEnum.userImage,
-      BatchReadItemKindEnum.groupImageSmall =>
-        BatchReadResultKindEnum.groupImageSmall,
-      BatchReadItemKindEnum.groupImage => BatchReadResultKindEnum.groupImage,
-      BatchReadItemKindEnum.groupPinImage =>
-        BatchReadResultKindEnum.groupPinImage,
-      BatchReadItemKindEnum.user => BatchReadResultKindEnum.user,
-      BatchReadItemKindEnum.pinLikes => BatchReadResultKindEnum.pinLikes,
-      BatchReadItemKindEnum.userProgression =>
-        BatchReadResultKindEnum.userProgression,
-      BatchReadItemKindEnum.groupProgression =>
-        BatchReadResultKindEnum.groupProgression,
-      _ => throw ArgumentError.value(kind, 'kind'),
-    };
-
 BatchReadKind batchReadKind(BatchReadResultKindEnum kind) => switch (kind) {
   BatchReadResultKindEnum.pinImage => BatchReadKind.pinImage,
   BatchReadResultKindEnum.pinImageThumbnail => BatchReadKind.pinImageThumbnail,
@@ -91,7 +67,6 @@ typedef BatchReadTransport = Future<List<BatchReadResult>> Function(
   List<BatchReadItem> items,
 );
 
-/// Adapts the generated client to the small transport used by the coalescer.
 class BatchReadApiTransport {
   BatchReadApiTransport(this._api);
 
@@ -116,10 +91,6 @@ class BatchReadDisposedException implements Exception {
   const BatchReadDisposedException();
 }
 
-/// Identifies one authenticated client session.
-///
-/// User IDs alone are insufficient: logging out and back in as the same
-/// account must invalidate work started with the old token.
 class SessionIdentity {
   const SessionIdentity({
     required this.userId,
@@ -130,7 +101,6 @@ class SessionIdentity {
   final String? userId;
   final String? refreshToken;
 
-  /// Separates work from before and after a local data reset.
   final int epoch;
 
   @override
@@ -147,16 +117,13 @@ class SessionIdentity {
   String toString() => 'SessionIdentity(userId: $userId)';
 }
 
-/// Coalesces independent cache misses for the lifetime of one authenticated
-/// API client. Results deliberately are not cached here: each repository owns
-/// its own cache policy, including negative and stale-value behavior.
 class BatchReadCoalescer {
   BatchReadCoalescer({
-    required BatchReadTransport read,
+    required this._read,
     this.window = const Duration(milliseconds: 12),
     this.maxConcurrentBatches = 2,
     this.onResult,
-  }) : _read = read;
+  });
 
   static const maxItemsPerRequest = 100;
 
@@ -174,8 +141,9 @@ class BatchReadCoalescer {
   bool _disposed = false;
 
   Future<BatchReadResult> readKey(BatchReadKey key) {
-    if (_disposed)
+    if (_disposed) {
       return Future<BatchReadResult>.error(const BatchReadDisposedException());
+    }
     final existing = _requests[key];
     if (existing != null) return existing.future;
 
@@ -300,11 +268,7 @@ DateTime? _parseAmzDate(String value) {
   return DateTime.utc(year, month, day, hour, minute, second);
 }
 
-/// Parses S3 SigV4 (`X-Amz-Date` + `X-Amz-Expires`) or SigV2 (`Expires`)
-/// expiration timestamps from a presigned URL, or returns null when absent.
-///
-/// Scans the raw query string directly to avoid `Uri.tryParse` +
-/// `queryParameters` map allocations when registering hundreds of synced URLs.
+// External: S3 presigned URLs carry X-Amz-Date and X-Amz-Expires (SigV4) or Expires (SigV2).
 DateTime? presignedUrlExpiresAt(String url) {
   final queryStart = url.indexOf('?');
   if (queryStart < 0 || queryStart + 1 >= url.length) return null;
@@ -370,8 +334,6 @@ String _decodeQueryValue(String raw) {
   }
 }
 
-/// Returns true when [url] carries a presigned expiration timestamp that has
-/// already passed or is within [margin] of expiring.
 bool isPresignedUrlExpired(
   String url, {
   DateTime? now,
@@ -391,8 +353,6 @@ class _SuppliedImageUrl {
   final bool renewed;
 }
 
-/// A small LRU registry for short-lived URLs supplied with sync/list DTOs.
-/// It has no byte data and is disposed with the authenticated API session.
 class SuppliedImageUrlRegistry {
   SuppliedImageUrlRegistry({
     this.maxEntries = 1000,
@@ -412,7 +372,6 @@ class SuppliedImageUrlRegistry {
 
   Stream<BatchReadKey> get changes => _changes.stream;
 
-  /// Subscribes only to URL registrations matching [id] and one of [kinds].
   Stream<BatchReadKey> watchKeys(String id, Set<BatchReadKind> kinds) {
     late StreamController<BatchReadKey> controller;
     void onKey(BatchReadKey key) {
@@ -445,9 +404,6 @@ class SuppliedImageUrlRegistry {
     unawaited(_changes.close());
   }
 
-  /// Publishes new metadata URLs so mounted consumers can retry. Endpoint
-  /// results are already consumed by their requesting image load and pass
-  /// [notify] as false to avoid recursively retrying a failed download.
   void register(
     BatchReadKind kind,
     String id,
@@ -519,8 +475,6 @@ class SuppliedImageUrlRegistry {
     if (_urls[key]?.value == url) _urls.remove(key);
   }
 
-  /// Drops every cached original/update URL associated with pins whose group
-  /// access was revoked. Update keys use the `photo:<pinId>:<photoId>` form.
   void invalidatePinPhotos(Iterable<String> pinIds) {
     final ids = pinIds.toSet();
     if (ids.isEmpty) return;
@@ -544,8 +498,6 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
   final suppliedUrls = ref.watch(suppliedImageUrlRegistryProvider);
   final coalescer = BatchReadCoalescer(
     read: (items) {
-      // Widgets can rebuild while logout is still clearing local data. Those
-      // reads belong to no account and must not reach the protected endpoint.
       if (session.userId?.isNotEmpty != true) {
         return Future.error(const BatchReadDisposedException());
       }
@@ -561,18 +513,12 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
 final suppliedImageUrlRegistryProvider = Provider<SuppliedImageUrlRegistry>((
   ref,
 ) {
-  // A URL is an authenticated, short-lived credential. Rebuild the registry
-  // whenever the account session changes so it cannot cross account bounds.
   watchSession(ref);
   final registry = SuppliedImageUrlRegistry();
   ref.onDispose(registry.dispose);
   return registry;
 });
 
-/// Watches the authenticated session and safely falls back to the user ID in
-/// lightweight provider tests that omit application bootstrap. The watched
-/// global provider makes production providers rebuild when a token rotates for
-/// the same account.
 SessionIdentity watchSession(Ref ref) {
   try {
     final data = ref.watch(
@@ -601,10 +547,6 @@ SessionIdentity watchSession(Ref ref) {
   }
 }
 
-/// Captures the session that started a background cache operation. A few
-/// lightweight provider tests intentionally omit the application bootstrap
-/// override for [globalDataOnceProvider], so this helper tolerates an
-/// unavailable global provider while remaining strict in a running app.
 SessionIdentity captureSession(Ref ref) {
   try {
     final data = ref.read(globalDataServiceProvider);
@@ -635,8 +577,6 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
         data.sessionEpoch == capturedSession.epoch;
   } catch (_) {
     try {
-      // An isolated test can provide only userIdProvider. There is no token
-      // generation to compare in that mode, so retain the account guard.
       return capturedSession.refreshToken == null &&
           ref.read(userIdProvider) == capturedSession.userId;
     } catch (_) {
@@ -645,33 +585,17 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
   }
 }
 
-/// Compatibility helpers for consumers that only need an account ID. New
-/// background work must use [captureSession] and [isCurrentSession].
 String? captureSessionUserId(Ref ref) => captureSession(ref).userId;
-
-bool isCurrentSessionUser(Ref ref, String? capturedUserId) {
-  if (!ref.mounted) return false;
-  if (capturedUserId == null) return true;
-  try {
-    return ref.read(userIdProvider) == capturedUserId;
-  } catch (_) {
-    return true;
-  }
-}
 
 void registerPinImageUrl(Object reader, PinWithOptionalImageDto pin) {
   if (pin.image == null || pin.image!.isEmpty) return;
   final registry = _readSuppliedImageUrlRegistry(reader);
   if (registry == null) {
-    // The application supplies globalDataOnce during bootstrap. Keep model
-    // hydration usable in isolated service tests that intentionally omit it.
     return;
   }
   registry.register(BatchReadKind.pinImage, pin.id, pin.image);
 }
 
-/// Original photographs use pin cache keys, while later photos use their own
-/// photo keys. Profile photo histories can supply URLs without a feed read.
 void registerOriginalPinPhotoImageUrls(
   Object reader,
   String pinId,

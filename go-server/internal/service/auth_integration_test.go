@@ -61,14 +61,13 @@ func setup(t *testing.T) *Auth {
 		t.Fatalf("pool: %v", err)
 	}
 	t.Cleanup(pool.Close)
-	// reset users/refresh tables between tests
 	if _, err := pool.Exec(context.Background(), `TRUNCATE TABLE refresh_token, users CASCADE`); err != nil {
 		t.Fatalf("truncate: %v", err)
 	}
 	q := db.New(pool)
 	tok := token.NewHelper("test-secret", time.Minute)
 	cfg := &config.Config{MaxLoginAttempts: 5, RefreshTokenExpiry: time.Hour}
-	return NewAuth(q, tok, cfg)
+	return NewAuth(q, tok, cfg, nil)
 }
 
 func TestAuthSignupLoginRefresh(t *testing.T) {
@@ -83,12 +82,10 @@ func TestAuthSignupLoginRefresh(t *testing.T) {
 		t.Fatal("empty tokens")
 	}
 
-	// duplicate username -> conflict
 	if _, err := svc.Signup(ctx, "alice", "pw", nil); err == nil {
 		t.Fatal("expected duplicate username error")
 	}
 
-	// login
 	lp, err := svc.Login(ctx, "alice", "pw12345")
 	if err != nil {
 		t.Fatalf("login: %v", err)
@@ -97,12 +94,10 @@ func TestAuthSignupLoginRefresh(t *testing.T) {
 		t.Fatalf("user id mismatch: %v vs %v", lp.UserID, pair.UserID)
 	}
 
-	// wrong password
 	if _, err := svc.Login(ctx, "alice", "bad"); err == nil {
 		t.Fatal("expected wrong password error")
 	}
 
-	// refresh
 	rp, err := svc.Refresh(ctx, pair.RefreshToken, pair.UserID)
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
@@ -111,7 +106,6 @@ func TestAuthSignupLoginRefresh(t *testing.T) {
 		t.Fatalf("refresh user id mismatch")
 	}
 
-	// GetUsername works for JWT middleware path
 	name, err := svc.GetUsername(ctx, pair.UserID)
 	if err != nil {
 		t.Fatalf("getusername: %v", err)
@@ -134,7 +128,7 @@ func TestRefreshTokenSurvivesEphemeralAccessKeyRotation(t *testing.T) {
 	cfg := &config.Config{MaxLoginAttempts: 5, RefreshTokenExpiry: time.Hour}
 	ctx := context.Background()
 
-	beforeRestart := NewAuth(q, oldKey, cfg)
+	beforeRestart := NewAuth(q, oldKey, cfg, nil)
 	pair, err := beforeRestart.Signup(ctx, "key_rotation_user", "pw12345", nil)
 	if err != nil {
 		t.Fatalf("signup: %v", err)
@@ -143,7 +137,7 @@ func TestRefreshTokenSurvivesEphemeralAccessKeyRotation(t *testing.T) {
 		t.Fatal("new signing key accepted an access token from before restart")
 	}
 
-	afterRestart := NewAuth(q, newKey, cfg)
+	afterRestart := NewAuth(q, newKey, cfg, nil)
 	refreshed, err := afterRestart.Refresh(ctx, pair.RefreshToken, pair.UserID)
 	if err != nil {
 		t.Fatalf("refresh with rotated access key: %v", err)

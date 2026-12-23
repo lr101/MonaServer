@@ -1,9 +1,3 @@
--- Additive storage queries for web administration and email-link auth.
--- Callers use the db.Queries facade below these generated methods so service
--- code does not duplicate SQL or accidentally escape a caller transaction.
-
--- Canonical email claims -----------------------------------------------------
-
 -- name: BackfillEmailLoginClaims :exec
 INSERT INTO email_login_claims
     (canonical_email, owner_user_id, state, is_ambiguous, blocked_reason)
@@ -71,11 +65,6 @@ WHERE lower(btrim(email)) = $1
   AND is_deleted = FALSE
 ORDER BY id;
 
--- name: DeleteEmailLoginClaim :exec
-DELETE FROM email_login_claims WHERE canonical_email = $1;
-
--- User security state --------------------------------------------------------
-
 -- name: GetUserSecurityState :one
 SELECT id, email, email_confirmed, account_activated, is_deleted, auth_generation, security_state,
        password_disabled, password_reset_required, compromised_at
@@ -105,9 +94,6 @@ SET security_state = $2,
     update_date = now()
 WHERE id = $1;
 
--- Soft deletion is a containment boundary.  It advances the generation only
--- once, clears legacy action URLs/codes, and disables password use while the
--- caller holds the user row lock.
 -- name: ContainUser :one
 UPDATE users
 SET is_deleted = TRUE,
@@ -136,8 +122,6 @@ SET security_state = 'normal',
     update_date = now()
 WHERE id = $1;
 
--- Action tokens -------------------------------------------------------------
-
 -- name: CreateAccountActionToken :exec
 INSERT INTO account_action_tokens
     (id, token_hash, purpose, account_id, email_binding, auth_generation, expires_at,
@@ -163,9 +147,6 @@ FROM account_action_tokens
 WHERE token_hash = $1
 FOR UPDATE;
 
--- The update is the single-use boundary.  Concurrent redemptions can both
--- read a token, but only one can satisfy consumed_at/revoked_at being NULL.
--- Purpose and expiry are checked here as well as in the service.
 -- name: ConsumeAccountActionToken :one
 UPDATE account_action_tokens
 SET consumed_at = now(), updated_at = now()
@@ -184,22 +165,6 @@ WHERE account_id = $1
   AND ($2::text = '' OR purpose = $2)
   AND consumed_at IS NULL
   AND revoked_at IS NULL;
-
--- name: RevokeAccountActionTokensExcept :exec
-UPDATE account_action_tokens
-SET revoked_at = COALESCE(revoked_at, now()), updated_at = now()
-WHERE account_id = $1
-  AND ($2::uuid IS NULL OR id <> $2)
-  AND consumed_at IS NULL
-  AND revoked_at IS NULL;
-
--- name: DeleteExpiredAccountActionTokens :exec
-DELETE FROM account_action_tokens
-WHERE expires_at < $1
-   OR (consumed_at IS NOT NULL AND consumed_at < $2)
-   OR (revoked_at IS NOT NULL AND revoked_at < $2);
-
--- Delivery attempts ---------------------------------------------------------
 
 -- name: CreateDeliveryAttempt :exec
 INSERT INTO delivery_attempts
@@ -226,10 +191,6 @@ SET status = $2,
     updated_at = now()
 WHERE id = $1;
 
--- Clear the short-lived delivery secret only once the attempt is terminal or
--- its encrypted payload has expired.  The status/expiry predicate is part of
--- the same UPDATE, so a retryable outcome cannot clear its payload by racing
--- a cleanup call.
 -- name: ClearDeliveryAttemptPayload :one
 UPDATE delivery_attempts
 SET encrypted_payload = NULL,
@@ -242,26 +203,6 @@ WHERE id = $1
       OR (payload_expires_at IS NOT NULL AND payload_expires_at <= $2)
   )
 RETURNING id;
-
--- name: ClearExpiredDeliveryPayloads :exec
-UPDATE delivery_attempts
-SET encrypted_payload = NULL, delivery_key_id = NULL, updated_at = now()
-WHERE payload_expires_at < $1 OR accepted_at < $2;
-
--- Admin membership and bootstrap -------------------------------------------
-
--- The singleton claim serializes competing environment bootstraps. A prior
--- explicit operator enrollment marks the deployment claimed too.
--- name: ClaimAdminBootstrap :one
-INSERT INTO admin_bootstrap_claims (singleton)
-SELECT TRUE WHERE NOT EXISTS (SELECT 1 FROM admin_memberships)
-ON CONFLICT DO NOTHING
-RETURNING singleton;
-
--- name: MarkAdminBootstrapClaimed :exec
-INSERT INTO admin_bootstrap_claims (singleton)
-VALUES (TRUE)
-ON CONFLICT DO NOTHING;
 
 -- name: GetAdminMembership :one
 SELECT id, user_id, permissions, active, totp_secret_ciphertext, totp_key_id,
@@ -288,128 +229,15 @@ UPDATE admin_memberships
 SET active = FALSE, revoked_at = COALESCE(revoked_at, now()), updated_at = now()
 WHERE user_id = $1;
 
--- name: CreateAdminSession :exec
-INSERT INTO admin_sessions
-    (id, session_hash, user_id, csrf_hash, state, auth_generation, issued_at,
-     last_seen_at, idle_expires_at, absolute_expires_at, recent_mfa_at,
-     recent_mfa_action, revoked_at)
-VALUES ($1, $2, $3, $4, $5, $6, now(), now(), $7, $8, $9, $10, NULL);
-
--- name: GetAdminSessionByHash :one
-SELECT id, session_hash, user_id, csrf_hash, state, auth_generation, issued_at,
-       last_seen_at, idle_expires_at, absolute_expires_at, recent_mfa_at,
-       recent_mfa_action, revoked_at
-FROM admin_sessions
-WHERE session_hash = $1;
-
--- name: TouchAdminSession :exec
-UPDATE admin_sessions
-SET last_seen_at = now(), idle_expires_at = LEAST($2, absolute_expires_at)
-WHERE session_hash = $1
-  AND revoked_at IS NULL
-  AND state = 'authenticated'
-  AND idle_expires_at > now()
-  AND absolute_expires_at > now();
-
--- name: RotateAdminSessionCSRF :exec
-UPDATE admin_sessions
-SET csrf_hash = $2,
-    recent_mfa_at = COALESCE($3, recent_mfa_at),
-    recent_mfa_action = COALESCE($4, recent_mfa_action),
-    last_seen_at = now()
-WHERE id = $1 AND revoked_at IS NULL;
-
--- name: RevokeAdminSession :exec
-UPDATE admin_sessions
-SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
-WHERE id = $1;
-
 -- name: RevokeAdminSessionsForUser :exec
 UPDATE admin_sessions
 SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
 WHERE user_id = $1 AND revoked_at IS NULL;
 
--- name: RevokeExpiredAdminSessions :exec
-UPDATE admin_sessions
-SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
-WHERE revoked_at IS NULL
-  AND (idle_expires_at <= $1 OR absolute_expires_at <= $1);
-
--- Login challenges are one-use and account-generation bound.
--- name: CreateAdminLoginChallenge :exec
-INSERT INTO admin_login_challenges
-    (id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-     expires_at, consumed_at, revoked_at, created_at)
-VALUES ($1, $2, $3, $4, 0, $5, $6, NULL, NULL, now());
-
--- name: GetAdminLoginChallenge :one
-SELECT id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-       expires_at, consumed_at, revoked_at, created_at
-FROM admin_login_challenges
-WHERE id = $1;
-
--- name: LockAdminLoginChallenge :one
-SELECT id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-       expires_at, consumed_at, revoked_at, created_at
-FROM admin_login_challenges
-WHERE id = $1
-FOR UPDATE;
-
--- name: ConsumeAdminLoginChallenge :one
-UPDATE admin_login_challenges
-SET consumed_at = now()
-WHERE id = $1
-  AND consumed_at IS NULL
-  AND revoked_at IS NULL
-  AND expires_at > $2
-RETURNING id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-          expires_at, consumed_at, revoked_at, created_at;
-
--- name: IncrementAdminChallengeFailure :one
-UPDATE admin_login_challenges
-SET failed_attempts = failed_attempts + 1
-WHERE id = $1 AND consumed_at IS NULL AND revoked_at IS NULL
-RETURNING failed_attempts;
-
 -- name: RevokeAdminLoginChallengesForUser :exec
 UPDATE admin_login_challenges
 SET revoked_at = COALESCE(revoked_at, now())
 WHERE user_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL;
-
--- name: GetAdminMFAReplayCounter :one
-SELECT session_id, last_counter, updated_at
-FROM admin_mfa_replay_counters
-WHERE session_id = $1;
-
--- name: AdvanceAdminMFAReplayCounter :one
-INSERT INTO admin_mfa_replay_counters (session_id, last_counter, updated_at)
-VALUES ($1, $2, now())
-ON CONFLICT (session_id) DO UPDATE
-SET last_counter = EXCLUDED.last_counter, updated_at = now()
-WHERE admin_mfa_replay_counters.last_counter < EXCLUDED.last_counter
-RETURNING session_id, last_counter, updated_at;
-
--- The replay scope is membership/user enrollment scoped and therefore shared
--- by all authenticated browser sessions for the operator.
--- name: GetAdminMFAReplayScope :one
-SELECT membership_id, user_id, last_counter, updated_at
-FROM admin_mfa_replay_scopes
-WHERE membership_id = $1 AND user_id = $2;
-
--- name: AdvanceAdminMFAReplayScope :one
-INSERT INTO admin_mfa_replay_scopes (membership_id, user_id, last_counter, updated_at)
-VALUES ($1, $2, $3, now())
-ON CONFLICT (membership_id) DO UPDATE
-SET last_counter = EXCLUDED.last_counter, updated_at = now()
-WHERE admin_mfa_replay_scopes.user_id = EXCLUDED.user_id
-  AND admin_mfa_replay_scopes.last_counter < EXCLUDED.last_counter
-RETURNING membership_id, user_id, last_counter, updated_at;
-
--- name: ResetAdminMFAReplayScope :exec
-DELETE FROM admin_mfa_replay_scopes
-WHERE membership_id = $1 AND user_id = $2;
-
--- Security incidents and append-only audit ---------------------------------
 
 -- name: CreateSecurityIncident :exec
 INSERT INTO security_incidents
@@ -437,11 +265,6 @@ WHERE ($1::timestamptz IS NULL OR created_at < $1)
 ORDER BY created_at DESC, id DESC
 LIMIT $2;
 
--- Reports -------------------------------------------------------------------
-
--- Report submissions and account deletion use the same transaction-scoped
--- advisory lock. This keeps the target row and report insert in one ordered
--- critical section even when a hard delete removes the user row.
 -- name: LockReportTarget :exec
 SELECT pg_advisory_xact_lock(hashtextextended('report-target:' || $1::text, 0));
 
@@ -455,9 +278,6 @@ RETURNING id, reporter_user_id, target_id, target_kind, target_name, target_dele
           body, legacy_text, status, assignee_user_id, revision, request_id,
           created_at, updated_at, resolved_at;
 
--- InsertReport reports whether this transaction won a request-key race. A
--- losing insert returns no row, allowing the caller to replay the committed
--- row without consuming quota or writing another audit event.
 -- name: InsertReport :one
 INSERT INTO reports
     (id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
@@ -502,16 +322,6 @@ WHERE ($1::text = '' OR status = $1)
 ORDER BY created_at DESC, id DESC
 LIMIT $5;
 
--- name: ListReports :many
-SELECT id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
-       body, legacy_text, status, assignee_user_id, revision, request_id,
-       created_at, updated_at, resolved_at
-FROM reports
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::timestamptz IS NULL OR created_at < $2)
-ORDER BY created_at DESC, id DESC
-LIMIT $3;
-
 -- name: UpdateReportIfRevision :one
 UPDATE reports
 SET status = CASE WHEN $2 = '' THEN status ELSE $2 END,
@@ -547,333 +357,18 @@ WHERE report_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $4;
 
--- Audience snapshots --------------------------------------------------------
-
--- Acquire this lock in a statement before reading the current ordinal.  A
--- separate statement is required under PostgreSQL READ COMMITTED: a waiting
--- SELECT FOR UPDATE does not refresh the aggregate's statement snapshot.
+-- External: under READ COMMITTED a waiting FOR UPDATE does not refresh the aggregate's snapshot, so lock in an earlier statement.
 -- name: LockAudienceSnapshot :one
 SELECT id
 FROM audience_snapshots
 WHERE id = $1
 FOR UPDATE;
 
--- name: CreateAudienceSnapshot :exec
-INSERT INTO audience_snapshots
-    (id, actor_id, resource, action, payload_hash, filter, status,
-     account_count, eligible_count, device_count, exclusion_count,
-     expires_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0, 0, 0, $8, now(), now());
-
--- name: GetAudienceSnapshot :one
-SELECT id, actor_id, resource, action, payload_hash, filter, status,
-       account_count, eligible_count, device_count, exclusion_count,
-       expires_at, created_at, updated_at
-FROM audience_snapshots
-WHERE id = $1;
-
--- name: UpdateAudienceSnapshotCounts :exec
-UPDATE audience_snapshots
-SET status = $2,
-    account_count = $3,
-    eligible_count = $4,
-    device_count = $5,
-    exclusion_count = $6,
-    updated_at = now()
-WHERE id = $1;
-
 -- name: AddAudienceSnapshotMember :exec
 INSERT INTO audience_snapshot_members
     (snapshot_id, ordinal, resource_id, eligible, exclusion_code, created_at)
 VALUES ($1, $2, $3, $4, $5, now())
 ON CONFLICT (snapshot_id, resource_id) DO NOTHING;
-
--- Append members under the snapshot row lock so separate materializer batches
--- cannot reuse ordinals.  The caller order is retained via WITH ORDINALITY;
--- duplicate IDs in one batch are ignored without changing existing members.
--- name: AppendAudienceSnapshotMembers :exec
-WITH snapshot_lock AS (
-    SELECT id
-    FROM audience_snapshots
-    WHERE id = $1
-    FOR UPDATE
-), input AS (
-    SELECT DISTINCT ON (resource_id) resource_id, input_ordinal
-    FROM unnest($2::uuid[]) WITH ORDINALITY AS values(resource_id, input_ordinal)
-    ORDER BY resource_id, input_ordinal
-), new_members AS (
-    SELECT i.resource_id,
-           row_number() OVER (ORDER BY i.input_ordinal) - 1 AS offset_ordinal
-    FROM input i
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM audience_snapshot_members existing
-        WHERE existing.snapshot_id = $1 AND existing.resource_id = i.resource_id
-    )
-), base AS (
-    SELECT COALESCE(MAX(ordinal) + 1, 0) AS ordinal
-    FROM audience_snapshot_members
-    WHERE snapshot_id = $1
-      AND EXISTS (SELECT 1 FROM snapshot_lock)
-)
-INSERT INTO audience_snapshot_members
-    (snapshot_id, ordinal, resource_id, eligible, exclusion_code, created_at)
-SELECT $1, base.ordinal + new_members.offset_ordinal, new_members.resource_id,
-       TRUE, NULL, now()
-FROM base
-JOIN new_members ON TRUE
-ON CONFLICT (snapshot_id, resource_id) DO NOTHING;
-
--- name: ListAudienceSnapshotMembers :many
-SELECT snapshot_id, ordinal, resource_id, eligible, exclusion_code, created_at
-FROM audience_snapshot_members
-WHERE snapshot_id = $1
-  AND ($2::bigint < 0 OR ordinal > $2)
-ORDER BY ordinal ASC, resource_id ASC
-LIMIT $3;
-
--- name: CountAudienceSnapshotMembers :one
-SELECT count(*)::bigint AS total,
-       count(*) FILTER (WHERE eligible)::bigint AS eligible,
-       count(*) FILTER (WHERE NOT eligible)::bigint AS excluded
-FROM audience_snapshot_members
-WHERE snapshot_id = $1;
-
--- name: DeleteExpiredAudienceSnapshots :exec
-DELETE FROM audience_snapshots WHERE expires_at < $1;
-
--- Admin jobs and recipient items --------------------------------------------
-
--- name: CreateAdminJob :one
-INSERT INTO admin_jobs
-    (id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-     account_count, eligible_count, device_count, reason, recent_mfa_at,
-     recent_mfa_action, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12, now(), now())
-ON CONFLICT (idempotency_key) DO UPDATE SET id = admin_jobs.id
-RETURNING id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-          account_count, eligible_count, device_count, completed_count, failed_count,
-          reason, created_at, updated_at, started_at, completed_at,
-          recent_mfa_at, recent_mfa_action;
-
--- name: GetAdminJob :one
-SELECT id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-       account_count, eligible_count, device_count, completed_count, failed_count,
-       reason, created_at, updated_at, started_at, completed_at,
-       recent_mfa_at, recent_mfa_action
-FROM admin_jobs
-WHERE id = $1;
-
--- name: ListAdminJobs :many
-SELECT id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-       account_count, eligible_count, device_count, completed_count, failed_count,
-       reason, created_at, updated_at, started_at, completed_at,
-       recent_mfa_at, recent_mfa_action
-FROM admin_jobs
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::timestamptz IS NULL OR created_at < $2)
-ORDER BY created_at DESC, id DESC
-LIMIT $3;
-
--- name: UpdateAdminJobProgress :exec
-UPDATE admin_jobs
-SET status = $2,
-    completed_count = $3,
-    failed_count = $4,
-    updated_at = now(),
-    started_at = COALESCE(started_at, CASE WHEN $2 = 'running' THEN now() ELSE started_at END),
-    completed_at = CASE WHEN $2 IN ('completed', 'completed_with_errors', 'cancelled') THEN now() ELSE completed_at END
-WHERE id = $1;
-
--- name: AddAdminJobItem :exec
-INSERT INTO admin_job_items
-    (id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-     attempt_count, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 0, now(), now())
-ON CONFLICT DO NOTHING;
-
--- name: GetAdminJobItem :one
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-       attempt_count, lease_owner, lease_token, lease_until, completed_at,
-       created_at, updated_at
-FROM admin_job_items
-WHERE id = $1;
-
--- name: ListAdminJobItems :many
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-       attempt_count, lease_owner, lease_token, lease_until, completed_at,
-       created_at, updated_at
-FROM admin_job_items
-WHERE job_id = $1
-  AND ($2::timestamptz IS NULL OR created_at < $2)
-ORDER BY created_at ASC, id ASC
-LIMIT $3;
-
--- name: ClaimAdminJobItems :many
-WITH candidates AS (
-    SELECT id
-    FROM admin_job_items
-    WHERE admin_job_items.job_id = $1
-      AND admin_job_items.outcome IN ('queued', 'unknown_delivery')
-      AND (admin_job_items.lease_until IS NULL OR admin_job_items.lease_until <= clock_timestamp())
-    ORDER BY admin_job_items.created_at ASC, admin_job_items.id ASC
-    FOR UPDATE SKIP LOCKED
-    LIMIT $2
-), claimed AS (
-    UPDATE admin_job_items i
-    SET lease_owner = $3, lease_token = uuid_generate_v4(),
-        lease_until = clock_timestamp() + make_interval(secs => $4::double precision),
-        attempt_count = attempt_count + 1, updated_at = now()
-    FROM candidates c
-    WHERE i.id = c.id
-    RETURNING i.id, i.job_id, i.target_id, i.device_id, i.outcome, i.error_code,
-              i.provider_reference, i.attempt_count, i.lease_owner, i.lease_token,
-              i.lease_until, i.completed_at, i.created_at, i.updated_at
-)
-SELECT * FROM claimed ORDER BY created_at ASC, id ASC;
-
--- Claim one requested item for the T07 action boundary.  The candidate row
--- lock and lease transition are one statement.  A targeted claim waits for an
--- in-flight row transition, then rechecks eligibility, so a concurrent worker
--- either observes no claimable row or receives a fresh owner/token pair.  The
--- token returned here is the acknowledgement fence for this lease attempt.
--- name: ClaimJobItem :one
-WITH locked AS (
-    SELECT i.id
-    FROM admin_job_items i
-    WHERE i.id = $1
-      AND i.job_id = $2
-    FOR UPDATE
-), claimed AS (
-    UPDATE admin_job_items i
-    SET lease_owner = $3,
-        lease_token = uuid_generate_v4(),
-        lease_until = clock_timestamp() + make_interval(secs => $4::double precision),
-        attempt_count = attempt_count + 1,
-        updated_at = now()
-    WHERE i.id = $1
-      AND EXISTS (SELECT 1 FROM locked)
-      AND i.outcome IN ('queued', 'unknown_delivery')
-      AND (i.lease_until IS NULL OR i.lease_until <= clock_timestamp())
-    RETURNING i.id, i.job_id, i.target_id, i.device_id, i.outcome, i.error_code,
-              i.provider_reference, i.attempt_count, i.lease_owner, i.lease_token,
-              i.lease_until, i.completed_at, i.created_at, i.updated_at
-)
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-       attempt_count, lease_owner, lease_token, lease_until, completed_at,
-       created_at, updated_at
-FROM claimed;
-
--- name: FinishAdminJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = $2::varchar, error_code = $3, provider_reference = $4,
-    completed_at = CASE WHEN $2::varchar IN ('skipped', 'secured', 'provider_accepted', 'failed') THEN now() ELSE completed_at END,
-    lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $5
-  AND item.lease_token = $6
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id;
-
--- Finish, heartbeat, and retry acknowledgement all carry the worker and the
--- exact token returned by ClaimJobItem.  A reclaimed row has a different
--- token, so an old worker's rows-affected result is zero even if it races the
--- current owner.
--- name: FinishJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = $4::varchar, error_code = $5, provider_reference = $6,
-    completed_at = CASE WHEN $4::varchar IN ('skipped', 'secured', 'provider_accepted', 'failed') THEN now() ELSE completed_at END,
-    lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id;
-
--- name: ExtendAdminJobItemLease :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision), updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id, item.lease_until;
-
--- name: HeartbeatJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision), updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id, item.lease_until;
-
--- name: ReleaseAdminJobItemLease :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = 'unknown_delivery', lease_owner = NULL, lease_token = NULL,
-    lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id;
-
--- Retry acceptance returns the item to the retryable outcome only for the
--- current lease owner.  The token check fences a stale worker from changing
--- the outcome after another worker has reclaimed the item.
--- name: RetryJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = 'unknown_delivery', lease_owner = NULL, lease_token = NULL,
-    lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id;
-
--- Durable jobs and outbox leases -------------------------------------------
 
 -- name: CreateDurableJob :exec
 INSERT INTO durable_jobs
@@ -889,8 +384,6 @@ SELECT id, kind, idempotency_key, payload, priority, status, available_at,
 FROM durable_jobs
 WHERE id = $1;
 
--- Expired running leases are made claimable in the same statement that claims
--- work.  A fresh lease token makes an old worker's acknowledgement harmless.
 -- name: ClaimDurableJobs :many
 WITH candidates AS (
     SELECT id
@@ -915,10 +408,6 @@ WITH candidates AS (
 )
 SELECT * FROM claimed ORDER BY priority DESC, available_at ASC, created_at ASC, id ASC;
 
--- Claiming with a kind allowlist keeps queue-family isolation in the same
--- SELECT ... FOR UPDATE SKIP LOCKED statement as the lease transition.  A
--- worker therefore never claims a row it will later release because it does
--- not own that kind.
 -- name: ClaimDurableJobsByKinds :many
 WITH candidates AS (
     SELECT id
@@ -997,99 +486,6 @@ WHERE job.id = $1
   AND job.lease_until > clock_timestamp()
 RETURNING job.id;
 
--- name: CreateOutboxEvent :exec
-INSERT INTO outbox_events
-    (id, topic, aggregate_id, idempotency_key, payload, status, available_at,
-     attempt_count, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, 'pending', $6, 0, now(), now())
-ON CONFLICT (idempotency_key) DO NOTHING;
-
--- name: GetOutboxEvent :one
-SELECT id, topic, aggregate_id, idempotency_key, payload, status, available_at,
-       attempt_count, lease_owner, lease_token, lease_until, accepted_at,
-       created_at, updated_at
-FROM outbox_events
-WHERE id = $1;
-
--- name: ClaimOutboxEvents :many
-WITH candidates AS (
-    SELECT id
-    FROM outbox_events
-    WHERE (status = 'pending' OR (status = 'running' AND lease_until <= clock_timestamp()))
-      AND available_at <= now()
-    ORDER BY available_at ASC, created_at ASC, id ASC
-    FOR UPDATE SKIP LOCKED
-    LIMIT $1
-), claimed AS (
-    UPDATE outbox_events e
-    SET status = 'running', lease_owner = $2, lease_token = uuid_generate_v4(),
-        lease_until = clock_timestamp() + make_interval(secs => $3::double precision), attempt_count = attempt_count + 1,
-        updated_at = now()
-    FROM candidates c
-    WHERE e.id = c.id
-    RETURNING e.id, e.topic, e.aggregate_id, e.idempotency_key, e.payload, e.status,
-              e.available_at, e.attempt_count, e.lease_owner, e.lease_token,
-              e.lease_until, e.accepted_at, e.created_at, e.updated_at
-)
-SELECT * FROM claimed ORDER BY available_at ASC, created_at ASC, id ASC;
-
--- name: FinishOutboxEvent :one
-WITH locked AS (
-    SELECT event.id
-    FROM outbox_events AS event
-    WHERE event.id = $1
-    FOR UPDATE
-)
-UPDATE outbox_events AS event
-SET status = $4::varchar, accepted_at = CASE WHEN $4::varchar = 'accepted' THEN now() ELSE accepted_at END,
-    lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE event.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND event.status = 'running'
-  AND event.lease_owner = $2
-  AND event.lease_token = $3
-  AND event.lease_until > clock_timestamp()
-RETURNING event.id;
-
--- name: ExtendOutboxEventLease :one
-WITH locked AS (
-    SELECT event.id
-    FROM outbox_events AS event
-    WHERE event.id = $1
-    FOR UPDATE
-)
-UPDATE outbox_events AS event
-SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision), updated_at = now()
-WHERE event.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND event.status = 'running'
-  AND event.lease_owner = $2
-  AND event.lease_token = $3
-  AND event.lease_until > clock_timestamp()
-RETURNING event.id, event.lease_until;
-
--- name: ReleaseOutboxEventLease :one
-WITH locked AS (
-    SELECT event.id
-    FROM outbox_events AS event
-    WHERE event.id = $1
-    FOR UPDATE
-)
-UPDATE outbox_events AS event
-SET status = 'pending', available_at = $4, lease_owner = NULL,
-    lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE event.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND event.status = 'running'
-  AND event.lease_owner = $2
-  AND event.lease_token = $3
-  AND event.lease_until > clock_timestamp()
-RETURNING event.id;
-
--- Shared HMAC-keyed quotas --------------------------------------------------
-
--- Advisory locking is scoped to the logical scope/window, so current and
--- previous HMAC key rows cannot bypass one another during key rotation.
 -- name: LockRateLimitWindow :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2::text, 0));
 
@@ -1109,35 +505,6 @@ SET hit_count = rate_limit_buckets.hit_count + EXCLUDED.hit_count,
     key_id = EXCLUDED.key_id, window_end = EXCLUDED.window_end, updated_at = now()
 RETURNING scope, identifier_hmac, key_id, window_start, window_end, hit_count, updated_at;
 
--- name: PurgeRateLimitBuckets :exec
-DELETE FROM rate_limit_buckets
-WHERE window_end < $1;
-
--- Devices and communication preferences -----------------------------------
-
--- name: UpsertDeviceRegistration :one
-INSERT INTO device_registrations
-    (id, user_id, provider, device_token, token_hash, enabled, last_seen_at,
-     created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now())
-ON CONFLICT (user_id, provider, device_token) DO UPDATE
-SET token_hash = EXCLUDED.token_hash, enabled = EXCLUDED.enabled,
-    last_seen_at = now(), updated_at = now()
-RETURNING id, user_id, provider, device_token, token_hash, enabled,
-          last_seen_at, created_at, updated_at;
-
--- name: ListDeviceRegistrations :many
-SELECT id, user_id, provider, device_token, token_hash, enabled, last_seen_at,
-       created_at, updated_at
-FROM device_registrations
-WHERE user_id = $1 AND enabled = TRUE
-ORDER BY updated_at DESC, id DESC;
-
--- name: DisableDeviceRegistration :exec
-UPDATE device_registrations
-SET enabled = FALSE, updated_at = now()
-WHERE id = $1 AND user_id = $2;
-
 -- name: GetCommunicationPreferences :one
 SELECT user_id, security_email_enabled, general_email_enabled, push_enabled, updated_at
 FROM communication_preferences
@@ -1153,11 +520,6 @@ SET security_email_enabled = EXCLUDED.security_email_enabled,
     push_enabled = EXCLUDED.push_enabled, updated_at = now()
 RETURNING user_id, security_email_enabled, general_email_enabled, push_enabled, updated_at;
 
--- Retention and account cleanup --------------------------------------------
-
--- Keep incident and audit rows (their IDs and operational summaries are not
--- account-owned secrets), while removing credentials, delivery payloads,
--- sessions, devices and preferences for a physically deleted account.
 -- name: PurgeDeletedAccountData :exec
 WITH deleted AS (
     SELECT u.id FROM users u WHERE u.id = $1 AND u.is_deleted = TRUE
@@ -1180,6 +542,3 @@ WITH deleted AS (
     RETURNING t.id
 )
 SELECT 1;
-
--- name: PurgeExpiredAdminChallenges :exec
-DELETE FROM admin_login_challenges WHERE expires_at < $1 OR consumed_at < $2 OR revoked_at < $2;

@@ -16,13 +16,13 @@ import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_s
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/map_top_bar.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' hide Path;
+import 'package:material_ui/material_ui.dart';
 
 class _ClusterPreviewSelection {
   const _ClusterPreviewSelection({
@@ -148,7 +148,6 @@ class _MapHomeState extends ConsumerState<MapHome>
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // "Show on map" may have requested a pin before this page was built.
       final pending = ref.read(mapFocusPinProvider);
       if (pending != null) {
         _focusPin(pending);
@@ -158,8 +157,6 @@ class _MapHomeState extends ConsumerState<MapHome>
     });
   }
 
-  /// Incremented whenever the camera target changes for a reason that must not
-  /// be overridden by a slower, earlier location request.
   int _cameraRequest = 0;
 
   void _focusPin(PinEntity pin) {
@@ -403,7 +400,6 @@ class _MapHomeState extends ConsumerState<MapHome>
                                               imageUrl: selectedPin.photoUrl,
                                               blurhash:
                                                   selectedPin.imageBlurhash,
-                                              fit: BoxFit.cover,
                                               alignment: Alignment.center,
                                             ),
                                           ),
@@ -568,10 +564,10 @@ class _MapHomeState extends ConsumerState<MapHome>
           child: RepaintBoundary(
             child: Padding(
               padding: EdgeInsets.fromLTRB(16, hasDock ? 8 : 16, 16, 0),
-              child: Column(
+              child: const Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   MapTopBar(),
                   SizedBox(height: 8),
                   JoinGroupHintOverlay(),
@@ -580,8 +576,6 @@ class _MapHomeState extends ConsumerState<MapHome>
             ),
           ),
         ),
-        // Keep RankingSlidingPanel mounted across pin selection/deselection so
-        // tapping a pin never destroys and recreates DraggableScrollableSheet.
         Positioned.fill(
           bottom: trayBottom,
           child: Offstage(
@@ -589,8 +583,6 @@ class _MapHomeState extends ConsumerState<MapHome>
             child: RepaintBoundary(
               child: NotificationListener<DraggableScrollableNotification>(
                 onNotification: (notification) {
-                  // Desktop controls stay pinned to the corner; avoid
-                  // triggering HUD rebuilds on every frame of sheet drag.
                   if (hasDock) {
                     _rankingExtent.value = notification.extent;
                   }
@@ -818,7 +810,6 @@ class _MapHomeState extends ConsumerState<MapHome>
     final request = ++_cameraRequest;
     try {
       final destLocation = await Geolocator.getCurrentPosition();
-      // A pin focused meanwhile (e.g. "Show on map") takes precedence.
       if (!mounted || request != _cameraRequest) {
         return;
       }
@@ -860,7 +851,6 @@ class _MapHomeState extends ConsumerState<MapHome>
   bool get wantKeepAlive => true;
 }
 
-/// GPU-composited entrance animation for [SelectedPinCard].
 class _SelectedPinCardTransition extends StatefulWidget {
   const _SelectedPinCardTransition({required this.pinId, required this.child});
 

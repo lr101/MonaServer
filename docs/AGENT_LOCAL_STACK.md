@@ -1,315 +1,72 @@
-# Agent local stack
+# Local test stack
 
-This is the canonical runbook for starting Stick-It locally for an agent. It
-covers the Go API, PostGIS, RustFS, the Flutter web build, the Playwright
-browser, and the reusable fixture data.
+`scripts/e2e.sh` starts everything the app needs on loopback, seeds it and stops
+it again. CI runs the same script. It needs a disposable PostGIS database,
+`psql`, `openssl`, and either a `rustfs` binary or Docker.
 
-This runbook uses native local services for disposable tests. The production
-Compose deployment is documented separately in [`DEPLOYMENT.md`](DEPLOYMENT.md).
-The local listeners are Go API `127.0.0.1:8081`, PostGIS `127.0.0.1:5432`,
-RustFS `127.0.0.1:9100` (console `9101`), and Flutter web
-`127.0.0.1:4173`.
+## Create a disposable database
 
-The database and RustFS are test dependencies, not mise tools. Firebase and
-other production integrations are optional. New public signups need local
-SMTP delivery and account activation; an existing activated password fixture
-can log in without SMTP. The seeder's fallback signup is therefore not a
-replacement for provisioning and activating a local fixture.
+With Docker or Podman:
 
-## Prepare the toolchain
+```bash
+docker run --rm -d --name monaserver-test-db -p 127.0.0.1:5432:5432 \
+  -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=e2e postgis/postgis:18-master
+export E2E_DATABASE_URL='postgres://test:test@127.0.0.1:5432/e2e?sslmode=disable'
+```
 
-Run this from the repository root. Do not install Go, Flutter, or Node with
-apt; their versions are pinned in `mise.toml`.
+Without containers, install `postgresql` and its PostGIS package, then create
+the database with a superuser role, because the migrations and the fixture
+create extensions:
+
+```bash
+runuser -u postgres -- psql -c "CREATE ROLE test SUPERUSER LOGIN PASSWORD 'test'" -c 'CREATE DATABASE e2e OWNER test'
+export E2E_DATABASE_URL='postgres://test:test@127.0.0.1:5432/e2e?sslmode=disable'
+```
+
+## Run the browser tests
 
 ```bash
 mise install
-mise exec -- go version
-mise exec -- flutter --version
-mise exec -- node --version
-mise run flutter-setup
 mise run flutter-playwright-setup
+mise run e2e
 ```
 
-The native profile additionally needs `curl`, `openssl`, `psql`, and Python's
-standard-library HTTP server. On a Debian-based agent container, install only
-the missing OS packages:
+Playwright arguments go after `--`, for example
+`mise run e2e -- login-and-group -g "logout"`. Set `E2E_SKIP_WEB_BUILD=1` to
+reuse `flutter/build/web`; it must have been built with
+`E2E_API_URL=http://127.0.0.1:8081`, because the API address is compiled in.
+Set `E2E_LOG_DIR` to keep the server and storage logs.
+
+## Keep the stack running
 
 ```bash
-apt-get update
-apt-get install -y curl openssl postgresql postgresql-contrib postgis postgresql-15-postgis-3 unzip
+mise run stack
 ```
 
-If the PostgreSQL cluster is not version 15, replace
-`postgresql-15-postgis-3` and the `pg_ctlcluster` version below with the
-installed cluster version.
-
-## Create local credentials
-
-The native test services read the ignored root `.env.test` file.
-Create it once and replace every placeholder with a local-only value. Keep the
-database password URL-safe because it is embedded in `DATABASE_URL`.
+This serves the API on `http://127.0.0.1:8081` and storage on
+`http://127.0.0.1:9100` until you press Ctrl+C. It writes the generated account
+password to the ignored `testdata/.env.test`; [`testdata/README.md`](../testdata/README.md)
+describes the accounts and groups. For a browser session through the Playwright
+MCP server in `.mcp.json`:
 
 ```bash
-test -f .env.test || cp .env.test.example .env.test
-chmod 600 .env.test
-${EDITOR:-vi} .env.test
-
-set -a
-source .env.test
-set +a
+E2E_API_URL=http://127.0.0.1:8081 mise run flutter-build-web
+node flutter/e2e/static_server.mjs
 ```
 
-Do not use `set -x` while these variables are loaded. `TESTDATA_PASSWORD` is
-separate from the service credentials and should only exist in the shell that
-runs the fixture seeder. It must be 2–29 characters and use characters accepted
-by Flutter's login validator; `openssl rand -hex 12` produces a valid
-24-character value.
+Open `http://localhost:4173/` and press `Enable accessibility` before looking
+for fields or buttons. For hot reload, follow the
+[Flutter Web verification skill](../.agents/skills/flutter-web-verification/SKILL.md).
 
-## Start native services
+## Run the Go database tests
 
-Keep PostgreSQL running, start RustFS in a second persistent terminal, and
-run the Go API in a third.
-Before starting each listener, check whether its port is already in use and
-identify the owner. Do not start a second RustFS on the same port: its socket
-can be shared and requests may reach a different data directory. A foreground
-process may be stopped by the host between agent turns; check readiness again
-before each browser run and restart only the services owned by this stack.
-
-### Start disposable PostGIS
-
-The commands below create the role and database only when they do not already
-exist. Use a dedicated test role and database in `.env.test`; never point the
-integration suite at a development or shared database.
-
-```bash
-if ! pg_isready -h 127.0.0.1 -p 5432 >/dev/null 2>&1; then
-  pg_ctlcluster 15 main start
-fi
-pg_isready -h 127.0.0.1 -p 5432
-
-runuser -u postgres -- psql -v ON_ERROR_STOP=1 \
-  -v test_db_user="$TEST_DB_USER" \
-  -v test_db_password="$TEST_DB_PASSWORD" \
-  -v test_db_name="$TEST_DB_NAME" <<'SQL'
-SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'test_db_user', :'test_db_password')
-WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'test_db_user') \gexec
-SELECT format('CREATE DATABASE %I OWNER %I', :'test_db_name', :'test_db_user')
-WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'test_db_name') \gexec
-SQL
-
-runuser -u postgres -- psql -d "$TEST_DB_NAME" -v ON_ERROR_STOP=1 \
-  -c 'CREATE EXTENSION IF NOT EXISTS postgis; CREATE EXTENSION IF NOT EXISTS "uuid-ossp";'
-PGPASSWORD="$TEST_DB_PASSWORD" psql -h 127.0.0.1 -p 5432 \
-  -U "$TEST_DB_USER" -d "$TEST_DB_NAME" -Atc 'SELECT PostGIS_Version();'
-```
-
-If the role or database already exists, the password in `.env.test` must match
-the existing local role. The extension is created as the PostgreSQL operating
-system user because an ordinary test role may not be allowed to install
-extensions.
-
-### Start RustFS
-
-RustFS is required for image uploads, presigned URLs, and the complete pin/group
-flow. Keep the listener on loopback. The test web server downloads presigned
-objects directly from RustFS, so its browser origin must be included in
-`RUSTFS_CORS_ALLOWED_ORIGINS`; the commands below allow both loopback spellings
-used by the local Playwright server. The official Linux installer creates a
-systemd service; this container has no systemd, so use the foreground binary
-mode here.
-
-If `rustfs` is already installed, open a second terminal and run:
-
-```bash
-mkdir -p /tmp/monaserver-rustfs-data
-set -a
-source .env.test
-set +a
-export RUSTFS_ACCESS_KEY="$TEST_RUSTFS_ACCESS_KEY"
-export RUSTFS_SECRET_KEY="$TEST_RUSTFS_SECRET_KEY"
-export RUSTFS_ADDRESS='127.0.0.1:9100'
-export RUSTFS_CONSOLE_ADDRESS='127.0.0.1:9101'
-export RUSTFS_CONSOLE_ENABLE='true'
-export RUSTFS_CORS_ALLOWED_ORIGINS="${TEST_RUSTFS_CORS_ALLOWED_ORIGINS:-http://127.0.0.1:4173,http://localhost:4173}"
-rustfs server /tmp/monaserver-rustfs-data
-```
-
-Leave that terminal running. Press `Ctrl+C` when the test session is finished.
-
-If the binary is not installed and systemd is available, use the [RustFS Linux
-quick start](https://docs.rustfs.com/en/installation/linux/quick-start), then
-set `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`, `RUSTFS_ADDRESS`,
-`RUSTFS_CONSOLE_ADDRESS`, and `RUSTFS_CORS_ALLOWED_ORIGINS` in
-`/etc/default/rustfs` and restart the service.
-
-For a container without systemd, download the current x86_64 Linux release
-from the [official RustFS releases](https://github.com/rustfs/rustfs/releases),
-verify its published checksum, unzip the `rustfs` binary, and use the same
-foreground command above. The following pinned example was checked in the
-current x86_64 agent environment; update the version, asset, and checksum
-together when upgrading:
-
-```bash
-rustfs_download_dir="$(mktemp -d)"
-rustfs_version='1.0.7'
-rustfs_asset="rustfs-linux-x86_64-musl-v${rustfs_version}.zip"
-curl --fail --location \
-  "https://github.com/rustfs/rustfs/releases/download/${rustfs_version}/${rustfs_asset}" \
-  --output "${rustfs_download_dir}/${rustfs_asset}"
-printf '%s  %s\n' \
-  'c90a40ba8cdc1468c71029a4d65fdd13449720183d3a8e00bc61ab09fcd448a5' \
-  "${rustfs_download_dir}/${rustfs_asset}" | sha256sum --check --status
-unzip -q "${rustfs_download_dir}/${rustfs_asset}" -d "$rustfs_download_dir"
-chmod 0755 "${rustfs_download_dir}/rustfs"
-```
-
-Use `"${rustfs_download_dir}/rustfs" server /tmp/monaserver-rustfs-data` in
-the foreground command when the binary is not installed globally. The RustFS
-[CLI reference](https://docs.rustfs.com/en/reference/cli) documents the
-`server`, address, console, and volume options.
-
-Verify the object store before starting the API:
-
-```bash
-curl --fail --silent http://127.0.0.1:9100/health >/dev/null
-```
-
-### Start the Go API
-
-Open a third terminal from the repository root. The native database uses port
-5432; RustFS uses the same host ports as the Compose fixture.
+They truncate shared tables, so use another database than the running stack:
 
 ```bash
 cd go-server
-set -a
-source ../.env.test
-set +a
-# Required for report quotas. Keep a stable local value in .env.test if this
-# API is restarted during the same test session.
-export REPORT_HMAC_KEY="${REPORT_HMAC_KEY:-$(openssl rand -hex 32)}"
-DATABASE_URL="postgres://${TEST_DB_USER}:${TEST_DB_PASSWORD}@127.0.0.1:5432/${TEST_DB_NAME}?sslmode=disable" \
-RUSTFS_ENDPOINT='127.0.0.1:9100' \
-RUSTFS_EXTERNAL_ENDPOINT='127.0.0.1:9100' \
-RUSTFS_ACCESS_KEY="$TEST_RUSTFS_ACCESS_KEY" \
-RUSTFS_SECRET_KEY="$TEST_RUSTFS_SECRET_KEY" \
-RUSTFS_BUCKET='monaserver' \
-PORT=8081 \
-mise exec -- go run ./cmd/server
+TEST_DATABASE_URL='postgres://test:test@127.0.0.1:5432/monatest?sslmode=disable' \
+  mise exec -- go test -count=1 -p 1 ./...
 ```
 
-Wait for the server to finish migrations, then verify it from another
-terminal:
-
-```bash
-for attempt in $(seq 1 60); do
-  if curl --fail --silent http://127.0.0.1:8081/public/api-docs >/dev/null; then
-    break
-  fi
-  if [ "$attempt" -eq 60 ]; then
-    echo 'Go API did not become ready' >&2
-    exit 1
-  fi
-  sleep 1
-done
-```
-
-If RustFS cannot be installed, the Go server can be started with the RustFS
-assignments omitted. Authentication, groups, and database-backed tests still
-work, but image and presigned-URL behavior is not a full-stack result and must
-be reported as unverified.
-
-## Seed and use the reusable scenarios
-
-Run the seeder once the API is ready. Keep the generated password in the
-current shell if the fixture will be reseeded; the command never prints it and
-writes only ignored files under `testdata/`.
-
-```bash
-export TESTDATA_PASSWORD="$(openssl rand -hex 12)"
-TEST_API_URL='http://127.0.0.1:8081' mise run testdata-seed
-
-set -a
-source testdata/.env.test
-set +a
-```
-
-The fixture contains a joined public group, public pins in a group the viewer
-has not joined, a private group hidden from that viewer, and an empty public
-group. Read [`testdata/README.md`](../testdata/README.md) and
-[`testdata/scenarios.json`](../testdata/scenarios.json) before choosing a
-scenario for a regression. `mise run testdata-test` validates the fixture
-references without contacting the API.
-
-To exercise the Go API without a browser, use the generated API documentation
-for endpoint discovery and the seeded accounts described in the fixture guide.
-Do not paste access or refresh tokens into logs. The seeder intentionally keeps
-only user and resource IDs in `testdata/.seed-state.json`.
-
-## Build and verify Flutter Web
-
-For an iterative debug session with a connected hot-reload browser, login and
-screenshots, see the [Flutter Web verification skill](../.agents/skills/flutter-web-verification/SKILL.md).
-That workflow does not replace the release/offline check below.
-
-The API URL is compiled into Flutter Web, so rebuild after changing
-`E2E_API_URL`:
-
-```bash
-E2E_API_URL='http://127.0.0.1:8081' mise run flutter-verify-web
-```
-
-This builds the Wasm web app, starts a local static file server, and runs the
-Playwright login/group smoke test against the configured API origin. It is the normal
-agent check for startup, routing, authentication, group visibility, and other
-web UI changes.
-
-For interactive inspection through the configured Playwright MCP server:
-
-```bash
-E2E_API_URL='http://127.0.0.1:8081' mise run flutter-build-web
-cd flutter/e2e
-node static_server.mjs
-```
-
-The repository `.mcp.json` starts Chromium with only `localhost` and loopback
-hosts allowed. Use the `playwright` MCP server at `http://localhost:4173/`.
-Enable Flutter's accessibility semantics in the page before looking for form
-fields or buttons. This browser setup validates Flutter Web; it is not an
-Android emulator.
-
-## Go checks and full-stack boundaries
-
-Run the plain suite for fast feedback:
-
-```bash
-mise run test
-mise exec -- go vet ./...
-```
-
-For database-backed Go tests, stop the running API or use a separate disposable
-database. The tests run migrations and truncate shared tables, so never run
-them against the seeded database while the API is serving traffic:
-
-```bash
-cd go-server
-TEST_DATABASE_URL="postgres://${TEST_DB_USER}:${TEST_DB_PASSWORD}@127.0.0.1:5432/${TEST_DB_NAME}?sslmode=disable" \
-mise exec -- go test -count=1 -p 1 ./...
-```
-
-For a change that affects both the server and UI, the evidence should include
-the relevant Go test or API smoke check plus `mise run flutter-verify-web`. A
-green Flutter build alone does not prove database migrations, authorization,
-object storage, or API behavior.
-
-## Stop and reset
-
-Stop foreground Go, RustFS, and static-server terminals with `Ctrl+C`. For the native profile, stop the RustFS systemd service if that mode was used.
-Only drop the exact disposable database named by `TEST_DB_NAME`, after
-confirming it is not shared:
-
-```bash
-runuser -u postgres -- dropdb --if-exists "$TEST_DB_NAME"
-```
-
-The native RustFS data under `/tmp/monaserver-rustfs-data` is disposable. Do
-not remove any other PostgreSQL database, RustFS data directory, or service.
+Chromium is not Android. Do not report TalkBack, system insets, the real camera
+or Android lifecycle behavior as checked from these tests.

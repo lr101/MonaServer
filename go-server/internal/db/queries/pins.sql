@@ -1,5 +1,3 @@
--- Pin queries.
-
 -- name: CreatePin :exec
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,
                   title, description, creator_id, group_id, state_province_id,
@@ -90,9 +88,6 @@ UPDATE pins SET is_deleted = TRUE, update_date = NOW() WHERE id = $1;
 
 -- name: HardDeletePin :exec
 DELETE FROM pins WHERE id = $1;
-
--- name: ListUserPinIDs :many
-SELECT id FROM pins WHERE creator_id = $1 AND is_deleted = FALSE ORDER BY creation_date DESC;
 
 -- name: ListGroupPinIDs :many
 SELECT id FROM pins WHERE group_id = $1 ORDER BY id;
@@ -208,40 +203,6 @@ WHERE p.is_deleted = FALSE
 ORDER BY p.creation_date DESC, p.id DESC
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
--- name: FindNearbyPins :many
-SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date,
-       p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
-       p.image_blurhash,
-       COALESCE(g.name, '')::text AS group_name,
-       ROUND(ST_Distance(
-         ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-         ST_SetSRID(ST_Point(sqlc.arg('longitude')::float8, sqlc.arg('latitude')::float8), 4326)::geography
-       ))::int AS distance_meters
-FROM pins p
-JOIN groups g ON g.id = p.group_id
-WHERE p.is_deleted = FALSE
-  AND g.is_deleted = FALSE
-  AND ST_DWithin(
-      ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-      ST_SetSRID(ST_Point(sqlc.arg('longitude')::float8, sqlc.arg('latitude')::float8), 4326)::geography,
-      sqlc.arg('radius_meters')::float8
-  )
-  AND (
-      g.visibility = 0
-      OR EXISTS (
-          SELECT 1
-          FROM members m
-          WHERE m.group_id = g.id
-            AND m.user_id = sqlc.arg('caller_id')::uuid
-            AND m.is_deleted = FALSE
-      )
-  )
-ORDER BY ST_Distance(
-    ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-    ST_SetSRID(ST_Point(sqlc.arg('longitude')::float8, sqlc.arg('latitude')::float8), 4326)::geography
-  ), p.id
-LIMIT sqlc.arg('lim');
-
 -- name: ListDeletedPinsAfter :many
 SELECT deleted_entity_id FROM delete_log
 WHERE deleted_entity_type = 1 AND creation_date > $1
@@ -287,7 +248,12 @@ FROM (
 LIMIT 1;
 
 -- name: GalleryPhotos :many
-SELECT sqlc.embed(pp), sqlc.embed(p)
+-- External: databases created by the former Spring server lack pins.image, so name the columns.
+SELECT pp.id AS photo_id, pp.contributor_id, pp.contributor_username, pp.image_key,
+       pp.caption, pp.observed_at, pp.is_original, pp.image_blurhash AS photo_blurhash,
+       p.id AS pin_id, p.creation_date, p.latitude, p.longitude, p.update_date,
+       p.creator_id, p.group_id, p.description, p.is_gone, p.title,
+       p.image_blurhash AS pin_blurhash
 FROM pin_photos pp
 JOIN pins p ON p.id = pp.pin_id
 JOIN groups g ON g.id = p.group_id

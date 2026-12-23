@@ -14,7 +14,6 @@ import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -45,8 +44,6 @@ class UserService extends _$UserService {
     Duration(seconds: 60),
   ];
 
-  /// The stream only observes the cache. Keep trying while it is watched, so
-  /// one failed request cannot leave a profile empty until the app restarts.
   void _loadUntilAvailable(
     IUserRepository repo,
     GlobalDataDto global,
@@ -95,9 +92,6 @@ class UserService extends _$UserService {
             .readKey(BatchReadKey(BatchReadKind.user, this.userId));
         userDto = result.user;
       } catch (_) {
-        // Keep profile hydration available while an older server is being
-        // upgraded or when a batch item is temporarily unavailable. The
-        // fallback is only used after the coalesced request fails.
         if (!isCurrent()) return;
         userDto = await userApi.getUser(this.userId);
       }
@@ -123,7 +117,6 @@ class UserService extends _$UserService {
     final operationRef = ref;
     final isCurrent = accountOperation(ref);
     final images = ref.read(userImageRepoProvider);
-    final smallImages = ref.read(userImageSmallRepoProvider);
     try {
       final userApi = ref.watch(userApiProvider);
       final result = await userApi.updateUser(
@@ -159,7 +152,6 @@ class UserService extends _$UserService {
           );
           if (!operationRef.mounted || !isCurrent()) return null;
           images.overrideUrl(this.userId, result.profileImage!, true);
-          smallImages.overrideUrl(this.userId, result.profileImageSmall!, true);
         }
       }
       return null;

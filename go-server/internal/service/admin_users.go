@@ -24,9 +24,6 @@ var (
 
 const maxAdminUserSearchBytes = 256
 
-// AdminUser is the safe administrative account projection. It intentionally
-// has no password, refresh token, action token, provider token, or delivery
-// payload field, so accidental JSON encoding cannot disclose credentials.
 type AdminUser struct {
 	ID                    uuid.UUID
 	Username              string
@@ -46,9 +43,6 @@ type AdminUser struct {
 	RegisteredDeviceCount int32
 }
 
-// AdminUserUpdate contains the editable account fields exposed to admins.
-// Identity, creation metadata, authentication generation, eligibility, and
-// aggregate device counts are managed by the server.
 type AdminUserUpdate struct {
 	ExpectedAuthGeneration *int64
 	Username               *string
@@ -58,8 +52,7 @@ type AdminUserUpdate struct {
 	PasswordResetRequired  *bool
 	CommunicationOptOut    *bool
 	PushOptedOut           *bool
-	// IsAdmin grants or revokes moderator rights inside the consumer app.
-	IsAdmin *bool
+	IsAdmin                *bool
 }
 
 type AdminUserQuery struct {
@@ -77,9 +70,6 @@ type AdminUserPage struct {
 	Next  *string
 }
 
-// AdminUserStore is deliberately paginated at the persistence boundary. A
-// production implementation must evaluate filters in PostgreSQL and return
-// one stable page; it must not load every account into a request handler.
 type AdminUserStore interface {
 	ListUsers(context.Context, AdminUserQuery) (AdminUserPage, error)
 	GetUser(context.Context, uuid.UUID) (*AdminUser, error)

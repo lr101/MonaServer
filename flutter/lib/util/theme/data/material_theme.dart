@@ -92,7 +92,6 @@ class MaterialTheme {
       brightness: colorScheme.brightness,
       colorScheme: colorScheme,
 
-      // Text Theme
       textTheme: textTheme.apply(
         bodyColor: colorScheme.onSurface,
         displayColor: colorScheme.onSurface,
@@ -112,7 +111,6 @@ class MaterialTheme {
         },
       ),
 
-      // 1. App Bar: Clean, flat, no Material3 tint shifting on scroll
       appBarTheme: AppBarTheme(
         backgroundColor: colorScheme.surface,
         foregroundColor: colorScheme.onSurface,
@@ -222,7 +220,6 @@ class MaterialTheme {
         ),
       ),
 
-      // 3. Floating Action Button: Clean warm brand accent
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: colorScheme.primary,
         foregroundColor: colorScheme.onPrimary,
@@ -230,7 +227,6 @@ class MaterialTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
 
-      // 4. Input Fields: Crisp fill + hairline outline + warm orange focus border
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         floatingLabelBehavior: FloatingLabelBehavior.always,
@@ -292,7 +288,6 @@ class MaterialTheme {
       ),
       textSelectionTheme: TextSelectionThemeData(cursorColor: primaryOnSurface),
 
-      // 5. Cards: Crisp elevated white on cool light canvas; subtle bordered slate in dark
       cardTheme: CardThemeData(
         elevation: isLight ? 1 : 0,
         shadowColor: Colors.black.withValues(alpha: isLight ? 0.08 : 0.0),
@@ -335,7 +330,6 @@ class MaterialTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
 
-      // 6. Selectors (Switches, Radios, Sliders) use the brand accent
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return primaryOnSurface;
@@ -368,7 +362,6 @@ class MaterialTheme {
         thumbColor: primaryOnSurface,
       ),
 
-      // 7. Navigation: Material 3 NavigationBar and NavigationRail
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: colorScheme.surfaceContainer,
         indicatorColor: isLight

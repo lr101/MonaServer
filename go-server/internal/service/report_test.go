@@ -147,7 +147,7 @@ func TestReportServiceRejectsUnboundedContent(t *testing.T) {
 	reporterID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "bounded-reporter")
 
-	_, err := NewReportService(q).Submit(context.Background(), ReportSubmission{
+	_, err := NewReportService(q, ReportServiceConfig{}).Submit(context.Background(), ReportSubmission{
 		ID: reporterID, ReporterID: reporterID, Body: strings.Repeat("x", MaxReportBodyBytes+1),
 	})
 	if !errors.Is(err, apperrors.ErrBadRequest) {
@@ -187,7 +187,7 @@ func TestReportServiceReviewRevisionAllowsOneConcurrentWriter(t *testing.T) {
 	reporterID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "review-reporter")
 
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	created, err := reports.Submit(ctx, ReportSubmission{ID: uuid.New(), ReporterID: reporterID, Body: "review me"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
@@ -251,7 +251,7 @@ func TestReportServiceAssigneeOmittedPreservesAndExplicitClearRemoves(t *testing
 	assigneeID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "assignee-reporter")
 	insertReportTestUser(t, q, assigneeID, "assignee-user")
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	created, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: "assignment"})
 	if err != nil {
 		t.Fatalf("submit assignment report: %v", err)
@@ -286,7 +286,7 @@ func TestReportServiceReviewAuditUsesPriorStatusAndChangeMetadata(t *testing.T) 
 	assigneeID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "audit-reporter")
 	insertReportTestUser(t, q, assigneeID, "audit-assignee")
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	created, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: "audit transition"})
 	if err != nil {
 		t.Fatalf("submit audit report: %v", err)
@@ -356,7 +356,7 @@ func TestReportServiceRetainsStructuredTargetAfterDeletion(t *testing.T) {
 	insertReportTestUser(t, q, targetID, "target-user")
 
 	targetKind := "user"
-	created, err := NewReportService(q).Submit(ctx, ReportSubmission{
+	created, err := NewReportService(q, ReportServiceConfig{}).Submit(ctx, ReportSubmission{
 		ID: reporterID, ReporterID: reporterID, TargetID: &targetID, TargetKind: &targetKind, Body: "target details",
 	})
 	if err != nil {
@@ -389,7 +389,7 @@ func TestReportServiceTargetDeletionRaceMarksReportsDeleted(t *testing.T) {
 	insertReportTestUser(t, q, reporterID, "target-race-reporter")
 	insertReportTestUser(t, q, targetID, "target-race-user")
 	targetKind := "user"
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 
 	const callers = 12
 	start := make(chan struct{})
@@ -456,7 +456,7 @@ func TestReportServiceConcurrentUserDeleteDoesNotDeadlock(t *testing.T) {
 	}
 
 	targetKind := "user"
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	users := NewUser(q, nil, nil, nil, nil)
 	start := make(chan struct{})
 	reportResult := make(chan struct {
@@ -567,7 +567,7 @@ func TestReportServiceLockOrderAcquiresUserRowBeforeReportAdvisory(t *testing.T)
 		})
 	}
 
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	exercise("Submit", submitTargetID, func(ctx context.Context) error {
 		targetKind := "user"
 		_, err := reports.Submit(ctx, ReportSubmission{
@@ -636,7 +636,7 @@ func TestReportServiceStructuredTargetReplayIgnoresDerivedSnapshotFields(t *test
 	targetKind := "user"
 	targetName := "snapshot-target"
 	requestID := "structured-replay"
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	first, err := reports.Submit(ctx, ReportSubmission{
 		ReporterID: reporterID, TargetID: &targetID, TargetKind: &targetKind,
 		TargetName: &targetName, Body: "same payload", RequestID: &requestID,
@@ -661,7 +661,7 @@ func TestReportServiceListUsesStableCursorAndSearch(t *testing.T) {
 	ctx := context.Background()
 	reporterID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "cursor-reporter")
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	for _, body := range []string{"first details", "second details", "needle details"} {
 		if _, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: body}); err != nil {
 			t.Fatalf("submit %q: %v", body, err)
@@ -686,7 +686,7 @@ func TestReportServiceNotesCursorExposesAllNotesNewestFirst(t *testing.T) {
 	ctx := context.Background()
 	reporterID := uuid.New()
 	insertReportTestUser(t, q, reporterID, "notes-reporter")
-	reports := NewReportService(q)
+	reports := NewReportService(q, ReportServiceConfig{})
 	created, err := reports.Submit(ctx, ReportSubmission{ReporterID: reporterID, Body: "many notes"})
 	if err != nil {
 		t.Fatalf("submit notes report: %v", err)

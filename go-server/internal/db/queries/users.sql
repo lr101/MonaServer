@@ -1,5 +1,3 @@
--- User and refresh-token queries.
-
 -- name: GetUserByID :one
 SELECT id, username, email, password, xp, description, profile_picture_exists,
        email_confirmed, failed_login_attempts, firebase_token,
@@ -28,18 +26,6 @@ WHERE username = $1 AND is_deleted = FALSE;
 
 -- name: GetUsernameByID :one
 SELECT username FROM users WHERE id = $1 AND is_deleted = FALSE;
-
--- name: GetUserByEmail :one
-SELECT id, username, email, password, xp, description, profile_picture_exists,
-       email_confirmed, failed_login_attempts, firebase_token,
-       code, code_expiration, reset_password_url, reset_password_expiration,
-       deletion_url, email_confirmation_url, last_username_update, selected_batch,
-       selected_batch_color, auth_generation, security_state, password_disabled, password_reset_required,
-       compromised_at, account_activated
-FROM users
-WHERE lower(btrim(email)) = lower(btrim($1)) AND is_deleted = FALSE
-ORDER BY id
-LIMIT 1;
 
 -- name: CreateUser :one
 INSERT INTO users (
@@ -174,8 +160,6 @@ WHERE id = $1;
 -- name: AddUserXp :exec
 UPDATE users SET xp = xp + $2, update_date = NOW() WHERE id = $1;
 
--- Refresh tokens --
-
 -- name: CreateRefreshToken :exec
 INSERT INTO refresh_token (id, token, user_id, creation_date, update_date, last_active_date)
 VALUES ($1, $2, $3, NOW(), NOW(), NOW());
@@ -191,6 +175,3 @@ DELETE FROM refresh_token WHERE token = $1;
 
 -- name: InvalidateUserTokens :exec
 DELETE FROM refresh_token WHERE user_id = $1;
-
--- name: ListAllUserEmails :many
-SELECT email FROM users WHERE is_deleted = FALSE AND email IS NOT NULL AND email_confirmed = TRUE;

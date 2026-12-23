@@ -1,9 +1,6 @@
-/// Canonical, non-secret email value used by the public login contract.
 final class EmailAddress {
   const EmailAddress._(this.value);
 
-  /// Trims surrounding whitespace and applies case folding. Provider-specific
-  /// dot and plus rewriting is deliberately not applied.
   static EmailAddress? tryParse(String? input) {
     if (input == null) return null;
     final value = input.trim().toLowerCase();
@@ -51,8 +48,6 @@ final class EmailAddress {
   String toString() => value;
 }
 
-/// Public sign-in identifier. A valid email is canonicalized; a username
-/// preserves its case because the existing password flow uses exact names.
 enum EmailLoginIdentifierKind { email, username }
 
 final class EmailLoginIdentifier {
@@ -88,8 +83,6 @@ final class EmailLoginIdentifier {
   final EmailLoginIdentifierKind kind;
 }
 
-// invalidEmail is retained for callers of the original email-only request
-// flow; it now also covers an invalid username.
 enum EmailLinkRequestStatus {
   accepted,
   invalidEmail,
@@ -97,7 +90,6 @@ enum EmailLinkRequestStatus {
   featureUnavailable,
 }
 
-/// The API's public email-link route is disabled on this server.
 final class EmailLoginFeatureUnavailableException implements Exception {
   const EmailLoginFeatureUnavailableException();
 }
@@ -126,8 +118,6 @@ final class EmailLinkRequestResult {
   String toString() => 'EmailLinkRequestResult(status: $status)';
 }
 
-/// Opaque link material kept in memory between launch capture and POST
-/// exchange. It intentionally redacts itself from all diagnostics and UI text.
 final class EmailLinkToken {
   const EmailLinkToken._(this._value);
 
@@ -143,7 +133,6 @@ final class EmailLinkToken {
 
   final String _value;
 
-  /// The exchange adapter may read this only to construct the POST body.
   String get value => _value;
 
   @override
@@ -157,8 +146,6 @@ final class EmailLinkToken {
   String toString() => '[redacted email-link token]';
 }
 
-/// Six-character code from an email login message. Codes are normalized to
-/// uppercase and redacted from diagnostics because they are credentials.
 final class EmailLoginCode {
   const EmailLoginCode._(this.value);
 
@@ -200,20 +187,11 @@ final class EmailLinkLaunchData {
   String toString() => 'EmailLinkLaunchData(status: $status)';
 }
 
-/// Parses the public callback URL without performing any authentication work.
-///
-/// The token is expected in the one browser fragment owned by the hash router:
-/// `/#/email-login/callback?token=...`. A second fragment, duplicate token
-/// parameter, malformed query escape, or any other callback shape is rejected
-/// before a launch adapter can hand data to the controller.
 final class EmailLinkLaunchParser {
   const EmailLinkLaunchParser._();
 
   static const _callbackPath = '/email-login/callback';
 
-  /// Identifies the one hash route owned by consumer email sign-in. It does
-  /// not validate or redeem the query material; capture performs both parsing
-  /// and browser-history scrubbing before the router is created.
   static bool isCallbackLocation(String? location) {
     if (location == null || location.isEmpty) return false;
     final hash = location.indexOf('#');
@@ -274,8 +252,6 @@ final class EmailLinkLaunchParser {
 
   static String? _decodeQueryPart(String value) {
     try {
-      // Query components use form encoding. Opaque link tokens are expected
-      // to be URL encoded when they contain a plus sign.
       return Uri.decodeQueryComponent(value);
     } on FormatException {
       return null;
@@ -283,8 +259,6 @@ final class EmailLinkLaunchParser {
   }
 }
 
-/// Credentials are transient exchange output. They must never be persisted or
-/// placed in a view state; their string form is safe for diagnostics.
 final class EmailLoginCredentials {
   const EmailLoginCredentials({
     required this.accessToken,
@@ -350,9 +324,6 @@ final class EmailLinkExchangeResult {
   const EmailLinkExchangeResult.used()
     : this._(status: EmailLinkExchangeStatus.used);
 
-  /// The API may call a consumed link "reused". Keep this distinct from
-  /// [used] so an adapter can preserve the typed wire outcome while the
-  /// presentation maps both to one safe message.
   const EmailLinkExchangeResult.reused()
     : this._(status: EmailLinkExchangeStatus.reused);
 
@@ -363,10 +334,6 @@ final class EmailLinkExchangeResult {
   final EmailLinkExchange? exchange;
 
   bool get isSuccess => status == EmailLinkExchangeStatus.success;
-
-  bool get isConsumed =>
-      status == EmailLinkExchangeStatus.used ||
-      status == EmailLinkExchangeStatus.reused;
 
   @override
   String toString() => 'EmailLinkExchangeResult(status: $status)';
@@ -419,84 +386,4 @@ final class EmailLoginAdmissionResult {
 
   @override
   String toString() => 'EmailLoginAdmissionResult(status: $status)';
-}
-
-final class RecoveryToken {
-  const RecoveryToken._(this._value);
-
-  static RecoveryToken? tryParse(String? raw) {
-    if (raw == null ||
-        raw.isEmpty ||
-        raw.length > 4096 ||
-        raw.codeUnits.any((unit) => unit <= 0x20 || unit == 0x7f)) {
-      return null;
-    }
-    return RecoveryToken._(raw);
-  }
-
-  final String _value;
-
-  String get value => _value;
-
-  @override
-  bool operator ==(Object other) =>
-      other is RecoveryToken && other._value == _value;
-
-  @override
-  int get hashCode => _value.hashCode;
-
-  @override
-  String toString() => '[redacted recovery token]';
-}
-
-final class RecoveryPassword {
-  const RecoveryPassword._(this._value);
-
-  static RecoveryPassword? tryParse(String? raw) {
-    if (raw == null || raw.isEmpty || raw.length > 256) return null;
-    return RecoveryPassword._(raw);
-  }
-
-  final String _value;
-
-  String get value => _value;
-
-  @override
-  String toString() => '[redacted recovery password]';
-}
-
-enum RecoveryCompletionStatus {
-  completed,
-  invalidPassword,
-  invalidToken,
-  expiredToken,
-  usedToken,
-  unavailable,
-}
-
-final class RecoveryCompletionResult {
-  const RecoveryCompletionResult._(this.status);
-
-  const RecoveryCompletionResult.completed()
-    : this._(RecoveryCompletionStatus.completed);
-
-  const RecoveryCompletionResult.invalidPassword()
-    : this._(RecoveryCompletionStatus.invalidPassword);
-
-  const RecoveryCompletionResult.invalidToken()
-    : this._(RecoveryCompletionStatus.invalidToken);
-
-  const RecoveryCompletionResult.expiredToken()
-    : this._(RecoveryCompletionStatus.expiredToken);
-
-  const RecoveryCompletionResult.usedToken()
-    : this._(RecoveryCompletionStatus.usedToken);
-
-  const RecoveryCompletionResult.unavailable()
-    : this._(RecoveryCompletionStatus.unavailable);
-
-  final RecoveryCompletionStatus status;
-
-  @override
-  String toString() => 'RecoveryCompletionResult(status: $status)';
 }

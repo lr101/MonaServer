@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openapi/api.dart';
 
+import 'support/batch_read.dart';
+
 void main() {
   test(
     'logout rebuilds reject batch reads without sending anonymous requests',

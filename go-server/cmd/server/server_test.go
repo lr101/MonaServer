@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,15 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
-	"github.com/lrprojects/monaserver/internal/handler"
-	"github.com/lrprojects/monaserver/internal/middleware"
 	"github.com/lrprojects/monaserver/internal/service"
 	"github.com/lrprojects/monaserver/internal/token"
 )
@@ -202,80 +199,14 @@ func buildTestServerWithPinStore(t *testing.T, pinStore service.PinObjectStore) 
 	tok := token.NewHelper("test-secret", cfg.AccessTokenExpiry)
 	mailSvc := service.NewEmail(cfg, nil)
 	authSvc := service.NewAuth(q, tok, cfg, mailSvc)
-	guardSvc := service.NewGuard(q)
-	userSvc := service.NewUser(q, nil, tok, authSvc, mailSvc)
-	groupSvc := service.NewGroup(q, nil, userSvc)
-	pinSvc := service.NewPin(q, pinStore)
-	memberSvc := service.NewMember(q, nil, groupSvc)
-	likeSvc := service.NewLike(q)
-	rankSvc := service.NewRanking(q)
-
-	authServicer := handler.NewAuthServicer(authSvc, q, mailSvc)
-	groupsServicer := handler.NewGroupsServicer(groupSvc, guardSvc)
-	pinsServicer := handler.NewPinsServicer(pinSvc, groupSvc, guardSvc, q)
-	membersServicer := handler.NewMembersServicer(memberSvc, guardSvc)
-	likesServicer := handler.NewLikesServicer(likeSvc, guardSvc)
-	rankingServicer := handler.NewRankingServicer(rankSvc)
-	reportServicer := handler.NewReportServicer(mailSvc, q, service.ReportServiceConfig{
-		HMACKey:   []byte("server-test-report-quota-key"),
-		HMACKeyID: "server-test-report-v1",
-	})
-	publicServicer := handler.NewPublicServicer()
-	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
-	groupPinDesignCatalog := service.NewGroupPinDesignCatalogService(q)
-	groupPinDesignsServicer := handler.NewGroupPinDesignsServicer(groupPinDesignCatalog, groupSvc, guardSvc)
-	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
-	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
-
-	authCtrl := genserver.NewAuthAPIController(authServicer)
-	groupsCtrl := genserver.NewGroupsAPIController(groupsServicer)
-	groupPinDesignsCtrl := genserver.NewGroupPinDesignsAPIController(groupPinDesignsServicer, genserver.WithGroupPinDesignsAPIErrorHandler(handler.V3ErrorHandler))
-	pinsCtrl := genserver.NewPinsAPIController(pinsServicer)
-	galleryCtrl := genserver.NewGalleryAPIController(pinsServicer)
-	membersCtrl := genserver.NewMembersAPIController(membersServicer)
-	likesCtrl := genserver.NewLikesAPIController(likesServicer)
-	rankingCtrl := genserver.NewRankingAPIController(rankingServicer)
-	reportCtrl := genserver.NewReportAPIController(reportServicer)
-	publicCtrl := genserver.NewPublicAPIController(publicServicer)
-	usersCtrl := genserver.NewUsersAPIController(usersServicer)
-	bootstrapCtrl := genserver.NewBootstrapAPIController(bootstrapServicer)
-	batchCtrl := genserver.NewBatchAPIController(batchServicer, genserver.WithBatchAPIErrorHandler(handler.BatchAPIErrorHandler))
-
-	r := chi.NewRouter()
-	r.Use(middleware.TrustedRealIP(cfg.TrustedProxyCIDRs))
-	r.Use(chimw.Recoverer)
-	r.Use(chimw.Compress(5))
-
-	// Mirror the route wiring in main.go.
-	r.Group(func(r chi.Router) {
-		registerRoutes(r, authCtrl, isPublicRoute)
-		registerRoutes(r, authCtrl, isDeleteCodeRoute)
-		registerRoutes(r, publicCtrl, alwaysTrue)
-	})
-	registerProtectedStatusRoutes(r, authCtrl, tok, authSvc)
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.JWT(tok, authSvc))
-		r.Use(middleware.RequireRole(middleware.RoleUser))
-		r.Use(redirectImageResponses)
-		r.Use(requireCompatibilityJSONFields)
-		r.Use(validateCoupledQueryParameters)
-		r.Use(unpagedWhenPageMissing)
-		r.Use(validateBatchReadJSON)
-		registerRoutes(r, groupsCtrl, alwaysTrue)
-		registerRoutes(r, groupPinDesignsCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CapturePinCreateIdempotency), pinsCtrl, alwaysTrue)
-		registerRoutes(r, galleryCtrl, alwaysTrue)
-		registerRoutes(r, membersCtrl, alwaysTrue)
-		registerRoutes(r, likesCtrl, alwaysTrue)
-		registerRoutes(r, rankingCtrl, alwaysTrue)
-		registerRoutes(r.With(handler.CaptureReportRequest), reportCtrl, alwaysTrue)
-		registerRoutes(r, usersCtrl, alwaysTrue)
-		registerRoutes(r, bootstrapCtrl, alwaysTrue)
-		registerRoutes(r, batchCtrl, alwaysTrue)
-	})
-	registerV3Routes(r, cfg, tok, authSvc, nil, authSvc.Security())
-
-	server := httptest.NewServer(r)
+	server := httptest.NewServer(newPublicRouter(publicRouterDeps{
+		cfg: cfg, log: slog.New(slog.DiscardHandler), q: q, tok: tok, auth: authSvc, mail: mailSvc,
+		pinObjects: pinStore,
+		reportConfig: service.ReportServiceConfig{
+			HMACKey:   []byte("server-test-report-quota-key"),
+			HMACKeyID: "server-test-report-v1",
+		},
+	}))
 	testQueriesByServer.Store(server.URL, q)
 	t.Cleanup(func() { testQueriesByServer.Delete(server.URL) })
 	return server, q
@@ -302,7 +233,6 @@ func TestUnpagedWhenPageMissing(t *testing.T) {
 			}
 		})
 	}
-
 }
 
 func TestValidateCoupledQueryParameters(t *testing.T) {
@@ -332,10 +262,7 @@ func TestValidateCoupledQueryParameters(t *testing.T) {
 			}
 		})
 	}
-
 }
-
-// --- helper types ---
 
 type authResp struct {
 	AccessToken  string `json:"accessToken"`
@@ -407,7 +334,6 @@ func (c *apiClient) doWithHeaders(t *testing.T, method, path string, body any, h
 
 func (c *apiClient) signup(t *testing.T, username, password string) authResp {
 	t.Helper()
-	// UserRequestDto uses "name" for username; email is a required non-empty field.
 	resp := c.do(t, "POST", "/api/v2/public/signup", map[string]string{
 		"name":     username,
 		"email":    username + "@test.example",
@@ -447,7 +373,6 @@ func (c *apiClient) login(t *testing.T, username, password string) authResp {
 	return ar
 }
 
-// createGroup creates a group administered by the client's own user and returns its id.
 func (c *apiClient) createGroup(t *testing.T, adminID, name string, visibility int) string {
 	t.Helper()
 	resp := c.do(t, "POST", "/api/v2/groups", map[string]any{
@@ -483,45 +408,6 @@ func TestRequiredCreateFieldsAreValidatedByPresence(t *testing.T) {
 	}
 }
 
-func TestRedirectImageResponses(t *testing.T) {
-	const target = "https://objects.example/image.jpg?signature=test"
-	routes := []string{
-		"/api/v2/groups/id/profile_image",
-		"/api/v2/groups/id/profile_image_small",
-		"/api/v2/groups/id/pin_image",
-		"/api/v2/pins/id/image",
-		"/api/v2/users/id/profile_picture",
-		"/api/v2/users/id/profile_picture_small",
-	}
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(target)
-	})
-	for _, route := range routes {
-		t.Run(route, func(t *testing.T) {
-			recorder := httptest.NewRecorder()
-			request := httptest.NewRequest(http.MethodGet, route+"?redirect=true", nil)
-			redirectImageResponses(next).ServeHTTP(recorder, request)
-			if recorder.Code != http.StatusMovedPermanently {
-				t.Fatalf("status = %d, want 301", recorder.Code)
-			}
-			if location := recorder.Header().Get("Location"); location != target {
-				t.Fatalf("Location = %q, want %q", location, target)
-			}
-		})
-	}
-
-	t.Run("redirect false preserves URL response", func(t *testing.T) {
-		recorder := httptest.NewRecorder()
-		request := httptest.NewRequest(http.MethodGet, routes[0]+"?redirect=false", nil)
-		redirectImageResponses(next).ServeHTTP(recorder, request)
-		if recorder.Code != http.StatusOK {
-			t.Fatalf("status = %d, want 200", recorder.Code)
-		}
-	})
-}
-
 func decode(t *testing.T, resp *http.Response, v any) {
 	t.Helper()
 	defer resp.Body.Close()
@@ -529,8 +415,6 @@ func decode(t *testing.T, resp *http.Response, v any) {
 		t.Fatalf("decode response: %v", err)
 	}
 }
-
-// --- tests ---
 
 func TestEndpointAuth(t *testing.T) {
 	srv, q := buildTestServerWithQuery(t)
@@ -621,40 +505,22 @@ func TestEndpointAuth(t *testing.T) {
 		}
 	})
 
-	t.Run("status requires authentication", func(t *testing.T) {
-		resp := c.do(t, "GET", "/api/v2/status", nil)
+	t.Run("protected routes require authentication", func(t *testing.T) {
+		resp := c.do(t, "GET", "/api/v2/groups", nil)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusUnauthorized {
-			t.Fatalf("unauthenticated status: expected 401, got %d", resp.StatusCode)
+			t.Fatalf("unauthenticated groups: expected 401, got %d", resp.StatusCode)
 		}
-		ar := c.signup(t, "status_user", "pw123")
+		ar := c.signup(t, "protected_user", "pw123")
 		authed := &apiClient{base: srv.URL, bearer: ar.AccessToken}
-		resp = authed.do(t, "GET", "/api/v2/status", nil)
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			t.Fatalf("authenticated status: expected 200, got %d", resp.StatusCode)
-		}
-		body, err := io.ReadAll(resp.Body)
+		resp = authed.do(t, "GET", "/api/v2/groups", nil)
 		resp.Body.Close()
-		if err != nil {
-			t.Fatalf("read authenticated status: %v", err)
-		}
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(body, &fields); err != nil {
-			t.Fatalf("decode authenticated status: %v", err)
-		}
-		if len(fields) != 2 {
-			t.Fatalf("status response has %d fields, want exactly 2", len(fields))
-		}
-		for _, field := range []string{"notifications", "token-validity"} {
-			if _, ok := fields[field]; !ok {
-				t.Fatalf("status response is missing %q", field)
-			}
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("authenticated groups: expected 200, got %d", resp.StatusCode)
 		}
 	})
 
 	t.Run("delete-code is public (no bearer token required)", func(t *testing.T) {
-		// Requesting a delete code is part of the public account workflow.
 		c.signup(t, "delcode_user", "pw123")
 		resp := c.do(t, "GET", "/api/v2/public/delete-code/delcode_user", nil)
 		resp.Body.Close()
@@ -685,7 +551,7 @@ func TestPendingSignupCannotAccessProtectedRoutes(t *testing.T) {
 	}
 	resp.Body.Close()
 	protected := &apiClient{base: srv.URL, bearer: pending.AccessToken}
-	access := protected.do(t, http.MethodGet, "/api/v2/status", nil)
+	access := protected.do(t, http.MethodGet, "/api/v2/groups", nil)
 	access.Body.Close()
 	if access.StatusCode != http.StatusForbidden {
 		t.Fatalf("pending access: expected 403, got %d", access.StatusCode)
@@ -874,9 +740,6 @@ func TestBatchReadResourcesAndPerItemAuthorization(t *testing.T) {
 	}
 }
 
-// TestDeleteAccountWithEmailedCode exercises the full account-deletion flow:
-// request a delete code (which must store a 6-digit code), then delete the
-// account using exactly that code — as both the app and web page do.
 func TestDeleteAccountWithEmailedCode(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -885,15 +748,12 @@ func TestDeleteAccountWithEmailedCode(t *testing.T) {
 	ar := anon.signup(t, "delflow", "pw123")
 	c := &apiClient{base: srv.URL, bearer: ar.AccessToken}
 
-	// Request the delete code (public endpoint, no auth).
 	resp := c.do(t, "GET", "/api/v2/public/delete-code/delflow", nil)
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("request delete code: expected 200, got %d", resp.StatusCode)
 	}
 
-	// The code is emailed to the user; read it from the DB to act as the user
-	// typing it into the app/website.
 	pool, err := db.NewPool(context.Background(), os.Getenv("TEST_DATABASE_URL"))
 	if err != nil {
 		t.Fatalf("pool: %v", err)
@@ -915,38 +775,17 @@ func TestDeleteAccountWithEmailedCode(t *testing.T) {
 		t.Fatalf("stored code is not numeric: %q", code)
 	}
 
-	// Wrong code must be rejected.
 	wrong := c.do(t, "DELETE", "/api/v2/users/"+ar.UserID, (codeInt+1)%1000000)
 	wrong.Body.Close()
 	if wrong.StatusCode == http.StatusOK {
 		t.Fatal("deletion succeeded with the wrong code")
 	}
 
-	// Correct emailed code deletes the account.
 	ok := c.do(t, "DELETE", "/api/v2/users/"+ar.UserID, codeInt)
 	ok.Body.Close()
 	if ok.StatusCode != http.StatusOK {
 		t.Fatalf("delete with emailed code: expected 200, got %d", ok.StatusCode)
 	}
-}
-
-func TestEndpointPublic(t *testing.T) {
-	srv := buildTestServer(t)
-	defer srv.Close()
-	c := &apiClient{base: srv.URL}
-
-	t.Run("GET /api/v2/public/infos", func(t *testing.T) {
-		resp := c.do(t, "GET", "/api/v2/public/infos", nil)
-		if resp.StatusCode != http.StatusOK {
-			resp.Body.Close()
-			t.Fatalf("expected 200, got %d", resp.StatusCode)
-		}
-		var infos []genserver.InfoDto
-		decode(t, resp, &infos)
-		if len(infos) != 0 {
-			t.Fatalf("public infos = %+v, want an empty list", infos)
-		}
-	})
 }
 
 func TestEndpointUsers(t *testing.T) {
@@ -1032,14 +871,6 @@ func TestEndpointUsers(t *testing.T) {
 			t.Fatalf("missing user's public achievements status = %d, want 404", missing.StatusCode)
 		}
 	})
-
-	t.Run("GET /api/v2/users/{id}/profile_picture — returns 200", func(t *testing.T) {
-		resp := c.do(t, "GET", "/api/v2/users/"+uid+"/profile_picture", nil)
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("expected 200, got %d", resp.StatusCode)
-		}
-	})
 }
 
 func TestEndpointGroups(t *testing.T) {
@@ -1109,26 +940,6 @@ func TestEndpointGroups(t *testing.T) {
 		}
 	})
 
-	t.Run("group description is raw text", func(t *testing.T) {
-		update := c.do(t, "PUT", "/api/v2/groups/"+gid, map[string]any{"description": "plain description"})
-		update.Body.Close()
-		if update.StatusCode != http.StatusOK {
-			t.Fatalf("update description: expected 200, got %d", update.StatusCode)
-		}
-		resp := c.do(t, "GET", "/api/v2/groups/"+gid+"/description", nil)
-		defer resp.Body.Close()
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatalf("read description: %v", err)
-		}
-		if got := string(body); got != "plain description" {
-			t.Fatalf("description body = %q, want raw text", got)
-		}
-		if contentType := resp.Header.Get("Content-Type"); !strings.HasPrefix(contentType, "text/plain") {
-			t.Fatalf("description content type = %q, want text/plain", contentType)
-		}
-	})
-
 	t.Run("DELETE /api/v2/groups/{id}", func(t *testing.T) {
 		dgid := c.createGroup(t, ar.UserID, "todelete_group", 0)
 		resp := c.do(t, "DELETE", "/api/v2/groups/"+dgid, nil)
@@ -1137,33 +948,8 @@ func TestEndpointGroups(t *testing.T) {
 			t.Fatalf("delete group: expected 200, got %d", resp.StatusCode)
 		}
 	})
-
-	t.Run("GET /api/v2/groups/{id}/profile_image — no image returns 200", func(t *testing.T) {
-		resp := c.do(t, "GET", "/api/v2/groups/"+gid+"/profile_image", nil)
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("expected 200, got %d", resp.StatusCode)
-		}
-	})
-
-	t.Run("GET /api/v2/groups/{id}/invite_url", func(t *testing.T) {
-		resp := c.do(t, "GET", "/api/v2/groups/"+gid+"/invite_url", nil)
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("expected 200, got %d", resp.StatusCode)
-		}
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatalf("read public group invite URL: %v", err)
-		}
-		if got := string(body); len(got) != 6 {
-			t.Fatalf("public group invite URL = %q, want a six-character code", got)
-		}
-	})
 }
 
-// TestGroupCreateAuthorization verifies the AddGroup authorization fix:
-// a non-admin caller may only create a group whose groupAdmin is themselves.
 func TestGroupCreateAuthorization(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -1177,7 +963,7 @@ func TestGroupCreateAuthorization(t *testing.T) {
 		resp := bc.do(t, "POST", "/api/v2/groups", map[string]any{
 			"name": "spoofed_group", "description": "", "profileImage": testImageBase64,
 			"visibility": 0,
-			"groupAdmin": a.UserID, // not the caller
+			"groupAdmin": a.UserID,
 		})
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {
@@ -1470,133 +1256,6 @@ func TestEndpointPins(t *testing.T) {
 	})
 }
 
-func TestEndpointNearbyPinsReturnsNearestVisiblePins(t *testing.T) {
-	pinStore := newMemoryPinObjectStore()
-	srv, q := buildTestServerWithPinStore(t, pinStore)
-	defer srv.Close()
-
-	anon := &apiClient{base: srv.URL}
-	ownerAuth := anon.signup(t, "nearby_pin_owner", "pw123")
-	viewerAuth := anon.signup(t, "nearby_pin_viewer", "pw123")
-	owner := &apiClient{base: srv.URL, bearer: ownerAuth.AccessToken}
-	viewer := &apiClient{base: srv.URL, bearer: viewerAuth.AccessToken}
-
-	publicGroupID := owner.createGroup(t, ownerAuth.UserID, "nearby_public_group", 0)
-	privateGroupID := owner.createGroup(t, ownerAuth.UserID, "nearby_private_group", 1)
-	createPin := func(groupID, latitude string) string {
-		t.Helper()
-		lat, err := strconv.ParseFloat(latitude, 64)
-		if err != nil {
-			t.Fatalf("parse fixture latitude: %v", err)
-		}
-		resp := owner.do(t, http.MethodPost, "/api/v2/pins", map[string]any{
-			"image": testImageBase64, "latitude": lat, "longitude": 11.576,
-			"creationDate": time.Now().UTC().Format(time.RFC3339),
-			"userId":       ownerAuth.UserID, "groupId": groupID,
-		})
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusCreated {
-			t.Fatalf("create pin in group %s: status = %d, want 201", groupID, resp.StatusCode)
-		}
-		var created map[string]any
-		decode(t, resp, &created)
-		return fmt.Sprint(created["id"])
-	}
-
-	publicNearID := createPin(publicGroupID, "48.1371")
-	createPin(publicGroupID, "48.138")
-	privatePinID := createPin(privateGroupID, "48.13701")
-	for i := 2; i < 11; i++ {
-		createPin(publicGroupID, strconv.FormatFloat(48.137+float64(i)*0.00008, 'f', 6, 64))
-	}
-	ownerID, err := uuid.Parse(ownerAuth.UserID)
-	if err != nil {
-		t.Fatalf("parse owner ID: %v", err)
-	}
-	publicNearUUID, err := uuid.Parse(publicNearID)
-	if err != nil {
-		t.Fatalf("parse public pin ID: %v", err)
-	}
-	latestPhotoKey := "pins/nearby-latest-photo.png"
-	pinStore.objects[latestPhotoKey] = []byte("latest-photo")
-	if _, err := q.Pool().Exec(context.Background(), `
-		INSERT INTO pin_photos (
-			id, pin_id, contributor_id, contributor_username, image_key,
-			observed_at, is_original
-		) VALUES ($1, $2, $3, 'nearby_pin_owner', $4, $5, FALSE)
-	`, uuid.New(), publicNearUUID, ownerID, latestPhotoKey, time.Now().UTC()); err != nil {
-		t.Fatalf("insert latest photo fixture: %v", err)
-	}
-	resp := owner.do(t, http.MethodPost, "/api/v2/pins/"+publicNearID+"/presence", map[string]any{
-		"state": "gone",
-	})
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("mark nearby pin gone: status = %d, want 200", resp.StatusCode)
-	}
-	resp = anon.do(t, http.MethodGet, "/api/v2/pins/nearby?latitude=48.137&longitude=11.576&radiusMeters=500", nil)
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated nearby search status = %d, want 401", resp.StatusCode)
-	}
-
-	resp = viewer.do(t, http.MethodGet, "/api/v2/pins/nearby?latitude=48.137&longitude=11.576&radiusMeters=500", nil)
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		t.Fatalf("nearby search status = %d, want 200", resp.StatusCode)
-	}
-	var nearby struct {
-		Items []struct {
-			Pin struct {
-				ID     string `json:"id"`
-				IsGone bool   `json:"isGone"`
-				Image  string `json:"image"`
-			} `json:"pin"`
-			DistanceMeters int    `json:"distanceMeters"`
-			GroupName      string `json:"groupName"`
-		} `json:"items"`
-	}
-	decode(t, resp, &nearby)
-	resp.Body.Close()
-	if len(nearby.Items) != 10 {
-		t.Fatalf("nearby items = %d, want the bounded ten public pins", len(nearby.Items))
-	}
-	if nearby.Items[0].Pin.ID != publicNearID {
-		t.Fatalf("nearest pin id = %q, want %q", nearby.Items[0].Pin.ID, publicNearID)
-	}
-	if nearby.Items[0].DistanceMeters < 10 || nearby.Items[0].DistanceMeters > 12 {
-		t.Fatalf("nearest distance = %d m, want about 11 m", nearby.Items[0].DistanceMeters)
-	}
-	if !nearby.Items[0].Pin.IsGone {
-		t.Fatal("nearby results omitted the nearest pin's gone state")
-	}
-	if nearby.Items[0].Pin.Image != "https://objects.test/"+latestPhotoKey {
-		t.Fatalf("nearby thumbnail = %q, want latest photo URL", nearby.Items[0].Pin.Image)
-	}
-	if nearby.Items[0].GroupName != "nearby_public_group" {
-		t.Fatalf("nearest group name = %q, want public group", nearby.Items[0].GroupName)
-	}
-	for i, item := range nearby.Items {
-		if item.Pin.ID == privatePinID {
-			t.Fatal("nearby results exposed a private-group pin to a nonmember")
-		}
-		if i > 0 && item.DistanceMeters < nearby.Items[i-1].DistanceMeters {
-			t.Fatalf("nearby results are not ordered by distance: %+v", nearby.Items)
-		}
-	}
-
-	for _, invalidQuery := range []string{
-		"latitude=91&longitude=0&radiusMeters=500",
-		"latitude=48&longitude=11&radiusMeters=5001",
-	} {
-		resp := viewer.do(t, http.MethodGet, "/api/v2/pins/nearby?"+invalidQuery, nil)
-		resp.Body.Close()
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("nearby search query %q status = %d, want 400", invalidQuery, resp.StatusCode)
-		}
-	}
-}
-
 func TestEndpointPinPhotosIncludesOriginalImage(t *testing.T) {
 	srv, _ := buildTestServerWithPinStore(t, newMemoryPinObjectStore())
 	defer srv.Close()
@@ -1797,8 +1456,6 @@ func TestPinPresenceRejectsFormerPrivateGroupMember(t *testing.T) {
 	}
 }
 
-// TestPinCreateAuthorization verifies the CreatePin authorization fix:
-// a caller must be a member of the target group AND the pin's userId.
 func TestPinCreateAuthorization(t *testing.T) {
 	srv := buildTestServer(t)
 	defer srv.Close()
@@ -1831,7 +1488,6 @@ func TestPinCreateAuthorization(t *testing.T) {
 	})
 
 	t.Run("spoofing another user's id forbidden", func(t *testing.T) {
-		// stranger is not a member and also tries to post as the owner.
 		resp := sc.do(t, "POST", "/api/v2/pins", pinBody(owner.UserID))
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusForbidden {
@@ -1872,20 +1528,6 @@ func TestEndpointLikes(t *testing.T) {
 	if pid == "" || pid == "<nil>" {
 		t.Fatalf("could not create pin to test likes endpoint: %v", p)
 	}
-
-	t.Run("GET /api/v2/pins/{id}/likes — initial zero likes", func(t *testing.T) {
-		resp := c.do(t, "GET", "/api/v2/pins/"+pid+"/likes", nil)
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("expected 200, got %d", resp.StatusCode)
-		}
-		var l map[string]any
-		decode(t, resp, &l)
-		// likeCount is omitted when 0 (omitempty), so nil means 0.
-		if v, ok := l["likeCount"]; ok && v.(float64) != 0 {
-			t.Fatalf("expected 0 likes, got %v", v)
-		}
-	})
 
 	t.Run("POST /api/v2/pins/{id}/likes — like pin", func(t *testing.T) {
 		resp := c.do(t, "POST", "/api/v2/pins/"+pid+"/likes", map[string]any{

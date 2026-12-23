@@ -5,8 +5,7 @@ import 'dart:js_interop_unsafe';
 import 'package:camera/camera.dart';
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camera_web/camera_web.dart';
-// camera_web has no public discovery hook. Keep this bridge isolated and pin
-// its version until upstream offers enumeration without opening every lens.
+// ignore: implementation_imports, camera_web has no public way to list cameras without opening each one
 import 'package:camera_web/src/types/camera_metadata.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
@@ -24,7 +23,7 @@ void _stopStream(web.MediaStream stream) {
 
 Future<List<CameraDescription>> discoverCameras() async {
   final plugin = CameraPlatform.instance;
-  if (plugin is! CameraPlugin) return availableCameras();
+  if (plugin is! CameraPlugin) return await availableCameras();
   if (!web.window.isSecureContext) {
     throw CameraException('cameraType', 'Camera access requires HTTPS.');
   }
@@ -32,8 +31,7 @@ Future<List<CameraDescription>> discoverCameras() async {
   web.MediaStream? stream;
   try {
     final devices = web.window.navigator.mediaDevices;
-    // Request video permission directly: Permissions API camera queries are
-    // not supported consistently in Safari/Firefox. Prefer the main rear lens.
+    // External: Safari and Firefox do not reliably support camera queries in the Permissions API.
     final cameraRequest = devices
         .getUserMedia(
           web.MediaStreamConstraints(
@@ -47,8 +45,7 @@ Future<List<CameraDescription>> discoverCameras() async {
     try {
       stream = await cameraRequest.timeout(_cameraPermissionTimeout);
     } on TimeoutException {
-      // getUserMedia cannot be cancelled. Stop a stream if the browser grants
-      // permission after the visible request has timed out.
+      // External: getUserMedia cannot be cancelled, so stop a stream that arrives after the timeout.
       unawaited(
         cameraRequest.then<void>(
           _stopStream,
@@ -67,8 +64,7 @@ Future<List<CameraDescription>> discoverCameras() async {
     final selectedFacing = tracks.isEmpty
         ? null
         : _setting(tracks.first, 'facingMode');
-    // Enumerate while permission's stream is live so labels/device IDs remain
-    // available. Never open other lenses merely to discover their facing mode.
+    // External: browsers hide camera labels and device IDs once the permission stream stops.
     final inputs = (await devices.enumerateDevices().toDart).toDart
         .where(
           (device) => device.kind == 'videoinput' && device.deviceId.isNotEmpty,
@@ -108,7 +104,7 @@ Future<List<CameraDescription>> discoverCameras() async {
         facingMode: facing,
       );
     }
-    // This public, test-visible map is the plugin's required device-ID bridge.
+    // External: camera_web looks up device IDs in this map.
     // ignore: invalid_use_of_visible_for_testing_member
     plugin.camerasMetadata
       ..clear()
@@ -132,8 +128,7 @@ void Function() configureCameraPreview(CameraController controller) {
   if (plugin is! CameraPlugin) return () {};
   // ignore: invalid_use_of_visible_for_testing_member
   final video = plugin.getCamera(controller.cameraId).videoElement;
-  // The browser may renegotiate stream dimensions on rotation, independently
-  // of camera_web's one-time initialized previewSize.
+  // External: browsers renegotiate the stream size on rotation, but camera_web reports only the first size.
   video.style.objectFit = 'cover';
   void updateSize(web.Event? _) {
     if (video.videoWidth > 0 && video.videoHeight > 0) {

@@ -33,7 +33,7 @@ final class ImagePickerStateProvider
   ImagePickerState create() => ImagePickerState();
 }
 
-String _$imagePickerStateHash() => r'c8feebfd2990e0c049a75cae74a4a0eb2be91ab5';
+String _$imagePickerStateHash() => r'ed0c1749f42942bd9bb55df303b403bcca97e116';
 
 abstract class _$ImagePickerState extends $AsyncNotifier<Uint8List?> {
   FutureOr<Uint8List?> build();

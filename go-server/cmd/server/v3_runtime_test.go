@@ -41,7 +41,7 @@ func newV3RuntimeRouter(t *testing.T, cfg *config.Config) (http.Handler, string)
 		consumerID: "consumer",
 	}}
 	r := chi.NewRouter()
-	registerV3Routes(r, cfg, tok, lookup, nil, nil)
+	registerV3Routes(r, cfg, tok, lookup, nil, nil, nil)
 	return r, consumerToken
 }
 

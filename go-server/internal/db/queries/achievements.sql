@@ -33,13 +33,6 @@ FROM users u
 JOIN user_achievement ua ON ua.id = u.selected_batch
 WHERE u.id = $1 AND u.is_deleted = FALSE;
 
--- name: UpsertUserAchievement :one
-INSERT INTO user_achievement (id, user_id, achievement_id, claimed, creation_date, update_date)
-VALUES ($1, $2, $3, FALSE, NOW(), NOW())
-ON CONFLICT (user_id, achievement_id) DO UPDATE
-  SET update_date = NOW()
-RETURNING id, user_id, achievement_id, claimed;
-
 -- name: ClaimUserAchievement :exec
 UPDATE user_achievement
 SET claimed = TRUE, update_date = NOW()

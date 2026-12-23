@@ -33,7 +33,6 @@ Future<http.Response> _defaultImageHttpGet(
   }
 }
 
-/// A visible or look-ahead owner cancels this when its image is no longer needed.
 class ImageRequestCancellation {
   final Completer<void> _completion = Completer<void>();
   final Set<void Function()> _listeners = {};
@@ -70,27 +69,19 @@ class _ImageWriteQueue {
   int pending = 0;
 }
 
-enum ImageRequestPriority { foreground, background }
-
-/// Bounds object downloads shared by every image repository in one session.
-/// Visible requests take the next free permit before look-ahead work.
 class ImageDownloadScheduler {
   ImageDownloadScheduler({int maxConcurrent = 6})
     : _maxConcurrent = maxConcurrent < 1 ? 1 : maxConcurrent;
 
   final int _maxConcurrent;
-  final Queue<_ImageDownloadWaiter> _foreground = Queue();
-  final Queue<_ImageDownloadWaiter> _background = Queue();
-  final Map<Object, _ImageDownloadWaiter> _queuedByRequest = {};
+  final Queue<Completer<void>> _waiting = Queue();
   int _active = 0;
 
   Future<T> run<T>(
     Future<T> Function() operation, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
-    Object? request,
     ImageRequestCancellation? cancellation,
   }) async {
-    await _acquire(priority, request, cancellation);
+    await _acquire(cancellation);
     try {
       if (cancellation?.isCancelled == true) {
         throw const _ImageRequestCancelled();
@@ -101,82 +92,35 @@ class ImageDownloadScheduler {
     }
   }
 
-  void reprioritize(Object request, ImageRequestPriority priority) {
-    final waiter = _queuedByRequest[request];
-    if (waiter == null ||
-        waiter.ready.isCompleted ||
-        waiter.priority == priority) {
-      return;
-    }
-    final previousQueue = waiter.priority == ImageRequestPriority.foreground
-        ? _foreground
-        : _background;
-    if (!previousQueue.remove(waiter)) return;
-    waiter.priority = priority;
-    (priority == ImageRequestPriority.foreground ? _foreground : _background)
-        .addLast(waiter);
-  }
-
-  Future<void> _acquire(
-    ImageRequestPriority priority,
-    Object? request,
-    ImageRequestCancellation? cancellation,
-  ) {
+  Future<void> _acquire(ImageRequestCancellation? cancellation) {
     if (cancellation?.isCancelled == true) {
       return Future<void>.error(const _ImageRequestCancelled());
     }
-    if (_active < _maxConcurrent &&
-        _foreground.isEmpty &&
-        _background.isEmpty) {
+    if (_active < _maxConcurrent && _waiting.isEmpty) {
       _active++;
       return Future<void>.value();
     }
-    final waiter = _ImageDownloadWaiter(priority);
-    if (request != null) _queuedByRequest[request] = waiter;
-    (priority == ImageRequestPriority.foreground ? _foreground : _background)
-        .addLast(waiter);
+    final waiter = Completer<void>();
+    _waiting.addLast(waiter);
     void cancelWaiter() {
-      if (waiter.ready.isCompleted) return;
-      if (_foreground.remove(waiter) || _background.remove(waiter)) {
-        waiter.ready.completeError(const _ImageRequestCancelled());
+      if (_waiting.remove(waiter)) {
+        waiter.completeError(const _ImageRequestCancelled());
       }
     }
 
     cancellation?.addListener(cancelWaiter);
-    return waiter.ready.future.whenComplete(() {
-      cancellation?.removeListener(cancelWaiter);
-      if (request != null && identical(_queuedByRequest[request], waiter)) {
-        _queuedByRequest.remove(request);
-      }
-    });
+    return waiter.future.whenComplete(
+      () => cancellation?.removeListener(cancelWaiter),
+    );
   }
 
   void _release() {
-    final waiter = _foreground.isNotEmpty
-        ? _foreground.removeFirst()
-        : _background.isNotEmpty
-        ? _background.removeFirst()
-        : null;
-    if (waiter == null) {
+    if (_waiting.isEmpty) {
       _active--;
-      return;
+    } else {
+      _waiting.removeFirst().complete();
     }
-    waiter.ready.complete();
   }
-}
-
-class _ImageDownloadWaiter {
-  _ImageDownloadWaiter(this.priority);
-
-  ImageRequestPriority priority;
-  final Completer<void> ready = Completer<void>();
-}
-
-class _ImageRequestConsumer {
-  _ImageRequestConsumer(this.priority, this.detach);
-
-  ImageRequestPriority priority;
-  final void Function() detach;
 }
 
 class _ActiveImageRequest {
@@ -184,79 +128,44 @@ class _ActiveImageRequest {
     this.initialKeepAlive, {
     required this.contentVersion,
     this.retainedImage,
-    required this.priority,
   }) : keepAlive = initialKeepAlive;
 
   final bool initialKeepAlive;
   final int contentVersion;
   final ImageEntity? retainedImage;
   bool keepAlive;
-  ImageRequestPriority priority;
   final ImageRequestCancellation abort = ImageRequestCancellation();
-  final Map<ImageRequestCancellation, _ImageRequestConsumer> _consumers = {};
+  final Map<ImageRequestCancellation, void Function()> _consumers = {};
   bool _hasUncancelledConsumer = false;
-  bool _hasUncancelledForegroundConsumer = false;
   late final Future<Uint8List?> future;
 
   bool get isCancelled => abort.isCancelled;
 
   void addConsumer(
     ImageRequestCancellation? cancellation,
-    ImageRequestPriority consumerPriority,
     void Function() onUnobserved,
-    void Function(ImageRequestPriority) onPriorityChanged,
   ) {
     if (cancellation == null) {
       _hasUncancelledConsumer = true;
-      if (consumerPriority == ImageRequestPriority.foreground) {
-        _hasUncancelledForegroundConsumer = true;
-      }
-      _recomputePriority(onPriorityChanged);
       return;
     }
-    final existing = _consumers[cancellation];
-    if (existing != null) {
-      if (consumerPriority == ImageRequestPriority.foreground) {
-        existing.priority = consumerPriority;
-        _recomputePriority(onPriorityChanged);
-      }
-      return;
-    }
+    if (_consumers.containsKey(cancellation)) return;
     void detach() {
-      final consumer = _consumers.remove(cancellation);
-      if (consumer != null) cancellation.removeListener(consumer.detach);
+      _consumers.remove(cancellation);
+      cancellation.removeListener(detach);
       if (!_hasUncancelledConsumer && _consumers.isEmpty) {
         abort.cancel();
         onUnobserved();
-      } else {
-        _recomputePriority(onPriorityChanged);
       }
     }
 
-    _consumers[cancellation] = _ImageRequestConsumer(consumerPriority, detach);
+    _consumers[cancellation] = detach;
     cancellation.addListener(detach);
-    _recomputePriority(onPriorityChanged);
-  }
-
-  void _recomputePriority(
-    void Function(ImageRequestPriority) onPriorityChanged,
-  ) {
-    final next =
-        _hasUncancelledForegroundConsumer ||
-            _consumers.values.any(
-              (consumer) =>
-                  consumer.priority == ImageRequestPriority.foreground,
-            )
-        ? ImageRequestPriority.foreground
-        : ImageRequestPriority.background;
-    if (priority == next) return;
-    priority = next;
-    onPriorityChanged(next);
   }
 
   void clearConsumers() {
     for (final entry in _consumers.entries) {
-      entry.key.removeListener(entry.value.detach);
+      entry.key.removeListener(entry.value);
     }
     _consumers.clear();
   }
@@ -267,15 +176,6 @@ abstract class IImageRepository implements CacheApi<ImageEntity> {
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
-    ImageRequestCancellation? cancellation,
-  });
-  Future<Uint8List?> fetchImageFromUrl(
-    String id,
-    String url,
-    bool keepAlive, {
-    bool fallbackToEndpoint = true,
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   });
   Stream<Uint8List?> watchImageBytes(String id);
@@ -285,12 +185,6 @@ abstract class IImageRepository implements CacheApi<ImageEntity> {
 
 class ImageRepository extends CacheImpl<ImageEntity>
     implements IImageRepository {
-  /// A bounded stale-while-revalidate cache for remote image bytes.
-  ///
-  /// Missing images are represented by a TTL-bound empty row, transient
-  /// failures keep serving stale bytes, and only non-keep-alive rows count
-  /// toward the bounded eviction set. The database row is the source of
-  /// truth; Flutter's image cache is populated by the presentation layer.
   final AppDatabase db;
   final Future<String?> Function(String) getImageUrl;
   final String? Function(String)? getSuppliedImageUrl;
@@ -369,8 +263,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     Uri uri,
     ImageRequestCancellation? cancellation,
   ) async {
-    // Abort the transport on either owner cancellation or timeout. Awaiting
-    // transport completion keeps the scheduler permit occupied until it stops.
     final attempt = ImageRequestCancellation();
     void cancelAttempt() => attempt.cancel();
     cancellation?.addListener(cancelAttempt);
@@ -486,15 +378,14 @@ class ImageRepository extends CacheImpl<ImageEntity>
     String cacheKey,
     _ActiveImageRequest request,
     bool keepAlive,
-    ImageRequestPriority priority,
     ImageRequestCancellation? cancellation,
   ) async {
     if (cancellation?.isCancelled == true) return null;
-    request.addConsumer(cancellation, priority, () {
+    request.addConsumer(cancellation, () {
       if (identical(_activeRequests[cacheKey], request)) {
         _activeRequests.remove(cacheKey);
       }
-    }, (priority) => _downloadScheduler.reprioritize(request, priority));
+    });
     request.keepAlive = request.keepAlive || keepAlive;
     final image = await request.future;
     if (cancellation?.isCancelled == true || _disposed) return null;
@@ -517,8 +408,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
       }
     });
   }
-
-  // --- DRIFT DB MAPPERS ---
 
   ImageEntitiesCompanion _toCompanion(ImageEntity entity) {
     return ImageEntitiesCompanion(
@@ -547,8 +436,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
       lastAccessedAt: data.lastAccessedAt,
     );
   }
-
-  // --- CACHE API ---
 
   @override
   Future<void> put(ImageEntity item) async {
@@ -633,8 +520,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     await _enqueuePrune();
   }
 
-  // --- DRIFT CACHE OPERATIONS ---
-
   @override
   Future<void> doDelete(int isarId) async {
     await (db.delete(db.imageEntities)..where(
@@ -697,7 +582,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
       ..where(db.imageEntities.type.equalsValue(type))
       ..addColumns([count]);
     final result = await query.getSingleOrNull();
-    return result?.read(count) ?? 0;
+    return await result?.read(count) ?? 0;
   }
 
   @override
@@ -812,13 +697,10 @@ class ImageRepository extends CacheImpl<ImageEntity>
         .distinct();
   }
 
-  // --- NETWORK AND DB CACHE OPERATIONS ---
-
   @override
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) async {
     await ready;
@@ -829,12 +711,11 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (activeRequest != null &&
         !activeRequest.isCancelled &&
         activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
+      return await _joinActiveRequest(
         id,
         cacheKey,
         activeRequest,
         keepAlive,
-        priority,
         cancellation,
       );
     }
@@ -850,14 +731,13 @@ class ImageRepository extends CacheImpl<ImageEntity>
         if (_disposed) return null;
         final bytes = _readMemoryBytes(id)!;
         if (cachedImage.ttl.isAfter(now)) return bytes;
-        return _fetchWithDedup(
+        return await _fetchWithDedup(
           id,
           keepAlive,
           fallback: bytes,
           imageUrl: getSuppliedImageUrl?.call(id),
           retainedImage: retainedImage,
           contentVersion: contentVersion,
-          priority: priority,
           cancellation: cancellation,
         );
       }
@@ -866,84 +746,23 @@ class ImageRepository extends CacheImpl<ImageEntity>
         await _touch(cachedImage, keepAlive: keepAlive);
         final suppliedUrl = getSuppliedImageUrl?.call(id);
         if (suppliedUrl == null || suppliedUrl.isEmpty) return null;
-        return _fetchWithDedup(
+        return await _fetchWithDedup(
           id,
           keepAlive,
           imageUrl: suppliedUrl,
           retainedImage: retainedImage,
           contentVersion: contentVersion,
-          priority: priority,
           cancellation: cancellation,
         );
       }
     }
 
-    return _fetchWithDedup(
+    return await _fetchWithDedup(
       id,
       keepAlive,
       imageUrl: getSuppliedImageUrl?.call(id),
       retainedImage: retainedImage,
       contentVersion: contentVersion,
-      priority: priority,
-      cancellation: cancellation,
-    );
-  }
-
-  @override
-  Future<Uint8List?> fetchImageFromUrl(
-    String id,
-    String url,
-    bool keepAlive, {
-    bool fallbackToEndpoint = true,
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
-    ImageRequestCancellation? cancellation,
-  }) async {
-    await ready;
-    if (_disposed || cancellation?.isCancelled == true) return null;
-    final cacheKey = _cacheKey(id);
-    final contentVersion = _contentVersion(cacheKey);
-    final activeRequest = _activeRequests[cacheKey];
-    if (activeRequest != null &&
-        !activeRequest.isCancelled &&
-        activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
-        id,
-        cacheKey,
-        activeRequest,
-        keepAlive,
-        priority,
-        cancellation,
-      );
-    }
-
-    final now = DateTime.now();
-    final cachedImage = await _getByCacheKey(cacheKey);
-    Uint8List? fallback;
-    var effectiveKeepAlive = keepAlive;
-    if (cachedImage != null) {
-      effectiveKeepAlive = keepAlive || cachedImage.keepAlive;
-      final image = cachedImage.image;
-      if (image != null && image.isNotEmpty) {
-        _rememberBytes(id, image);
-        await _touch(cachedImage, keepAlive: keepAlive);
-        if (_disposed) return null;
-        fallback = _readMemoryBytes(id)!;
-        if (cachedImage.ttl.isAfter(now)) return fallback;
-      } else if (image != null && image.isEmpty) {
-        // A search response can provide a newly valid URL after a previous
-        // request cached a temporary missing-image result.
-        await _touch(cachedImage, keepAlive: keepAlive);
-      }
-    }
-
-    return _fetchWithDedup(
-      id,
-      effectiveKeepAlive,
-      fallback: fallback,
-      imageUrl: url,
-      contentVersion: contentVersion,
-      fallbackToEndpoint: fallbackToEndpoint,
-      priority: priority,
       cancellation: cancellation,
     );
   }
@@ -955,8 +774,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     String? imageUrl,
     ImageEntity? retainedImage,
     required int contentVersion,
-    bool fallbackToEndpoint = true,
-    required ImageRequestPriority priority,
     ImageRequestCancellation? cancellation,
   }) async {
     if (cancellation?.isCancelled == true) return null;
@@ -965,12 +782,11 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (activeRequest != null &&
         !activeRequest.isCancelled &&
         activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
+      return await _joinActiveRequest(
         id,
         cacheKey,
         activeRequest,
         keepAlive,
-        priority,
         cancellation,
       );
     }
@@ -979,19 +795,17 @@ class ImageRepository extends CacheImpl<ImageEntity>
       keepAlive,
       contentVersion: contentVersion,
       retainedImage: retainedImage,
-      priority: priority,
     );
-    requestState.addConsumer(cancellation, priority, () {
+    requestState.addConsumer(cancellation, () {
       if (identical(_activeRequests[cacheKey], requestState)) {
         _activeRequests.remove(cacheKey);
       }
-    }, (priority) => _downloadScheduler.reprioritize(requestState, priority));
+    });
     final request = _fetchAndCacheImage(
       id,
       requestState,
       fallback: fallback,
       imageUrl: imageUrl,
-      fallbackToEndpoint: fallbackToEndpoint,
     );
     _pendingImageRequests.update(
       cacheKey,
@@ -1017,17 +831,19 @@ class ImageRepository extends CacheImpl<ImageEntity>
     _ActiveImageRequest requestState, {
     Uint8List? fallback,
     String? imageUrl,
-    bool fallbackToEndpoint = true,
   }) async {
     if (!_canContinue(requestState)) return null;
     if (imageUrl != null && imageUrl.isNotEmpty) {
       final image = await _fetchAndCacheFromUrl(id, imageUrl, requestState);
       if (!_canContinue(requestState)) return null;
       if (image != null) return image;
-      if (!fallbackToEndpoint) return fallback;
     }
 
-    return _fetchAndCacheFromEndpoint(id, requestState, fallback: fallback);
+    return await _fetchAndCacheFromEndpoint(
+      id,
+      requestState,
+      fallback: fallback,
+    );
   }
 
   Future<Uint8List?> _fetchAndCacheFromUrl(
@@ -1040,8 +856,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
         () => _canContinue(requestState)
             ? _getHttpResponse(Uri.parse(imageUrl), requestState.abort)
             : Future<http.Response?>.value(),
-        priority: requestState.priority,
-        request: requestState,
         cancellation: requestState.abort,
       );
       if (response == null || !_canContinue(requestState)) return null;
@@ -1073,9 +887,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
   void _invalidateSuppliedImageUrl(String id, String url) {
     try {
       invalidateSuppliedImageUrl?.call(id, url);
-    } catch (_) {
-      // Invalidating a cached URL is best-effort; repository fallback continues.
-    }
+    } catch (_) {}
   }
 
   Future<Uint8List?> _fetchAndCacheFromEndpoint(
@@ -1105,8 +917,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
         () => _canContinue(requestState)
             ? _getHttpResponse(Uri.parse(imageUrl), requestState.abort)
             : Future<http.Response?>.value(),
-        priority: requestState.priority,
-        request: requestState,
         cancellation: requestState.abort,
       );
       if (response == null || !_canContinue(requestState)) return null;
@@ -1190,8 +1000,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
         if (scheduled == null) return Uint8List(0);
         response = scheduled;
       } catch (_) {
-        // The exception can include the full presigned URI. Some callers do
-        // not await this cache refresh, so only propagate a sanitized error.
         throw Exception('Failed to override image.');
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -1228,8 +1036,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
   }
 
-  // --- ACCESS TRACKING AND PRUNING ---
-
   Future<void> _touch(ImageEntity entity, {bool? keepAlive}) async {
     final nextKeepAlive = keepAlive == true
         ? const Value<bool>(true)
@@ -1258,9 +1064,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     final cacheKey = _cacheKey(id);
     assert((contentVersion == null) != (replacementVersion == null));
     return _enqueueWrite(cacheKey, () async {
-      // A request can outlive logout or an account switch. Return the
-      // downloaded bytes to its caller, but never let an old session repopulate
-      // the shared byte/database cache after the session has changed.
       if (_disposed ||
           cancellation?.isCancelled == true ||
           (isSessionCurrent != null && !isSessionCurrent!())) {
@@ -1278,9 +1081,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
       if (!keepAlive) {
         final cachedImage = await _getByCacheKey(cacheKey);
         if (cachedImage?.keepAlive == true) {
-          // A refresh may replace the retained row it read, but not a newer
-          // retained image saved while its download was in flight. Access-only
-          // updates do not change image bytes or the expiry time.
           if (retainedImage == null ||
               retainedImage.ttl != cachedImage!.ttl ||
               !listEquals(retainedImage.image, cachedImage.image)) {
@@ -1390,8 +1190,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
   }
 }
 
-// --- PROVIDERS ---
-
 final imageDownloadSchedulerProvider = Provider<ImageDownloadScheduler>((ref) {
   watchSession(ref);
   return ImageDownloadScheduler();
@@ -1441,49 +1239,6 @@ IImageRepository groupProfileSmallRepo(Ref ref) {
 }
 
 @Riverpod(keepAlive: true)
-IImageRepository groupPinImageRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.groupPin,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.groupPinImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.groupPinImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.groupPinImage, id, url),
-    maxItems: 200,
-    ttlDuration: const Duration(days: 30),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
-
-@Riverpod(keepAlive: true)
-IImageRepository userImageSmallRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.userSmall,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) =>
-        _resolveImageUrl(ref, BatchReadKind.userImageSmall, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.userImageSmall, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.userImageSmall, id, url),
-    maxItems: 2000,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
-
-@Riverpod(keepAlive: true)
 IImageRepository userImageRepo(Ref ref) {
   final repository = ImageRepository(
     downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
@@ -1524,28 +1279,6 @@ IImageRepository pinImageRepository(Ref ref) {
   ref.onDispose(repository.dispose);
   return repository;
 }
-
-final pinThumbnailRepositoryProvider = Provider<IImageRepository>((ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.pinThumbnail,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) =>
-        _resolveImageUrl(ref, BatchReadKind.pinImageThumbnail, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.pinImageThumbnail, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.pinImageThumbnail, id, url),
-    maxItems: 800,
-    maxMemoryCacheItems: 128,
-    ttlDuration: const Duration(days: 14),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-});
 
 bool Function() _sessionGuard(Ref ref) {
   final session = watchSession(ref);

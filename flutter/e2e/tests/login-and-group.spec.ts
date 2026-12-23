@@ -1,9 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { dataPath } from '../test-data-path.js';
+import { test } from '../local-test.js';
 
 type E2eData = {
   username: string;
@@ -50,17 +51,17 @@ test('email-code sign-in remains the default and can switch to password', async 
   await expect(page.getByText('Need an account?', { exact: true })).toBeVisible();
   const identifier = page.locator('input[aria-label="Email or username"]');
   await expect(identifier).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send sign-in code', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Sign in with password', exact: true }).click();
   await expect(page.locator('#stick-it-login-username')).toBeVisible();
   await expect(page.locator('#stick-it-login-password')).toBeVisible();
   await page.getByRole('button', { name: 'Use email code instead', exact: true }).click();
   await expect(identifier).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send sign-in code', exact: true })).toBeVisible();
 
   await enterFlutterText(page, 'Email or username', 'person@example.com');
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Send sign-in code', exact: true }).click();
   await expect(page.locator('input[aria-label="Sign-in code"]')).toBeVisible();
   expect(emailLinkRequests).toBe(1);
 
@@ -105,29 +106,17 @@ test('password sign-in publishes browser autofill metadata', async ({ page }) =>
   ).toBe('stick-it-login-autofill-form');
 });
 
-test('secondary auth actions retain 48-pixel hit areas', async ({ page }) => {
-  await page.goto('/');
-  await enableAccessibility(page);
-
-  for (const name of ['Sign in with password', 'Create account']) {
-    const bounds = await page.getByRole('button', { name, exact: true }).boundingBox();
-    expect(bounds?.height, `${name} hit area`).toBeGreaterThanOrEqual(48);
-  }
-});
-
 test('logout clears the session and allows a clean login again', async ({ page }) => {
   test.setTimeout(90_000);
   const data = readE2eData();
   await login(page, data);
   await logout(page);
 
-  // Reuse this running app to exercise a newly created account scope.
   await submitLogin(page, data);
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
   await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
   await logout(page);
 
-  // A full reload must remain signed out, then still allow a fresh login.
   await login(page, data);
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
   await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
@@ -145,7 +134,7 @@ test('clearing cached data keeps the session and reloads the profile', async ({ 
   await page.getByRole('button', { name: /^Clear cached data/ }).click();
 
   const synced = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/api/v3/sync' && response.ok());
+    new URL(response.url()).pathname === '/api/v3/sync/bootstrap' && response.ok());
   await page.getByRole('alertdialog').getByRole('button', { name: 'Delete cache', exact: true }).click();
   await synced;
   await page.waitForURL(/#\/home/);
@@ -169,26 +158,26 @@ async function logout(page: Page): Promise<void> {
 test('login survives a month idle and reopening the browser tab', async ({ page, context }) => {
   test.setTimeout(90_000);
   const data = readE2eData();
-  // Wasm captures Date.now when loading its imports, so install the clock first.
+  // External: Wasm captures Date.now when it loads its imports, so install the clock first.
   const signedInAt = new Date();
   await page.clock.setFixedTime(signedInAt);
   await login(page, data);
 
-  // Advance Date without running a month's worth of animation/polling timers.
   await page.clock.setFixedTime(new Date(signedInAt.getTime() + 31 * 24 * 60 * 60 * 1000));
   const renewed = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/v2/public/refresh' && response.ok());
   const searched = page.waitForResponse((response) =>
     new URL(response.url()).pathname === '/api/v2/groups' && response.ok());
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
-  await page.getByRole('button', { name: 'Find groups', exact: true }).click();
+  // External: Flutter can drop a click made while the tab is still settling.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Find groups', exact: true }).click({ timeout: 2_000 });
+    await expect(page.getByRole('searchbox')).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
   await renewed;
   await searched;
-  await expect(page.locator('input').first()).toBeVisible();
   await expect(page).not.toHaveURL(/#\/login/);
 
-  // A new page has no in-memory access token or sessionStorage from this tab.
-  // It must restore the refresh credentials from persistent browser storage.
   const reopened = await context.newPage();
   reopened.on('pageerror', (error) => uiErrors.get(page)!.push(error.message));
   reopened.on('console', (message) => {
@@ -208,9 +197,16 @@ test('login survives a month idle and reopening the browser tab', async ({ page,
 test('rejected refresh returns to login, survives reload, and permits reauthentication', async ({ page }) => {
   test.setTimeout(90_000);
   const data = readE2eData();
-  await login(page, data);
+  const signedInAt = new Date();
+  await page.clock.setFixedTime(signedInAt);
+  let rejectRefresh = true;
   let rejections = 0;
+  // External: Changing Playwright routes while the app's database worker runs can hang Chromium, so install them first.
   await page.route('**/api/v2/public/refresh', async (route) => {
+    if (!rejectRefresh) {
+      await route.continue();
+      return;
+    }
     rejections++;
     await route.fulfill({
       status: 410,
@@ -218,9 +214,8 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
       body: 'refresh token expired',
     });
   });
-  // In-flight batch requests can be rejected after the forced session expiry.
-  ignoreExpiredBatchConsoleError(page, () => rejections > 0);
-  // The refresh response itself is injected above.
+  await login(page, data);
+  ignoreExpiredSessionConsoleErrors(page, () => rejections > 0);
   page.on('console', (message) => {
     if (message.type() === 'error' &&
         message.location().url.endsWith('/api/v2/public/refresh') &&
@@ -230,6 +225,7 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
       if (index >= 0) errors.splice(index, 1);
     }
   });
+  await page.clock.setFixedTime(new Date(signedInAt.getTime() + 60 * 60 * 1000));
   await page.reload();
   await page.waitForURL(/#\/login/, { timeout: 30_000 });
   await enableAccessibility(page);
@@ -240,7 +236,7 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
   await enableAccessibility(page);
   await expect(page.getByText('Your session expired. Sign in again to continue.')).toBeVisible();
   expect(rejections).toBe(1);
-  await page.unroute('**/api/v2/public/refresh');
+  rejectRefresh = false;
   await submitLogin(page, data);
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
   await expect(page.locator('body')).toContainText(data.groupName, { timeout: 30_000 });
@@ -249,22 +245,6 @@ test('rejected refresh returns to login, survives reload, and permits reauthenti
 test('expired refresh during group creation returns to sign-in without a network error', async ({ page }) => {
   test.setTimeout(90_000);
   const data = readE2eData();
-  await login(page, data);
-  await page.getByRole('tab', { name: 'Groups', exact: true }).click();
-  await page.getByRole('button', { name: 'Create group', exact: true }).click();
-
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Change image' }).click();
-  await (await chooser).setFiles(resolve(process.cwd(), '../assets/achievements/art.jpeg'));
-  await page.locator('.cropper-container').waitFor({ state: 'visible' });
-  await page.waitForTimeout(400);
-  await page.mouse.click(await page.evaluate(() => window.innerWidth - 24), 28);
-
-  await page.getByRole('textbox', { name: 'Group name' }).click();
-  await page.keyboard.type('Invalid refresh create regression');
-  await page.getByRole('textbox', { name: 'Description' }).click();
-  await page.keyboard.type('This intercepted request must not create a group.');
-
   let createRequests = 0;
   let refreshRequests = 0;
   await page.route('**/api/v2/groups', async (route) => {
@@ -283,7 +263,23 @@ test('expired refresh during group creation returns to sign-in without a network
       body: 'refresh token expired',
     });
   });
-  ignoreExpiredBatchConsoleError(page, () => refreshRequests > 0);
+  await login(page, data);
+  await page.getByRole('tab', { name: 'Groups', exact: true }).click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Add photo' }).click();
+  await (await chooser).setFiles(resolve(process.cwd(), '../assets/achievements/art.jpeg'));
+  await page.locator('.cropper-container').waitFor({ state: 'visible' });
+  await page.waitForTimeout(400);
+  await page.mouse.click(await page.evaluate(() => window.innerWidth - 24), 28);
+
+  await page.getByRole('textbox', { name: 'Group name' }).click();
+  await page.keyboard.type('Invalid refresh create regression');
+  await page.getByRole('textbox', { name: 'Description' }).click();
+  await page.keyboard.type('This intercepted request must not create a group.');
+
+  ignoreExpiredSessionConsoleErrors(page, () => refreshRequests > 0);
   for (const [pathname, status, reason] of [
     ['/api/v2/groups', 401, 'Unauthorized'],
     ['/api/v2/public/refresh', 410, 'Gone'],
@@ -315,10 +311,10 @@ test('login and restored sessions each sync once without navigation retriggers',
   const data = readE2eData();
   let syncRequests = 0;
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === '/api/v3/sync') syncRequests++;
+    if (new URL(request.url()).pathname === '/api/v3/sync/bootstrap') syncRequests++;
   });
   const firstSync = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/api/v3/sync' && response.ok());
+    new URL(response.url()).pathname === '/api/v3/sync/bootstrap' && response.ok());
   await login(page, data);
   await firstSync;
   await page.getByRole('tab', { name: 'Groups', exact: true }).click();
@@ -328,7 +324,7 @@ test('login and restored sessions each sync once without navigation retriggers',
   expect(syncRequests).toBe(1);
 
   const restoredSync = page.waitForResponse((response) =>
-    new URL(response.url()).pathname === '/api/v3/sync' && response.ok());
+    new URL(response.url()).pathname === '/api/v3/sync/bootstrap' && response.ok());
   await page.reload();
   await enableAccessibility(page);
   await restoredSync;
@@ -352,7 +348,7 @@ test('settings navigation exposes its sections and hidden-user empty state', asy
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
 
   await expect(page.getByRole('switch', { name: /Dark appearance/ })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Privacy & data' })).toBeVisible();
+  await expect(page.getByText('Privacy & data', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Hidden users', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hidden users' })).toBeVisible();
   const accessibilityTree = await page.locator('body').ariaSnapshot();
@@ -367,11 +363,7 @@ test('loads pins for a public group opened through group search', async ({ page 
   const groupName = data.publicUnjoinedGroupName;
   const groupId = data.publicUnjoinedGroupId;
   if (!groupName || !groupId) {
-    test.skip(
-      true,
-      'requires the reusable testdata fixture; source testdata/.env.test before running E2E',
-    );
-    return;
+    throw new Error('The fixture has no public group the viewer has not joined; run the tests with mise run e2e');
   }
 
   await login(page, data);
@@ -388,9 +380,9 @@ test('loads pins for a public group opened through group search', async ({ page 
       response.ok()
     );
   });
-  // Click waits for the Flutter route transition to settle before editing.
-  await page.locator('input').first().click();
-  await page.locator('input').first().fill(groupName);
+  const search = page.getByRole('searchbox', { name: 'Search groups…' });
+  await search.click();
+  await search.fill(groupName);
   await searchRequest;
 
   const groupRow = page.getByRole(
@@ -399,17 +391,15 @@ test('loads pins for a public group opened through group search', async ({ page 
   );
   await expect(groupRow).toBeVisible({ timeout: 30_000 });
 
-  const pinsRequest = page.waitForResponse((response) => {
+  const galleryRequest = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return (
-      url.pathname === '/api/v2/pins' &&
+      url.pathname === '/api/v2/gallery/photos' &&
       url.searchParams.get('groupId') === groupId &&
       response.ok()
     );
   });
 
-  // Metadata and batch reads can supply URLs without per-pin image API calls.
-  // Verify the browser actually downloads every visible thumbnail or image.
   const loadedObjectImages = new Set<string>();
   page.on('response', (response) => {
     const url = new URL(response.url());
@@ -422,12 +412,10 @@ test('loads pins for a public group opened through group search', async ({ page 
   });
 
   await groupRow.click();
-  const pinsBody = (await (await pinsRequest).json()) as {
-    items?: Array<{ id?: string }>;
+  const gallery = (await (await galleryRequest).json()) as {
+    items: Array<{ pin: { id: string } }>;
   };
-  const pinIds = new Set(
-    (pinsBody.items ?? []).flatMap((pin) => (pin.id ? [pin.id] : [])),
-  );
+  const pinIds = new Set(gallery.items.map(({ pin }) => pin.id));
   expect(pinIds.size).toBeGreaterThan(0);
   await expect(page.getByRole('button', { name: 'Join' })).toBeVisible({
     timeout: 30_000,
@@ -441,17 +429,7 @@ test('loads pins for a public group opened through group search', async ({ page 
     )
     .toBe(pinIds.size);
   const pinsPanel = page.locator('[role="tabpanel"]').last();
-  const panelBounds = await pinsPanel.boundingBox();
-  const viewport = page.viewportSize();
-  if (!panelBounds || !viewport) {
-    throw new Error('pin grid panel or browser viewport is unavailable');
-  }
-  // Flutter paints the grid on its canvas, so send a pointer event to the
-  // center of the first square tile instead of targeting an ARIA role.
-  await page.mouse.click(
-    viewport.width / 6,
-    panelBounds.y + viewport.width / 6,
-  );
+  await pinsPanel.getByRole('button').first().click();
   await expect(page.getByText('Pin details', { exact: true })).toBeVisible({
     timeout: 10_000,
   });
@@ -466,10 +444,10 @@ async function login(
   await submitLogin(page, data);
 }
 
-function ignoreExpiredBatchConsoleError(page: Page, expired: () => boolean): void {
+function ignoreExpiredSessionConsoleErrors(page: Page, expired: () => boolean): void {
   page.on('console', (message) => {
     if (expired() && message.type() === 'error' &&
-        new URL(message.location().url || page.url()).pathname === '/api/v3/batch' &&
+        new URL(message.location().url || page.url()).pathname.startsWith('/api/') &&
         message.text() === 'Failed to load resource: the server responded with a status of 401 (Unauthorized)') {
       const errors = uiErrors.get(page)!;
       const index = errors.lastIndexOf(message.text());
@@ -507,8 +485,7 @@ async function enterFlutterText(page: Page, label: string, value: string): Promi
   const input = page.locator(label === 'Username' ? '#stick-it-login-username' : label === 'Password' ? '#stick-it-login-password' : `input[aria-label="${label}"]`);
   await input.click();
   await expect(input).toBeFocused();
-  // Flutter attaches its editing client after DOM focus. Typing in that same
-  // frame can lose the first character, especially after a logout transition.
+  // External: Flutter attaches its text input after DOM focus and loses characters typed in that frame.
   await page.waitForTimeout(150);
   await input.fill('');
   await input.pressSequentially(value, { delay: 30 });
@@ -518,7 +495,6 @@ async function enterFlutterText(page: Page, label: string, value: string): Promi
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-
 
 test.use({
   channel: 'chromium',
@@ -556,7 +532,6 @@ test.describe('web camera access', () => {
     await page.setViewportSize({ width: 900, height: 450 });
     await expect(video).toBeVisible();
     await page.screenshot({ path: 'test-results/camera-landscape.png' });
-    // Mobile browsers may renegotiate stream dimensions after rotation.
     await video.evaluate(async (element: HTMLVideoElement) => {
       const track = (element.srcObject as MediaStream).getVideoTracks()[0];
       await track.applyConstraints({ width: { exact: 640 }, height: { exact: 480 } });

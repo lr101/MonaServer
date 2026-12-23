@@ -9,95 +9,6 @@ part of 'group_service.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
-@ProviderFor(GroupService)
-final groupServiceProvider = GroupServiceFamily._();
-
-final class GroupServiceProvider
-    extends $StreamNotifierProvider<GroupService, GroupEntity?> {
-  GroupServiceProvider._({
-    required GroupServiceFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'groupServiceProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$groupServiceHash();
-
-  @override
-  String toString() {
-    return r'groupServiceProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  GroupService create() => GroupService();
-
-  @override
-  bool operator ==(Object other) {
-    return other is GroupServiceProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$groupServiceHash() => r'0e06f334611d1d67e5f0d792c78031c2948c86ce';
-
-final class GroupServiceFamily extends $Family
-    with
-        $ClassFamilyOverride<
-          GroupService,
-          AsyncValue<GroupEntity?>,
-          GroupEntity?,
-          Stream<GroupEntity?>,
-          String
-        > {
-  GroupServiceFamily._()
-    : super(
-        retry: null,
-        name: r'groupServiceProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  GroupServiceProvider call(String groupId) =>
-      GroupServiceProvider._(argument: groupId, from: this);
-
-  @override
-  String toString() => r'groupServiceProvider';
-}
-
-abstract class _$GroupService extends $StreamNotifier<GroupEntity?> {
-  late final _$args = ref.$arg as String;
-  String get groupId => _$args;
-
-  Stream<GroupEntity?> build(String groupId);
-  @$mustCallSuper
-  @override
-  WhenComplete runBuild() {
-    final ref = this.ref as $Ref<AsyncValue<GroupEntity?>, GroupEntity?>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<AsyncValue<GroupEntity?>, GroupEntity?>,
-              AsyncValue<GroupEntity?>,
-              Object?,
-              Object?
-            >;
-    return element.handleCreate(ref, () => build(_$args));
-  }
-}
-
 @ProviderFor(UserGroupService)
 final userGroupServiceProvider = UserGroupServiceProvider._();
 
@@ -122,7 +33,7 @@ final class UserGroupServiceProvider
   UserGroupService create() => UserGroupService();
 }
 
-String _$userGroupServiceHash() => r'c42e0b1641108998848af439edc0ff1a0ee6e779';
+String _$userGroupServiceHash() => r'3ee15eb48daef48efcc03b484fb5f8b5f66c480d';
 
 abstract class _$UserGroupService extends $StreamNotifier<List<GroupEntity>> {
   Stream<List<GroupEntity>> build();
@@ -222,73 +133,3 @@ final class OrderedGroupsProvider
 }
 
 String _$orderedGroupsHash() => r'90a66bed9252066fc88c4fd459f456d72505c7ed';
-
-@ProviderFor(groupByIdActivated)
-final groupByIdActivatedProvider = GroupByIdActivatedFamily._();
-
-final class GroupByIdActivatedProvider
-    extends $FunctionalProvider<AsyncValue<bool>, bool, FutureOr<bool>>
-    with $FutureModifier<bool>, $FutureProvider<bool> {
-  GroupByIdActivatedProvider._({
-    required GroupByIdActivatedFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'groupByIdActivatedProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$groupByIdActivatedHash();
-
-  @override
-  String toString() {
-    return r'groupByIdActivatedProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $FutureProviderElement<bool> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<bool> create(Ref ref) {
-    final argument = this.argument as String;
-    return groupByIdActivated(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is GroupByIdActivatedProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$groupByIdActivatedHash() =>
-    r'9abbe7215f9b82c804051ceea13b4463d55177f9';
-
-final class GroupByIdActivatedFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<bool>, String> {
-  GroupByIdActivatedFamily._()
-    : super(
-        retry: null,
-        name: r'groupByIdActivatedProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  GroupByIdActivatedProvider call(String groupId) =>
-      GroupByIdActivatedProvider._(argument: groupId, from: this);
-
-  @override
-  String toString() => r'groupByIdActivatedProvider';
-}

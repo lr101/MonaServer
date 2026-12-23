@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// Public group content is visible without membership on every read path that
-// user and group profiles use.
 func TestEndpointPublicGroupPinsForNonMember(t *testing.T) {
 	srv, _ := buildTestServerWithPinStore(t, newMemoryPinObjectStore())
 	defer srv.Close()

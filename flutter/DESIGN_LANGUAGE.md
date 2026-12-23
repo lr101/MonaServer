@@ -6,11 +6,6 @@ choices from inconsistencies that should not be copied. It is not a claim that
 every existing screen conforms. Update this document when a product design
 decision changes; the implemented values remain in the linked source files.
 
-For rendered examples and known exceptions, see the [visual review](../docs/UI_VISUAL_REVIEW.md)
-and [achievements and pin review](../docs/PROGRESSION_UX_REVIEW.md). Those reports
-are observations and proposals, not a replacement for current source or a
-blanket requirement to implement every suggestion.
-
 ## Character and hierarchy
 
 Stick-It is a map and street-art app. Artworks, locations, and group identity
@@ -28,11 +23,9 @@ Use the standard Material icon set for application chrome and section
 landmarks. The user's latest direction replaces the decorative emoji introduced
 during the first experiment series with a more professional treatment. Retain
 the warm orange accents, Signika typography, content imagery and clear labels.
-Historical experiment screenshots preserve earlier alternatives; they do not
-override this newer iconography decision.
 
-The first ten-experiment review in [UI iterations](../docs/ui-iterations/README.md)
-retains an inset navigation dock on a themed backdrop, icon-plus-label map
+The first ten UI experiments
+retain an inset navigation dock on a themed backdrop, icon-plus-label map
 scopes, a separate rankings title/status, direct group discovery/create
 actions, clearer tappable group rows, Settings section landmarks,
 labeled map/photo inset toggles, and an expanded rail from 900 logical pixels.
@@ -42,8 +35,8 @@ navigation keeps all five labels; the rail stays compact below the expanded
 breakpoint. Preserve these choices while checking large-text and short-window
 behavior.
 
-The second ten-round review in [UI iterations 11–20](../docs/ui-iterations-2/README.md)
-keeps a factual group count, explained Find/Create action cards, a labeled
+The second ten rounds
+keep a factual group count, explained Find/Create action cards, a labeled
 keyboard-accessible group filter, outlined Feed posts, flat Settings sections,
 and a collapsible wide navigation rail. Rounds 17 and 19 were reverted at user
 request: retain the feed Map/Photo thumbnail selector and icon-only location
@@ -51,7 +44,7 @@ action. The compact dock retains all five labels; the map scope
 retains its stronger selected pill. Settings and Rankings use standard Material
 icons, and the rail brand reads “Stick-It” without decorative emoji.
 
-The small-screen comparison in [compact UI options](../docs/ui-compact-options/README.md)
+The small-screen comparison
 supersedes the large Find/Create cards and persistent filter/scope captions.
 Use toolbar Search/Create icons and icon-only map controls with tooltips and
 accessible names. Group profile titles have the full toolbar width; Share and
@@ -64,7 +57,7 @@ and collected tiers; details retain full requirements and reward collection.
 The non-map compact navigation dock floats over content with icons only,
 while the map keeps its dock integrated with the sliding rankings panel.
 
-The follow-up [five-option comparison](../docs/ui-achievement-menu-options/README.md)
+The follow-up comparison
 replaces the achievement carousels with full-width current-goal rows, grouped
 as Ready to collect, Next up, and Collected. Include the category and exact
 count, with requirements/reward collection in a details sheet. The labeled
@@ -79,10 +72,7 @@ by sharing and the other actions. A successful save stays on Settings.
 Other members retain read-only group information. Long group titles reserve
 room for the single gear and scale their toolbar
 height. Settings remain member-only, including direct links; the public and
-locked non-member overview behavior is preserved. See
-[profile alignment](../docs/ui-profile-alignment/README.md). The earlier
-fourth settings-tab comparison is historical. Floating icon-only navigation
-outside Map remains in place in that historical comparison.
+locked non-member overview behavior is preserved.
 
 The floating navigation correction supersedes the split Map/non-map dock.
 All five compact destinations use the same centered, icon-only capsule over
@@ -102,7 +92,7 @@ Wider layouts keep the existing adaptive navigation rail.
 Photo approval uses a centered, floating Upload pill with a transparent
 surround. The form scrolls behind it with measured trailing clearance. Keep
 the action visible above the keyboard; show saving progress and persistent,
-recoverable errors beside it. See [capture uploads](../docs/ui-capture-upload/README.md).
+recoverable errors beside it.
 
 The November 2026 polish pass consolidates light and dark themes around the
 locked **Slate & Amber** brand palette (`#FFB77C` / `#E88F1D` / `#8A4B00` on
@@ -239,7 +229,7 @@ Before an action, show the reward or design in the form users will actually
 see. Say what is counted and what remains; keep detailed rules available on
 demand. Prefer one primary noun for a pin/artwork within a flow and define
 product-specific terms such as “place.” Current copy does not yet meet all of
-these aims; see the [progression review](../docs/PROGRESSION_UX_REVIEW.md).
+these aims.
 
 ## Review conditions and known exceptions
 
@@ -259,7 +249,7 @@ reintroduce these):
 - Bounded black desktop pillarbox frame around the web app (replaced with full-viewport adaptive layouts).
 - Achievement carousels concealing reward meaning (replaced with Ready to collect / Next up / Collected rows and explicit reward badges).
 
-These are recorded in the two reviews linked above. A review should distinguish
+A review should distinguish
 an existing implementation, a deliberate design choice, and a proposed fix.
 
 ## Pin photo entries

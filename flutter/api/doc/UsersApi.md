@@ -13,8 +13,6 @@ Method | HTTP request | Description
 [**deleteUser**](UsersApi.md#deleteuser) | **DELETE** /api/v2/users/{userId} | Delete a user by userId
 [**getUser**](UsersApi.md#getuser) | **GET** /api/v2/users/{userId} | Get a user by userId
 [**getUserAchievements**](UsersApi.md#getuserachievements) | **GET** /api/v2/users/{userId}/achievements | Get user's achievements
-[**getUserProfileImage**](UsersApi.md#getuserprofileimage) | **GET** /api/v2/users/{userId}/profile_picture | Get the profile picture of a user by userId
-[**getUserProfileImageSmall**](UsersApi.md#getuserprofileimagesmall) | **GET** /api/v2/users/{userId}/profile_picture_small | Get the small profile picture of a user by userId
 [**getUserXp**](UsersApi.md#getuserxp) | **GET** /api/v2/users/{userId}/xp | Get user's xp
 [**updateUser**](UsersApi.md#updateuser) | **PUT** /api/v2/users/{userId} | Update user information by userId
 
@@ -35,8 +33,8 @@ import 'package:openapi/api.dart';
 //defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
-final achievementId = 56; // int | 
+final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String |
+final achievementId = 56; // int |
 
 try {
     api_instance.claimUserAchievement(userId, achievementId);
@@ -49,8 +47,8 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
- **achievementId** | **int**|  | 
+ **userId** | **String**|  |
+ **achievementId** | **int**|  |
 
 ### Return type
 
@@ -83,8 +81,8 @@ import 'package:openapi/api.dart';
 //defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
-final body = int(); // int | 
+final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String |
+final body = int(); // int |
 
 try {
     api_instance.deleteUser(userId, body);
@@ -97,8 +95,8 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
- **body** | **int**|  | [optional] 
+ **userId** | **String**|  |
+ **body** | **int**|  | [optional]
 
 ### Return type
 
@@ -131,7 +129,7 @@ import 'package:openapi/api.dart';
 //defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String |
 
 try {
     final result = api_instance.getUser(userId);
@@ -145,7 +143,7 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
+ **userId** | **String**|  |
 
 ### Return type
 
@@ -178,7 +176,7 @@ import 'package:openapi/api.dart';
 //defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String |
 
 try {
     final result = api_instance.getUserAchievements(userId);
@@ -192,7 +190,7 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
+ **userId** | **String**|  |
 
 ### Return type
 
@@ -206,104 +204,6 @@ Name | Type | Description  | Notes
 
  - **Content-Type**: Not defined
  - **Accept**: application/json
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-
-# **getUserProfileImage**
-> String getUserProfileImage(userId, redirect)
-
-Get the profile picture of a user by userId
-
-### Example
-```dart
-import 'package:openapi/api.dart';
-// TODO Configure HTTP Bearer authorization: token
-// Case 1. Use String Token
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken('YOUR_ACCESS_TOKEN');
-// Case 2. Use Function which generate token.
-// String yourTokenGeneratorFunction() { ... }
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
-
-final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
-final redirect = true; // bool | When true, this endpoint redirects directly to the target image otherwise the image URL is returned
-
-try {
-    final result = api_instance.getUserProfileImage(userId, redirect);
-    print(result);
-} catch (e) {
-    print('Exception when calling UsersApi->getUserProfileImage: $e\n');
-}
-```
-
-### Parameters
-
-Name | Type | Description  | Notes
-------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
- **redirect** | **bool**| When true, this endpoint redirects directly to the target image otherwise the image URL is returned | [optional] [default to false]
-
-### Return type
-
-**String**
-
-### Authorization
-
-[token](../README.md#token)
-
-### HTTP request headers
-
- - **Content-Type**: Not defined
- - **Accept**: image/*, text/plain; charset=utf-8
-
-[[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-
-# **getUserProfileImageSmall**
-> String getUserProfileImageSmall(userId, redirect)
-
-Get the small profile picture of a user by userId
-
-### Example
-```dart
-import 'package:openapi/api.dart';
-// TODO Configure HTTP Bearer authorization: token
-// Case 1. Use String Token
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken('YOUR_ACCESS_TOKEN');
-// Case 2. Use Function which generate token.
-// String yourTokenGeneratorFunction() { ... }
-//defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
-
-final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
-final redirect = true; // bool | When true, this endpoint redirects directly to the target image otherwise the image URL is returned
-
-try {
-    final result = api_instance.getUserProfileImageSmall(userId, redirect);
-    print(result);
-} catch (e) {
-    print('Exception when calling UsersApi->getUserProfileImageSmall: $e\n');
-}
-```
-
-### Parameters
-
-Name | Type | Description  | Notes
-------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
- **redirect** | **bool**| When true, this endpoint redirects directly to the target image otherwise the image URL is returned | [optional] [default to false]
-
-### Return type
-
-**String**
-
-### Authorization
-
-[token](../README.md#token)
-
-### HTTP request headers
-
- - **Content-Type**: Not defined
- - **Accept**: image/*, text/plain; charset=utf-8
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
 
@@ -323,7 +223,7 @@ import 'package:openapi/api.dart';
 //defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
+final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String |
 
 try {
     final result = api_instance.getUserXp(userId);
@@ -337,7 +237,7 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
+ **userId** | **String**|  |
 
 ### Return type
 
@@ -370,8 +270,8 @@ import 'package:openapi/api.dart';
 //defaultApiClient.getAuthentication<HttpBearerAuth>('token').setAccessToken(yourTokenGeneratorFunction);
 
 final api_instance = UsersApi();
-final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String | 
-final userUpdateDto = UserUpdateDto(); // UserUpdateDto | 
+final userId = 38400000-8cf0-11bd-b23e-10b96e4ef00d; // String |
+final userUpdateDto = UserUpdateDto(); // UserUpdateDto |
 
 try {
     final result = api_instance.updateUser(userId, userUpdateDto);
@@ -385,8 +285,8 @@ try {
 
 Name | Type | Description  | Notes
 ------------- | ------------- | ------------- | -------------
- **userId** | **String**|  | 
- **userUpdateDto** | [**UserUpdateDto**](UserUpdateDto.md)|  | 
+ **userId** | **String**|  |
+ **userUpdateDto** | [**UserUpdateDto**](UserUpdateDto.md)|  |
 
 ### Return type
 
@@ -402,4 +302,3 @@ Name | Type | Description  | Notes
  - **Accept**: application/json, text/plain; charset=utf-8
 
 [[Back to top]](#) [[Back to API list]](../README.md#documentation-for-api-endpoints) [[Back to Model list]](../README.md#documentation-for-models) [[Back to README]](../README.md)
-

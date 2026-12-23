@@ -12,10 +12,6 @@ import (
 
 const adminPasswordRecoveryLinkTTL = 10 * time.Minute
 
-// AdminPasswordRecovery sends a verified account address a restricted
-// recovery link and records an audit event.
-// It does not disable the current password; the account owner changes it by
-// completing the one-use recovery flow.
 type AdminPasswordRecovery struct {
 	q    *db.Queries
 	mail *Email

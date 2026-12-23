@@ -89,7 +89,6 @@ func TestLoginLinkEmailTemplateHighlightsCodeAndLinkOnTheirOwnLines(t *testing.T
 	if want := []EmailBlockKind{EmailParagraph, EmailCode, EmailLinkButton, EmailParagraph}; !slices.Equal(kinds, want) {
 		t.Errorf("blocks = %v, want %v", kinds, want)
 	}
-	// A value that looks like a placeholder stays text.
 	if want := "Hi {{login_code}}\nA2B4C6\n\nhttps://app.example/login?token=opaque\n\nBye"; body != want {
 		t.Errorf("text = %q, want %q", body, want)
 	}

@@ -1,8 +1,8 @@
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _DesktopRailShellScope extends InheritedWidget {
   const _DesktopRailShellScope({required super.child});
@@ -15,8 +15,6 @@ class _DesktopRailShellScope extends InheritedWidget {
   bool updateShouldNotify(covariant _DesktopRailShellScope oldWidget) => false;
 }
 
-/// Keeps the desktop NavigationRail persistent across pushed drill-down routes
-/// while leaving phone layouts (< 600 px) untouched.
 class DesktopRailShell extends ConsumerWidget {
   const DesktopRailShell({super.key, required this.child});
 
@@ -263,7 +261,6 @@ class _DesktopNavigationRailState extends State<_DesktopNavigationRail> {
   }
 }
 
-/// Keeps the page subtree in place while switching navigation for the window.
 class AdaptiveNavigation extends StatefulWidget {
   const AdaptiveNavigation({
     super.key,

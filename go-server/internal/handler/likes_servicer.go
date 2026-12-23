@@ -10,7 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// LikesServicer implements genserver.LikesAPIServicer.
 type LikesServicer struct {
 	like  *service.Like
 	guard *service.Guard

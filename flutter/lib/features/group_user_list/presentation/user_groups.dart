@@ -1,5 +1,5 @@
-import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
+import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_scaffold.dart';
@@ -216,7 +216,7 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
     _pagingController.cancel();
     _pagingController.value = PagingState(
       pages: [groups],
-      keys: [0],
+      keys: const [0],
       hasNextPage: false,
     );
   }
@@ -226,7 +226,6 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
   }
 }
 
-/// Shown until the first sync, so missing data is not presented as "no groups".
 class _GroupsNotLoaded extends ConsumerWidget {
   const _GroupsNotLoaded();
 
@@ -246,7 +245,6 @@ class _GroupsNotLoaded extends ConsumerWidget {
                     onPressed: () => ref
                         .read(syncCoordinatorProvider)
                         .refresh()
-                        // SyncState shows the outcome.
                         .catchError((Object _) {}),
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Retry'),

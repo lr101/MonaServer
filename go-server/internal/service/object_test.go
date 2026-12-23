@@ -19,7 +19,7 @@ func TestObjectCRUD(t *testing.T) {
 	server := httptest.NewServer(store)
 	defer server.Close()
 
-	obj, err := NewObject(server.URL, server.URL, "testkey", "testsecret", "testbucket", false, time.Hour)
+	obj, err := NewObject(server.URL, server.URL, "testkey", "testsecret", "testbucket", false, false, time.Hour)
 	if err != nil {
 		t.Fatalf("NewObject: %v", err)
 	}
@@ -87,6 +87,7 @@ func TestObjectAgainstRustFS(t *testing.T) {
 		os.Getenv("RUSTFS_TEST_SECRET_KEY"),
 		bucket,
 		useSSL,
+		useSSL,
 		time.Hour,
 	)
 	if err != nil {
@@ -139,7 +140,7 @@ func TestPresignedGetDoesNotCallExternalEndpoint(t *testing.T) {
 		"testkey",
 		"testsecret",
 		"testbucket",
-		false,
+		false, false,
 		time.Hour,
 	)
 	if err != nil {
@@ -165,7 +166,7 @@ func TestPresignedGetDoesNotCallExternalEndpoint(t *testing.T) {
 }
 
 func TestPresignedGetUsesExternalTLSWithoutChangingInternalClient(t *testing.T) {
-	obj, err := NewObjectWithExternalSSL(
+	obj, err := NewObject(
 		"localhost:9999",
 		"storage.example.com",
 		"testkey",
@@ -176,7 +177,7 @@ func TestPresignedGetUsesExternalTLSWithoutChangingInternalClient(t *testing.T) 
 		time.Hour,
 	)
 	if err != nil {
-		t.Fatalf("NewObjectWithExternalSSL: %v", err)
+		t.Fatalf("NewObject: %v", err)
 	}
 
 	url, err := obj.PresignedGet(context.Background(), "pins/test-id.png")

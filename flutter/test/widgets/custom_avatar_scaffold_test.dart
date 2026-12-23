@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_scaffold.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
@@ -43,7 +41,6 @@ Widget _avatarScaffold({PreferredSizeWidget? bottom}) {
       home: DefaultTabController(
         length: 1,
         child: CustomAvatarScaffold(
-          avatar: const AsyncData<Uint8List?>(null),
           title: const Text('Profile'),
           bottom: bottom,
           body: const SizedBox.expand(),

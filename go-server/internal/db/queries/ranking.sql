@@ -1,5 +1,3 @@
--- Ranking and map queries (PostGIS).
-
 -- name: GetUserRanking :many
 SELECT post.creator_id, u.username, u.description, u.selected_batch_color,
        COUNT(post.creator_id)::int AS points,
@@ -71,20 +69,3 @@ FROM (
     LIMIT 1
 ) AS nearest
 LIMIT 1;
-
--- name: SearchBoundaries :many
-SELECT 0 AS level, gid_0 AS gid, name_0 AS name
-FROM admin2_boundaries
-WHERE (sqlc.narg('search')::text IS NULL OR name_0 ILIKE '%' || sqlc.narg('search')::text || '%')
-GROUP BY gid_0, name_0
-UNION ALL
-SELECT 1 AS level, gid_1 AS gid, name_1 AS name
-FROM admin2_boundaries
-WHERE (sqlc.narg('search')::text IS NULL OR name_1 ILIKE '%' || sqlc.narg('search')::text || '%')
-GROUP BY gid_1, name_1
-UNION ALL
-SELECT 2 AS level, gid_2 AS gid, name_2 AS name
-FROM admin2_boundaries
-WHERE (sqlc.narg('search')::text IS NULL OR name_2 ILIKE '%' || sqlc.narg('search')::text || '%')
-ORDER BY level, gid
-LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');

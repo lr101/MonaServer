@@ -10,7 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// MembersServicer implements genserver.MembersAPIServicer.
 type MembersServicer struct {
 	member *service.Member
 	guard  *service.Guard

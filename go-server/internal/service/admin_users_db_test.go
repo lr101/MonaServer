@@ -82,7 +82,7 @@ func TestAdminUserModeratorToggleCreatesAndRevokesMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := NewAdminUserService(NewProductionAdminStore(q))
+	users := NewAdminUserService(NewProductionAdminStore(q, nil))
 	set := func(enabled bool) *AdminUser {
 		t.Helper()
 		current, err := users.Get(ctx, pair.UserID)
@@ -117,7 +117,7 @@ func TestAdminUserModeratorTogglePreservesExistingMembershipData(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("seed admin membership: %v", err)
 	}
-	users := NewAdminUserService(NewProductionAdminStore(q))
+	users := NewAdminUserService(NewProductionAdminStore(q, nil))
 	generation := int64(0)
 	enabled := true
 	if _, err := users.Update(ctx, pair.UserID, AdminUserUpdate{ExpectedAuthGeneration: &generation, IsAdmin: &enabled}); err != nil {

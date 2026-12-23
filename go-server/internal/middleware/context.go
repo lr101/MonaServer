@@ -24,8 +24,6 @@ const (
 	SecurityStateDeleted               = "deleted"
 )
 
-// PrincipalSecurityState is the security data a JWT request must be checked
-// against at request time. It deliberately excludes passwords and tokens.
 type PrincipalSecurityState struct {
 	AuthGeneration        int64
 	SecurityState         string
@@ -42,16 +40,8 @@ func WithUser(ctx context.Context, id uuid.UUID, role string) context.Context {
 
 type securityStateKey struct{}
 
-// WithSecurityState adds the state observed by the authentication middleware.
-// Existing callers that only need UserID/Role remain compatible with
-// WithUser.
 func WithSecurityState(ctx context.Context, state PrincipalSecurityState) context.Context {
 	return context.WithValue(ctx, securityStateKey{}, state)
-}
-
-func SecurityState(ctx context.Context) (PrincipalSecurityState, bool) {
-	state, ok := ctx.Value(securityStateKey{}).(PrincipalSecurityState)
-	return state, ok
 }
 
 func UserID(ctx context.Context) (uuid.UUID, bool) {

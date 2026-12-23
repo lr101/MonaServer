@@ -15,8 +15,8 @@ import (
 )
 
 var (
-	pinPhotoMask image.Image // pin_image.png
-	pinBorder    image.Image // pin_border.png
+	pinPhotoMask image.Image
+	pinBorder    image.Image
 )
 
 const (
@@ -56,22 +56,12 @@ func mustLoad(name string) image.Image {
 
 var pngSignature = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
 
-// decodeImage decodes an encoded image and normalizes its pixel orientation
-// according to any EXIF orientation tag so subsequent resizing and re-encoding
-// (which strips EXIF metadata) preserves the intended upright orientation.
 func decodeImage(raw []byte) (image.Image, error) {
 	img, err := imaging.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
 	return applyEXIFOrientation(img, readEXIFOrientation(raw)), nil
-}
-
-// HasNonNormalEXIFOrientation reports whether raw contains an EXIF orientation
-// tag that transforms the stored pixels (values 2 through 8).
-func HasNonNormalEXIFOrientation(raw []byte) bool {
-	orient := readEXIFOrientation(raw)
-	return orient >= 2 && orient <= 8
 }
 
 func readEXIFOrientation(raw []byte) int {
@@ -180,9 +170,9 @@ func parseTIFFOrientation(tiff []byte) int {
 		}
 		var val uint32
 		switch typ {
-		case 3: // SHORT
+		case 3:
 			val = uint32(order.Uint16(tiff[entryStart+8 : entryStart+10]))
-		case 4: // LONG
+		case 4:
 			val = order.Uint32(tiff[entryStart+8 : entryStart+12])
 		default:
 			return 0
@@ -216,8 +206,6 @@ func applyEXIFOrientation(img image.Image, orient int) image.Image {
 	}
 }
 
-// CompressJPEG resizes an image to fit within (maxW,maxH) and re-encodes as JPEG
-// at the given quality. Mirrors ImageHelper.compressImage (thumbnailator).
 func CompressJPEG(raw []byte, maxW, maxH, quality int) ([]byte, error) {
 	img, err := decodeImage(raw)
 	if err != nil {
@@ -248,8 +236,6 @@ func CompressPinJPEG(raw []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// CompressPinThumbnailJPEG creates a small feed and grid preview from a pin
-// image while keeping the normalized portrait aspect ratio.
 func CompressPinThumbnailJPEG(raw []byte) ([]byte, error) {
 	img, err := decodeImage(raw)
 	if err != nil {
@@ -263,8 +249,6 @@ func CompressPinThumbnailJPEG(raw []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// PinImageBlurhash returns a compact, low-detail placeholder for a pin image.
-// Three by two components keep the encoded value to 16 characters.
 func PinImageBlurhash(raw []byte) (string, error) {
 	img, err := decodeImage(raw)
 	if err != nil {
@@ -288,20 +272,6 @@ func taggedJPEGQuality(sizeBytes int) int {
 	}
 }
 
-// ResizePNG resizes an image to fit and encodes it as PNG.
-func ResizePNG(raw []byte, maxW, maxH int) ([]byte, error) {
-	img, err := decodeImage(raw)
-	if err != nil {
-		return nil, err
-	}
-	img = imaging.Fit(img, maxW, maxH, imaging.Lanczos)
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
 func notTransparent(img image.Image, x, y int) bool {
 	b := img.Bounds()
 	if x < b.Min.X || x >= b.Max.X || y < b.Min.Y || y >= b.Max.Y {
@@ -317,7 +287,7 @@ func ComposePin(userPhoto []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	diam := pinDiameter // SIZE_GROUP_PIN_DIAMETER
+	diam := pinDiameter
 	photo := imaging.Fill(raw, diam, diam, imaging.Center, imaging.Lanczos)
 
 	out := image.NewNRGBA(image.Rect(0, 0, pinW, pinH))
@@ -334,7 +304,6 @@ func ComposePin(userPhoto []byte) ([]byte, error) {
 				r, g, b, _ := pinBorder.At(x, y).RGBA()
 				out.Set(x, y, color.NRGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 255})
 
-				// default: leave fully transparent (NRGBA zero value)
 			}
 		}
 	}

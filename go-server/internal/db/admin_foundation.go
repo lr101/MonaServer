@@ -15,9 +15,6 @@ import (
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
 )
 
-// SecurityState values are persisted on users and deliberately do not share
-// the API DTO package.  Keeping these values in the DB layer lets security
-// services make generation checks without importing handlers.
 const (
 	SecurityStateNormal                 = "normal"
 	SecurityStatePasswordDisabled       = "password_disabled"
@@ -32,24 +29,15 @@ const (
 	ActionTokenPurposeRecovery          = "recovery"
 	ActionTokenPurposeEmailConfirmation = "email_confirmation"
 	ActionTokenPurposeDeleteAccount     = "delete_account"
-	// InitialAudienceSnapshotOrdinal is the only value that requests the
-	// first snapshot page.  Ordinal zero is a real exclusive cursor.
-	InitialAudienceSnapshotOrdinal int64 = -1
-	AudienceResourceAccounts             = "accounts"
-	AudienceResourceReports              = "reports"
-	DurableJobPending                    = "pending"
-	DurableJobRunning                    = "running"
-	DurableJobCompleted                  = "completed"
-	DurableJobFailed                     = "failed"
-	DurableJobCancelled                  = "cancelled"
-	ReportStatusOpen                     = "open"
-	ReportStatusResolved                 = "resolved"
-	ReportStatusDismissed                = "dismissed"
+	DurableJobCompleted                 = "completed"
+	DurableJobFailed                    = "failed"
+	DurableJobCancelled                 = "cancelled"
+	ReportStatusOpen                    = "open"
+	ReportStatusResolved                = "resolved"
+	ReportStatusDismissed               = "dismissed"
 )
 
 var (
-	// ErrEmailClaimUnavailable is returned when a confirmation would make an
-	// ambiguous address eligible.  Callers should map it to a generic result.
 	ErrEmailClaimUnavailable  = errors.New("email address is not claimable")
 	ErrInvalidEmail           = errors.New("invalid email address")
 	ErrInvalidQuota           = errors.New("invalid quota request")
@@ -58,17 +46,12 @@ var (
 	ErrInvalidJob             = errors.New("invalid job")
 	ErrInvalidLease           = errors.New("invalid lease")
 	ErrInvalidMembership      = errors.New("invalid admin membership")
-	ErrInvalidSession         = errors.New("invalid admin session")
-	ErrInvalidChallenge       = errors.New("invalid admin login challenge")
 	ErrInvalidSnapshot        = errors.New("invalid audience snapshot")
 	ErrInvalidRetentionWindow = errors.New("invalid retention window")
 )
 
 const maxTransactionRetries = 3
 
-// InTxRetry retries only PostgreSQL serialization/deadlock failures.  A
-// bounded retry is important for the lock order shared by account, claim, and
-// token mutations, while application/validation failures remain immediate.
 func (q *Queries) InTxRetry(ctx context.Context, fn func(*Queries) error) error {
 	if q.inTx {
 		return fn(q)
@@ -88,20 +71,11 @@ func (q *Queries) InTxRetry(ctx context.Context, fn func(*Queries) error) error 
 	return err
 }
 
-// WithRetry is the explicit alias used by callers that prefer an operation
-// name over the transaction implementation detail.
-func (q *Queries) WithRetry(ctx context.Context, fn func(*Queries) error) error {
-	return q.InTxRetry(ctx, fn)
-}
-
 func isRetryableTxError(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01")
 }
 
-// CanonicalEmail trims surrounding whitespace and compares case-insensitively.
-// It intentionally does not apply provider-specific dot or plus rewriting.
-// An empty result means the address is not eligible for a claim.
 func CanonicalEmail(raw string) string {
 	canonical := strings.ToLower(strings.TrimSpace(raw))
 	if canonical == "" || len(canonical) > 320 || strings.IndexByte(canonical, '@') <= 0 {
@@ -109,10 +83,6 @@ func CanonicalEmail(raw string) string {
 	}
 	return canonical
 }
-
-// NormalizeEmail is an explicit alias for callers that prefer a verb which
-// describes the operation.  It has the same no-provider-rewriting semantics.
-func NormalizeEmail(raw string) string { return CanonicalEmail(raw) }
 
 type EmailLoginClaim struct {
 	CanonicalEmail string
@@ -184,8 +154,6 @@ func securityStateFromLockRow(r dbgen.LockUserSecurityStateRow) UserSecurityStat
 	}
 }
 
-// ---- canonical email claims ----------------------------------------------
-
 func (q *Queries) BackfillEmailLoginClaims(ctx context.Context) error {
 	return q.g.BackfillEmailLoginClaims(ctx)
 }
@@ -222,8 +190,6 @@ func (q *Queries) LockEmailLoginClaim(ctx context.Context, rawEmail string) (*Em
 	return &claim, nil
 }
 
-// LockEmailLoginClaims locks a sorted set of existing claims.  This is the
-// shared primitive for an email change affecting multiple addresses.
 func (q *Queries) LockEmailLoginClaims(ctx context.Context, rawEmails []string) ([]EmailLoginClaim, error) {
 	canonicals := make([]string, 0, len(rawEmails))
 	seen := make(map[string]struct{}, len(rawEmails))
@@ -267,8 +233,6 @@ func (q *Queries) reconcileEmailLoginClaim(ctx context.Context, canonical string
 	if canonical == "" {
 		return nil
 	}
-	// The caller owns the user lock when this is part of a user mutation.  The
-	// claim itself is then locked before the candidate list is evaluated.
 	if _, err := q.LockEmailLoginClaim(ctx, canonical); err != nil {
 		return err
 	}
@@ -282,7 +246,6 @@ func (q *Queries) reconcileEmailLoginClaim(ctx context.Context, canonical string
 	var reason *string
 	switch len(ids) {
 	case 0:
-		// Keep an existing row available so a future confirmation can claim it.
 	case 1:
 		owner = ids[0]
 		state = EmailClaimOwned
@@ -305,8 +268,6 @@ func (q *Queries) reconcileEmailLoginClaim(ctx context.Context, canonical string
 		if len(ids) == 0 {
 			return nil
 		}
-		// Claim the sole owner first to create the row; duplicate groups are
-		// immediately changed to blocked in the same transaction.
 		if _, err := q.g.ClaimEmailLoginClaim(ctx, dbgen.ClaimEmailLoginClaimParams{
 			CanonicalEmail: canonical,
 			OwnerUserID:    ids[0],
@@ -323,9 +284,6 @@ func (q *Queries) reconcileEmailLoginClaim(ctx context.Context, canonical string
 	})
 }
 
-// ConfirmUserEmailWithClaim acquires the account lock, then the canonical
-// claim lock, and only then makes the address eligible.  Exactly one of two
-// simultaneous confirmations can own a previously ambiguous address.
 func (q *Queries) ConfirmUserEmailWithClaim(ctx context.Context, id uuid.UUID) (bool, error) {
 	if !q.inTx {
 		var confirmed bool
@@ -360,8 +318,6 @@ func (q *Queries) ConfirmUserEmailWithClaim(ctx context.Context, id uuid.UUID) (
 	return true, nil
 }
 
-// ChangeUserEmail atomically stores a pending address and then reconciles the
-// old verified claim.  The new address remains ineligible until confirmation.
 func (q *Queries) ChangeUserEmail(ctx context.Context, id uuid.UUID, email, confirmationURL *string) error {
 	if !q.inTx {
 		return q.InTxRetry(ctx, func(tx *Queries) error {
@@ -389,8 +345,6 @@ func (q *Queries) ChangeUserEmail(ctx context.Context, id uuid.UUID, email, conf
 			return ErrInvalidEmail
 		}
 	}
-	// Lock both keys in lexical order before changing either one.  This is
-	// the only order used by multi-address mutations.
 	if _, err := q.LockEmailLoginClaims(ctx, []string{old, newCanonical}); err != nil {
 		return err
 	}
@@ -401,19 +355,13 @@ func (q *Queries) ChangeUserEmail(ctx context.Context, id uuid.UUID, email, conf
 	}); err != nil {
 		return err
 	}
-	// Reconcile after the user is marked unconfirmed.  Reconciling before the
-	// update would incorrectly leave the old address owned by this account.
 	if user.EmailConfirmed && old != "" {
 		if err := q.reconcileEmailLoginClaim(ctx, old); err != nil {
 			return err
 		}
 	}
-	// Email changes invalidate all pending capabilities bound to the old
-	// address.  The caller may create the new confirmation token afterwards.
 	return q.g.RevokeAccountActionTokens(ctx, dbgen.RevokeAccountActionTokensParams{AccountID: pgUUID(id), Column2: ""})
 }
-
-// ---- user security state --------------------------------------------------
 
 func (q *Queries) GetUserSecurityState(ctx context.Context, id uuid.UUID) (*UserSecurityState, error) {
 	r, err := q.g.GetUserSecurityState(ctx, pgUUID(id))
@@ -439,22 +387,6 @@ func (q *Queries) LockUserSecurity(ctx context.Context, id uuid.UUID) (*UserSecu
 	return &v, nil
 }
 
-func (q *Queries) LockUsersForSecurity(ctx context.Context, ids []uuid.UUID) ([]UserSecurityState, error) {
-	sorted := append([]uuid.UUID(nil), ids...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].String() < sorted[j].String() })
-	out := make([]UserSecurityState, 0, len(sorted))
-	for _, id := range sorted {
-		v, err := q.LockUserSecurity(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if v != nil {
-			out = append(out, *v)
-		}
-	}
-	return out, nil
-}
-
 func (q *Queries) AdvanceUserAuthGeneration(ctx context.Context, id uuid.UUID) (int64, error) {
 	return q.g.AdvanceUserAuthGeneration(ctx, pgUUID(id))
 }
@@ -473,8 +405,6 @@ func (q *Queries) ClearUserRecoveryRestriction(ctx context.Context, id uuid.UUID
 	return q.g.ClearUserRecoveryRestriction(ctx, pgUUID(id))
 }
 
-// SoftDeleteUser also reconciles its verified email claim.  It preserves the
-// legacy facade signature while making account deletion safe for email login.
 func (q *Queries) SoftDeleteUser(ctx context.Context, id uuid.UUID) error {
 	if !q.inTx {
 		return q.InTxRetry(ctx, func(tx *Queries) error { return tx.SoftDeleteUser(ctx, id) })
@@ -518,9 +448,6 @@ func (q *Queries) SoftDeleteUser(ctx context.Context, id uuid.UUID) error {
 	return q.g.RevokeAdminMembership(ctx, pgUUID(id))
 }
 
-// HardDeleteUser marks the account deleted, reconciles its claim, removes
-// credentials, then executes the legacy physical delete.  Dependent additive
-// rows use cascading or SET NULL FKs as appropriate.
 func (q *Queries) HardDeleteUser(ctx context.Context, id uuid.UUID) error {
 	if !q.inTx {
 		return q.InTxRetry(ctx, func(tx *Queries) error { return tx.HardDeleteUser(ctx, id) })

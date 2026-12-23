@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/lrprojects/monaserver/internal/token"
 )
@@ -142,64 +141,4 @@ func (f *fakeGuard) IsPinGroupAdmin(_ context.Context, _, _ uuid.UUID) (bool, er
 }
 func (f *fakeGuard) IsPinPublicOrMember(_ context.Context, pid, _ uuid.UUID) (bool, error) {
 	return f.pinPublicMember[pid], nil
-}
-
-func TestGuardMiddleware(t *testing.T) {
-	gid := uuid.New()
-	admin := uuid.New()
-	other := uuid.New()
-	g := &fakeGuard{groupAdmin: map[uuid.UUID]uuid.UUID{gid: admin}}
-
-	r := chi.NewRouter()
-	r.With(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			// inject a test user id via role
-			uid := admin
-			if q := req.URL.Query().Get("as"); q == "other" {
-				uid = other
-			}
-			ctx := WithUser(req.Context(), uid, RoleUser)
-			next.ServeHTTP(w, req.WithContext(ctx))
-		})
-	}, RequireGroupAdmin(g, "groupId")).Delete("/g/{groupId}", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-
-	req := httptest.NewRequest("DELETE", "/g/"+gid.String(), nil)
-	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("admin should pass: got %d", rec.Code)
-	}
-
-	req = httptest.NewRequest("DELETE", "/g/"+gid.String()+"?as=other", nil)
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("non-admin should be forbidden: got %d", rec.Code)
-	}
-}
-
-func TestRequireAny(t *testing.T) {
-	allow := func(next http.Handler) http.Handler { return next }
-	deny := func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			http.Error(w, "nope", http.StatusForbidden)
-		})
-	}
-	terminal := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-
-	h := RequireAny(deny, allow)(terminal)
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("RequireAny with one allow should pass: got %d", rec.Code)
-	}
-
-	h = RequireAny(deny, deny)(terminal)
-	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("RequireAny with all deny should be forbidden: got %d", rec.Code)
-	}
 }

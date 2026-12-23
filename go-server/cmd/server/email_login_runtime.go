@@ -19,9 +19,6 @@ const (
 	maxEmailLoginTokenTTL     = 24 * time.Hour
 )
 
-// newEmailLoginRuntime installs the public auth service and delivery worker
-// together. A disabled feature creates neither; an enabled feature requires
-// explicit secrets, callback URL, and SMTP configuration before startup.
 func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.AccountSecurity, tok *token.Helper, mail *service.Email) (*service.EmailLogin, *jobs.Worker, error) {
 	if cfg == nil || !cfg.PublicEmailLogin {
 		return nil, nil, nil
@@ -45,9 +42,6 @@ func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.A
 	if tokenTTL < 0 || tokenTTL > maxEmailLoginTokenTTL {
 		return nil, nil, errors.New("email login token lifetime must be greater than zero and no more than 24 hours")
 	}
-	// Campaign login links live for 24 hours, so encrypted delivery payloads
-	// need the same maximum. Public login token and delivery payload lifetimes
-	// are configurable up to the same limit.
 	ring, err := service.NewDeliveryKeyRing(map[string][]byte{
 		cfg.EmailDeliveryKeyID: decodeKey(cfg.EmailDeliveryKey),
 	}, cfg.EmailDeliveryKeyID, maxEmailLoginTokenTTL)
@@ -63,7 +57,7 @@ func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.A
 		DeliveryKeyRing:    ring,
 	}, nil)
 	attempts := service.NewValidatedDeliveryAttemptStore(q, q, ring, nil)
-	dispatcher := service.NewDeliveryDispatcher(attempts, ring, service.NewEmailDelivery(service.NewSMTPEmailProvider(mail)), nil, nil)
+	dispatcher := service.NewDeliveryDispatcher(attempts, ring, service.NewEmailDelivery(service.NewSMTPEmailProvider(mail)), nil)
 	worker := jobs.NewWorker(q, jobs.Config{Kinds: []string{service.KindEmailDelivery}})
 	if err := service.RegisterDeliveryHandlers(worker, dispatcher); err != nil {
 		return nil, nil, err

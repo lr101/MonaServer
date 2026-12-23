@@ -126,11 +126,8 @@ class CameraIndex extends _$CameraIndex {
 
 @riverpod
 class CameraValues extends _$CameraValues {
-  // Remove the argument from build()
   @override
   Future<CameraState> build() async {
-    // Watch the controller provider.
-    // This waits for the camera to initialize before running the logic below.
     final controller = await ref.watch(cameraControllerProvider.future);
     double minZoom = 1;
     double maxZoom = 1;
@@ -144,7 +141,6 @@ class CameraValues extends _$CameraValues {
     } on PlatformException catch (e) {
       debugPrint("Zoom not supported on this camera: ${e.message}");
     }
-    // Return the calculated state
     return CameraState(
       ratio: controller.value.aspectRatio,
       minZoom: minZoom,
@@ -168,12 +164,10 @@ Future<CameraController> cameraController(Ref ref) async {
     enableAudio: false,
   );
 
-  // 3. Register disposal (This fixes the "disposed" bug automatically)
   ref.onDispose(() {
     controller.dispose();
   });
 
-  // 4. Initialize
   await controller.initialize();
   if (ref.mounted) {
     final cleanupPreview = configureCameraPreview(controller);

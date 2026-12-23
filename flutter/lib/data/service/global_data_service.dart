@@ -29,15 +29,10 @@ class GlobalDataService extends _$GlobalDataService {
 
   late AccountSession storageSession;
 
-  /// The access token returned by the login that started this session. Using it
-  /// avoids a second request that could fail and leave a new login without data.
-  /// It stays in memory; restored sessions refresh instead.
   ({String token, DateTime issuedAt})? _issuedAccessToken;
   ({String token, DateTime issuedAt})? get issuedAccessToken =>
       _issuedAccessToken;
 
-  /// Expiry pauses account work. Only explicit logout/account switching erases
-  /// drafts; restoring the same account after reauthentication can reuse them.
   Future<bool> expireSession({required int expectedGeneration}) async {
     if (!ref.mounted ||
         expectedGeneration != _generation ||
@@ -87,11 +82,6 @@ class GlobalDataService extends _$GlobalDataService {
 
   Future<void>? _clearCachesFuture;
 
-  /// Erases downloaded data but keeps the user signed in.
-  ///
-  /// The account session is retired first, so work already in flight cannot
-  /// write into the emptied database. The replacement session rebuilds every
-  /// session-scoped provider and triggers a full sync, exactly like a login.
   Future<void> clearCaches() {
     return _clearCachesFuture ??= _clearCaches().whenComplete(
       () => _clearCachesFuture = null,
@@ -111,12 +101,9 @@ class GlobalDataService extends _$GlobalDataService {
     replaceSession(active: false);
     try {
       await _serializeCredentials(() async {
-        // A logout that started meanwhile performs its own cleanup.
         if (generation == _generation) await cleanup.clearCaches();
       });
     } finally {
-      // A failed wipe leaves consistent data behind, so the account stays
-      // usable while the user decides whether to retry.
       if (ref.mounted && generation == _generation && wasActive) {
         replaceSession(active: true);
       }
@@ -188,8 +175,6 @@ class GlobalDataService extends _$GlobalDataService {
       final reauthenticating =
           state.sessionStatus == SessionStatus.expired &&
           state.userId == token.userId;
-      // A same-account retry cannot expose another account's data. Avoid the
-      // destructive cleanup marker so a crash or failed write keeps its drafts.
       if (!reauthenticating) {
         _cleanupFailed = true;
         await GlobalDataRepository.requirePreferenceWrite(
@@ -251,7 +236,6 @@ class GlobalDataService extends _$GlobalDataService {
   }
 
   Future<void> refreshCameraList() async {
-    // Explicit camera-page discovery also requests video permission on web.
     final cameras = await discoverCameras();
     if (!ref.mounted) return;
     state = state.copyWith(cameras: cameras);
@@ -331,9 +315,6 @@ class AuthService extends _$AuthService {
     );
   }
 
-  /// Sends a fully adapted report request. The server derives the
-  /// authenticated reporter; [request.userId] remains only for legacy wire
-  /// compatibility.
   Future<String?> reportDto(ReportDto request) async {
     final reportApi = ref.watch(reportApiProvider);
     try {
@@ -397,16 +378,10 @@ class CameraTorch extends _$CameraTorch {
 class LastSeen extends _$LastSeen {
   @override
   DateTime? build(String key) {
-    // The watermark describes one session's local data. Reload it with the
-    // session so a cleared cache or another account starts with a full sync.
     ref.watch(accountSessionProvider);
     final lastSeen = ref.watch(sharedPreferencesProvider).getInt(key);
     if (lastSeen == null) return null;
     return DateTime.fromMicrosecondsSinceEpoch(lastSeen, isUtc: true);
-  }
-
-  void setLastSeenNow() {
-    setLastSeen(DateTime.now().toUtc());
   }
 
   void setLastSeen(DateTime value) {
@@ -415,10 +390,6 @@ class LastSeen extends _$LastSeen {
     ref
         .watch(sharedPreferencesProvider)
         .setInt(key, utc.microsecondsSinceEpoch);
-  }
-
-  void resetLastSeen() {
-    state = null;
   }
 }
 

@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
+import 'support/batch_read.dart';
 import 'support/pin_image_test_cache.dart';
 
 void main() {
@@ -501,8 +502,9 @@ void main() {
       if (find
           .descendant(of: variant('full'), matching: find.byType(RawImage))
           .evaluate()
-          .isNotEmpty)
+          .isNotEmpty) {
         break;
+      }
     }
     await tester.pump();
     await tester.pump();
@@ -909,8 +911,6 @@ void main() {
           .clone();
       addTearDown(firstFrame.dispose);
 
-      // Unmount and remount: pinned listener prevents cached_network_image
-      // from re-decoding the cached static frame on remount.
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       expect(pinnedRemoteImageCount, greaterThanOrEqualTo(1));
@@ -1012,7 +1012,6 @@ void main() {
             image: fullPhoto,
             imageThumbnail: missingThumb,
           );
-          // Mirror production PhotoLibrary.publishRenewed (notify: false, renewed: true).
           pins.registry.register(
             BatchReadKind.pinImage,
             id,
@@ -1036,7 +1035,6 @@ void main() {
           child: const MaterialApp(
             home: Row(
               children: [
-                // Simulates selected pin marker on MapHome
                 SizedBox.square(
                   dimension: 56,
                   child: RemoteImage(
@@ -1046,7 +1044,6 @@ void main() {
                     ),
                   ),
                 ),
-                // Simulates SelectedPinCard preview
                 SizedBox.square(
                   dimension: 74,
                   child: RemoteImage(

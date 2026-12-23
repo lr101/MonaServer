@@ -135,7 +135,6 @@ class _EmailLinkRequestScreenState extends State<EmailLinkRequestScreen> {
   }
 }
 
-/// Verifies the one-time code from the email and admits the resulting session.
 class EmailLoginCodeScreen extends StatefulWidget {
   const EmailLoginCodeScreen({
     required this.identifier,
@@ -374,7 +373,6 @@ class _EmailLoginCodeScreenState extends State<EmailLoginCodeScreen> {
   );
 }
 
-/// Does not exchange a captured token until the user explicitly confirms.
 class EmailLoginCallbackScreen extends StatefulWidget {
   const EmailLoginCallbackScreen({
     required this.launch,

@@ -1,3 +1,4 @@
+// ignore_for_file: implementation_imports, like_button does not export its painters
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:like_button/src/painter/bubbles_painter.dart';
@@ -43,76 +44,46 @@ class LikeButtonAnimated extends ConsumerStatefulWidget {
   }) : bubblesSize = bubblesSize ?? size * 2.0,
        circleSize = circleSize ?? size * 0.8;
 
-  /// size of like widget
   final double size;
 
-  /// animation duration to change isLiked state
   final Duration animationDuration;
 
-  /// total size of bubbles
   final double bubblesSize;
 
-  /// colors of bubbles
   final BubblesColor bubblesColor;
 
-  /// size of circle
   final double circleSize;
 
-  /// colors of circle
   final CircleColor circleColor;
 
-  /// tap call back of like button
   final LikeButtonTapCallback? onTap;
 
-  /// whether it is liked
-  /// it's initial value
-  /// you can get current value from onTap/countBuilder
   final bool? isLiked;
 
-  /// like count
-  /// if null, will not show
-  /// it's initial value
-  /// you can get current value from countBuilder
   final int? likeCount;
 
-  /// mainAxisAlignment for like button
   final MainAxisAlignment mainAxisAlignment;
 
-  /// crossAxisAlignment for like button
   final CrossAxisAlignment crossAxisAlignment;
 
-  /// builder to create like widget
   final LikeWidgetBuilder? likeBuilder;
 
-  /// builder to create like count widget
   final LikeCountWidgetBuilder? countBuilder;
 
-  /// animation duration to change like count
   final Duration likeCountAnimationDuration;
 
-  /// animation type to change like count(none,part,all)
   final LikeCountAnimationType likeCountAnimationType;
 
-  /// padding for like count widget
   final EdgeInsetsGeometry? likeCountPadding;
 
-  /// like count widget postion
-  /// left of like widget
-  /// right of like widget
-  /// top of like widget
-  /// bottom of like widget
   final CountPostion countPostion;
 
-  /// padding of like button
   final EdgeInsetsGeometry? padding;
 
-  /// return count widget with decoration
   final CountDecoration? countDecoration;
 
-  /// call back of first frame with LikeButtonState
   final Function(LikeButtonAnimatedState state)? postFrameCallback;
 
-  /// Whether changed like state and count should play their transition effects.
   final bool animateLikeChanges;
 
   final ProviderListenable<bool?> isLikedProvider;

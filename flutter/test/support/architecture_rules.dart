@@ -10,9 +10,6 @@ const _pureDart = {
   'dart:typed_data',
 };
 
-/// Checks only migrated layers. Legacy code remains migration debt.
-/// Parse directives so comments cannot trigger failures and conditional imports
-/// and exports cannot hide forbidden dependencies.
 List<String> architectureViolations(String file, String source) {
   final path = Uri(path: file).normalizePath().path;
   final unit = parseString(content: source, throwIfDiagnostics: false).unit;
@@ -37,8 +34,6 @@ List<String> architectureViolations(String file, String source) {
   return violations;
 }
 
-/// Flutter's UI layer, including the design libraries that moved out of the
-/// framework into `material_ui` and `cupertino_ui`.
 bool _flutterUi(String target) =>
     target.startsWith('package:flutter/') ||
     target.startsWith('package:material_ui/') ||
@@ -67,8 +62,6 @@ bool _allowed(String file, String target) {
         target == 'lib/app/lifecycle/sync_lifecycle.dart' ||
         target == 'lib/app/lifecycle/app_link_lifecycle.dart' ||
         target == 'lib/app/update/app_update_guard.dart' ||
-        // The app composition root installs the progression feature's global
-        // reward feedback host and web install prompt host around every route.
         target == 'lib/features/progression/presentation/xp_gain_banner.dart' ||
         target ==
             'lib/features/web_install/presentation/web_install_prompt_host.dart';

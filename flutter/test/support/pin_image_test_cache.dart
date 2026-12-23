@@ -10,8 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
-/// Keep the real package download, cache and decode pipeline; replace only HTTP
-/// and platform storage, which are unavailable in a VM widget test.
+import 'batch_read.dart';
+
 class PinImageTestCache extends FileService {
   final urls = <String>[];
   final Map<String, int> statuses = {};
@@ -51,7 +51,6 @@ class PinImageTestCache extends FileService {
   }
 }
 
-/// Real resolver/cache with a local transport; no application bootstrap needed.
 PinImageSources createTestImageSources() {
   final registry = SuppliedImageUrlRegistry();
   final batch = BatchReadCoalescer(
