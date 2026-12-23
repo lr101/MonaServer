@@ -35,6 +35,9 @@ disposable database.
 | No suspicious Go code and no data races | `staticcheck` and `test-race` |
 | App layers import only in the allowed direction | `flutter/test/architecture_test.dart` |
 | Constructors take every dependency; none is optional | `go-server/internal/architecture/constructors_test.go` |
+| No error disappears silently in the app: handle, propagate or `reportFailure` | `flutter/test/architecture_test.dart` |
+| Generated API types stay out of the app's screens | `flutter/test/architecture_test.dart` |
+| Server logs never receive raw errors or requests; use `internal/safelog` | `go-server/internal/architecture/logging_test.go` |
 | Browser tests reach only local servers | `proxy` in `flutter/e2e/playwright.config.ts` |
 | Tests use the same router as the live server | `newPublicRouter` in `go-server/cmd/server/app.go` |
 | Queries work on the live database, which lacks some columns | `go-server/internal/db/production_schema_test.go` |

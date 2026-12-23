@@ -1,0 +1,37 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
+import 'package:buff_lisa/data/config/openapi_config.dart';
+import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:drift/drift.dart' show DriftWrappedException;
+import 'package:flutter/painting.dart' show NetworkImageLoadException;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderException;
+import 'package:http/http.dart' as http;
+import 'package:openapi/api.dart';
+
+FailureCategory? classifyFailure(Object error) => switch (error) {
+  ProviderException(:final exception) => classifyFailure(exception),
+  ApiException(:final innerException?) => classifyFailure(innerException),
+  ApiException(:final code) => _classifyStatus(code),
+  BatchReadFailure(status: 404) => null,
+  BatchReadFailure(:final status) => _classifyStatus(status),
+  BatchReadDisposedException() ||
+  InvalidRefreshCredentialsException() ||
+  NetworkImageLoadException() ||
+  TimeoutException() ||
+  http.ClientException() => null,
+  FileSystemException() || DriftWrappedException() => FailureCategory.storage,
+  IOException() => null,
+  FormatException() => FailureCategory.malformedData,
+  PlatformException() || MissingPluginException() => FailureCategory.platform,
+  Error() => FailureCategory.programming,
+  _ => FailureCategory.unexpected,
+};
+
+FailureCategory? _classifyStatus(int status) => switch (status) {
+  408 || 429 || 502 || 503 || 504 => null,
+  >= 500 => FailureCategory.server,
+  _ => FailureCategory.rejected,
+};

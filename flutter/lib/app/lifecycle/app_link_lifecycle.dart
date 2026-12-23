@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:buff_lisa/app/app_links.dart';
 import 'package:buff_lisa/app/routing/app_router.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_providers.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,7 +25,12 @@ class _AppLinkLifecycleState extends ConsumerState<AppLinkLifecycle> {
     super.initState();
     _subscription = ref
         .read(appLinkEventsProvider)
-        .listen(_handleLink, onError: (Object _) {});
+        .listen(
+          _handleLink,
+          onError: (Object error, StackTrace stack) {
+            reportFailure(FailureSite.appLinks, error, stack);
+          },
+        );
   }
 
   void _handleLink(Uri uri) {

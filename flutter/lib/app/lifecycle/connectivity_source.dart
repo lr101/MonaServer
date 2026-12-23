@@ -1,6 +1,7 @@
 // ignore_for_file: avoid_catching_errors, connectivity_plus throws UnsupportedError on platforms it lacks
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/core/sync/network_connectivity.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
@@ -44,7 +45,9 @@ class ConnectivityPlusNetworkConnectivity implements NetworkConnectivity {
     try {
       yield* _connectivity.onConnectivityChanged
           .map(isConnectivityOnline)
-          .handleError((Object _) {})
+          .handleError((Object error, StackTrace stack) {
+            reportFailure(FailureSite.connectivity, error, stack);
+          })
           .distinct();
     } on MissingPluginException {
       return;

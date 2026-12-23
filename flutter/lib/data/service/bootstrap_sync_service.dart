@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
@@ -218,7 +219,9 @@ class BootstrapSeedCache {
         items.map((item) => item.toJson()).toList(growable: false),
       );
       unawaited(prefs.setString(_achievementsStorageKey(userId), encoded));
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.achievementCache, error, stack);
+    }
   }
 
   List<UserAchievementsDtoInner>? _readPersistedAchievements(String userId) {
@@ -286,7 +289,9 @@ final bootstrapSeedCacheProvider = Provider<BootstrapSeedCache>((ref) {
   SharedPreferences? prefs;
   try {
     prefs = ref.read(sharedPreferencesProvider);
-  } catch (_) {}
+  } catch (error, stack) {
+    reportFailure(FailureSite.preferences, error, stack);
+  }
   final cache = BootstrapSeedCache(sharedPreferences: prefs);
   ref.onDispose(cache.dispose);
   return cache;

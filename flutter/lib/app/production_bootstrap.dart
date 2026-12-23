@@ -5,6 +5,7 @@ import 'package:buff_lisa/app/app_configuration.dart';
 import 'package:buff_lisa/app/app_links.dart';
 import 'package:buff_lisa/app/email_link_launch.dart';
 import 'package:buff_lisa/app/native_app_link_source.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/api_host.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
@@ -26,6 +27,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+export 'package:buff_lisa/app/failure_reporting.dart'
+    show installFailureReporting;
 
 Future<Map<String, String>> loadAppEnvironment() async {
   const isProduction = bool.fromEnvironment('dart.vm.product');
@@ -83,7 +87,8 @@ Future<Widget> initializeApplication(
         final ready = await mgmt.ready;
         if (!ready) await mgmt.create(maxLength: 2000);
       }
-    } catch (e) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.tileStore, error, stack);
       if (!kIsWeb) {
         final dir = Directory(
           path.join(

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/image_entity.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
@@ -397,10 +399,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     final queue = _writeQueues.putIfAbsent(cacheKey, _ImageWriteQueue.new);
     queue.pending++;
     final operation = queue.tail.then<T>((_) => write());
-    queue.tail = operation.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stackTrace) {},
-    );
+    queue.tail = settled(operation);
     return operation.whenComplete(() {
       queue.pending--;
       if (queue.pending == 0 && identical(_writeQueues[cacheKey], queue)) {
@@ -887,7 +886,9 @@ class ImageRepository extends CacheImpl<ImageEntity>
   void _invalidateSuppliedImageUrl(String id, String url) {
     try {
       invalidateSuppliedImageUrl?.call(id, url);
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.imageUrls, error, stack);
+    }
   }
 
   Future<Uint8List?> _fetchAndCacheFromEndpoint(

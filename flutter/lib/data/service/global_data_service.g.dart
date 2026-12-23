@@ -41,7 +41,7 @@ final class GlobalDataServiceProvider
   }
 }
 
-String _$globalDataServiceHash() => r'19aa6b5dfed4d2951e97bc68c6681975706e64c9';
+String _$globalDataServiceHash() => r'5fe9a47bc5ef970187e848597bf1cc16118b39b9';
 
 abstract class _$GlobalDataService extends $Notifier<GlobalDataDto> {
   GlobalDataDto build();

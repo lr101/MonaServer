@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:js_interop';
 import 'dart:ui' as ui;
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -90,7 +91,9 @@ class _WebTileRequestQueue {
             request.xhr = null;
             try {
               xhr.abort();
-            } catch (_) {}
+            } catch (error, stack) {
+              reportFailure(FailureSite.mapTiles, error, stack);
+            }
           }
           if (!request.completer.isCompleted) {
             request.completer.complete(null);
@@ -214,7 +217,9 @@ class _WebTileRequestQueue {
       request.cancelled = true;
       try {
         request.xhr?.abort();
-      } catch (_) {}
+      } catch (error, stack) {
+        reportFailure(FailureSite.mapTiles, error, stack);
+      }
       request.xhr = null;
       if (!request.completer.isCompleted) {
         request.completer.complete(null);

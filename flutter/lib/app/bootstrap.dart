@@ -1,4 +1,5 @@
 import 'package:buff_lisa/app/app_configuration.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:material_ui/material_ui.dart';
 
 Future<Widget> bootstrapApplication<T>({
@@ -11,7 +12,9 @@ Future<Widget> bootstrapApplication<T>({
   T? launchData;
   try {
     if (captureLaunchData != null) launchData = await captureLaunchData();
-  } catch (_) {}
+  } catch (error, stack) {
+    reportFailure(FailureSite.launchLink, error, stack);
+  }
   try {
     final configuration = AppConfiguration.fromEnvironment(
       await loadConfiguration(),
@@ -21,7 +24,8 @@ Future<Widget> bootstrapApplication<T>({
       return await initializeWithLaunchData(configuration, launchData);
     }
     return await initialize(configuration);
-  } catch (_) {
+  } catch (error, stack) {
+    reportFailure(FailureSite.startup, error, stack);
     return const MaterialApp(
       home: Scaffold(
         body: SafeArea(

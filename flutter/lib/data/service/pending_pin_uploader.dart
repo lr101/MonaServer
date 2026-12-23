@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
@@ -52,11 +54,7 @@ class PendingPinUploader {
     if (_discarding.contains(pinId)) return Future<String?>.value();
     return _active.putIfAbsent(pinId, () {
       final future = _upload(pinId, isActive: isActive);
-      unawaited(
-        future
-            .whenComplete(() => _active.remove(pinId))
-            .catchError((Object _) => null),
-      );
+      unawaited(settled(future.whenComplete(() => _active.remove(pinId))));
       return future;
     });
   }
@@ -74,7 +72,11 @@ class PendingPinUploader {
       } else {
         try {
           completedPinID = await active;
-        } catch (_) {}
+        } catch (error, stack) {
+          if (error is! ApiException || error.code != 409) {
+            reportFailure(FailureSite.pinUpload, error, stack);
+          }
+        }
       }
       return completedPinID;
     } finally {
@@ -274,7 +276,9 @@ class PendingPinUploader {
         ),
         startedAt: writeStarted,
       );
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.draftCache, error, stack);
+    }
   }
 
   Future<void> _removeCancelledDraft(

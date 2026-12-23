@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/async/settled.dart';
 import 'package:buff_lisa/core/session/session_status.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
@@ -69,10 +70,7 @@ class GlobalDataService extends _$GlobalDataService {
 
   Future<void> _serializeCredentials(Future<void> Function() action) {
     final result = _credentialWrites.then((_) => action());
-    _credentialWrites = result.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
+    _credentialWrites = settled(result);
     return result;
   }
 

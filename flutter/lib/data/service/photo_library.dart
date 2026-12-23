@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/pin_photo_history_repository.dart';
@@ -221,7 +223,7 @@ class PhotoLibrary {
         });
       }
     });
-    _writes = write.catchError((Object _) {});
+    _writes = settled(write);
     return write;
   }
 
@@ -1022,7 +1024,9 @@ class PhotoLibrary {
     for (final id in _activeHistories.toList()) {
       try {
         await refreshHistory(id);
-      } catch (_) {}
+      } catch (error, stack) {
+        reportFailure(FailureSite.photoHistory, error, stack);
+      }
     }
   }
 

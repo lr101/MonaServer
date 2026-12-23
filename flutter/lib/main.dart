@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  installFailureReporting();
   runApp(
     await bootstrapApplication(
       loadConfiguration: loadAppEnvironment,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:math' as math;
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
@@ -87,7 +88,12 @@ void _pinDecodedImageStream(ImageProvider<Object> provider) {
   if (keyFuture is SynchronousFuture<Object>) {
     keyFuture.then(pinForKey);
   } else {
-    keyFuture.then(pinForKey, onError: (_, _) {});
+    keyFuture.then(
+      pinForKey,
+      onError: (Object error, StackTrace stack) {
+        reportFailure(FailureSite.remoteImage, error, stack);
+      },
+    );
   }
 }
 
@@ -475,7 +481,12 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     if (keyFuture is SynchronousFuture<Object>) {
       keyFuture.then(evictForKey);
     } else {
-      keyFuture.then(evictForKey, onError: (_, _) {});
+      keyFuture.then(
+        evictForKey,
+        onError: (Object error, StackTrace stack) {
+          reportFailure(FailureSite.remoteImage, error, stack);
+        },
+      );
     }
   }
 

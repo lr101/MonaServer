@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
@@ -164,7 +165,9 @@ class ImageContentRevisions extends Notifier<Map<String, String>> {
     _preferences = null;
     try {
       _preferences = ref.watch(sharedPreferencesProvider);
-    } catch (_) {}
+    } catch (error, stack) {
+      reportFailure(FailureSite.preferences, error, stack);
+    }
     return {
       if (_preferences case final prefs?)
         for (final key in prefs.getKeys().where(

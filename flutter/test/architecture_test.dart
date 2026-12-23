@@ -4,7 +4,139 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/architecture_rules.dart';
 
+const _generatedApiLegacyPaths = {
+  'lib/features/achievement/presentation/user_achievements_tab.dart',
+  'lib/features/camera/presentation/image_upload.dart',
+  'lib/features/group_overview/presentation/group_pin_settings.dart',
+  'lib/features/group_search/presentation/group_search.dart',
+  'lib/features/map_home/presentation/ranking_panel.dart',
+  'lib/features/map_home/presentation/selected_pin_card.dart',
+  'lib/features/pin/presentation/pin_photo_carousel.dart',
+  'lib/features/pin/presentation/pin_photo_history.dart',
+  'lib/features/pin/presentation/view_image.dart',
+  'lib/features/progression/presentation/group_achievements_card.dart',
+  'lib/features/settings/presentation/sub_widgets/change_profile.dart',
+  'lib/widgets/custom_feed/presentation/feed_card_image.dart',
+  'lib/widgets/custom_feed/presentation/feed_map.dart',
+  'lib/widgets/custom_feed/presentation/like_buttons.dart',
+  'lib/widgets/group_selector/presentation/map_top_bar.dart',
+  'lib/widgets/tiles/presentation/group_ranking_tile.dart',
+  'lib/widgets/tiles/presentation/user_ranking_tile.dart',
+};
+
+Map<String, String> _librarySources() => {
+  for (final file in Directory('lib').listSync(recursive: true))
+    if (file is File && file.path.endsWith('.dart'))
+      file.path: file.readAsStringSync(),
+};
+
 void main() {
+  test('generated API types stay in data folders', () {
+    expect(
+      generatedApiViolations(
+        _librarySources(),
+        legacyPaths: _generatedApiLegacyPaths,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('generated API guard rejects new uses and stale legacy entries', () {
+    for (final directive in [
+      "import 'package:openapi/api.dart';",
+      "import 'package:openapi/api.dart' as api show ReportDto;",
+      "export 'package:openapi/api.dart';",
+      "import 'model.dart' if (dart.library.io) 'package:openapi/api.dart';",
+    ]) {
+      const path = 'lib/widgets/report_issue/report_issue_submission.dart';
+      expect(generatedApiViolations({path: directive}, legacyPaths: const {}), [
+        allOf(contains(path), contains('data folder')),
+      ]);
+      expect(
+        generatedApiViolations({path: directive}, legacyPaths: const {path}),
+        isEmpty,
+      );
+      expect(
+        generatedApiViolations({
+          'lib/data/service/a.dart': directive,
+          'lib/widgets/report_issue/data/a.dart': directive,
+        }, legacyPaths: const {}),
+        isEmpty,
+      );
+    }
+    for (final sources in [
+      <String, String>{},
+      {'lib/a.dart': "// import 'package:openapi/api.dart';"},
+    ]) {
+      expect(
+        generatedApiViolations(sources, legacyPaths: const {'lib/a.dart'}),
+        [allOf(contains('lib/a.dart'), contains('Remove it'))],
+      );
+    }
+  });
+
+  test('failures are handled, propagated or reported', () {
+    expect([
+      for (final MapEntry(key: path, value: source)
+          in _librarySources().entries)
+        if (!path.endsWith('.g.dart')) ...silentCatchViolations(path, source),
+    ], isEmpty);
+  });
+
+  for (final (name, body) in [
+    ('empty catch', 'try { a(); } catch (_) {}'),
+    ('typed catch', 'try { a(); } on StateError catch (error) {}'),
+    ('catch without a variable', 'try { a(); } on StateError {}'),
+    ('multiline catch', 'try { a(); } catch (\n error,\n stack\n) {\n\n}'),
+    ('comment-only catch', 'try { a(); } catch (_) {\n// not needed\n}'),
+    ('semicolon-only catch', 'try { a(); } catch (_) { ; }'),
+    (
+      'exception without a reason',
+      'try { a(); } catch (_) {\n// ignore: silent_catch\n}',
+    ),
+    (
+      'exception outside the block',
+      '// ignore: silent_catch, reason\ntry { a(); } catch (_) {}',
+    ),
+    ('catchError', 'f.catchError((Object _) {});'),
+    (
+      'async catchError with a test',
+      'f.catchError((_) async {}, test: (_) => true);',
+    ),
+    ('cascaded catchError', 'f..catchError((_) {});'),
+    ('handleError', 's.handleError((_) {});'),
+    ('then onError', 'f.then((_) {}, onError: (Object _, StackTrace _) {});'),
+    ('listen onError', 's.listen(a, onError: (_) { /* later */ });'),
+    ('constructor onError', 'ImageStreamListener(a, onError: (_, _) {});'),
+    ('assigned onError', 'FlutterError.onError = (_) {};'),
+    ('nested catch', 'try { a(); } catch (_) { try { b(); } catch (_) {} }'),
+    ('catch in a closure', 'f.then((_) { try { a(); } catch (_) {} });'),
+  ]) {
+    test('guard rejects a silent failure: $name', () {
+      expect(silentCatchViolations('lib/a.dart', 'void t() {\n$body\n}'), [
+        allOf(startsWith('lib/a.dart:'), contains('reportFailure')),
+      ]);
+    });
+  }
+
+  test('guard allows handled failures and reasoned exceptions', () {
+    expect(
+      silentCatchViolations('lib/a.dart', '''
+void t() {
+  try { a(); } catch (e, s) { reportFailure(FailureSite.sync, e, s); }
+  try { a(); } catch (_) { rethrow; }
+  try { a(); } catch (_) {
+    // ignore: silent_catch, the caller already received it
+  }
+  f.then((_) {}, onError: (Object e, StackTrace s) => b(e));
+  f.catchError((_) => null);
+  g(onDone: () {});
+}
+'''),
+      isEmpty,
+    );
+  });
+
   test('new layers respect dependency boundaries', () {
     final violations = <String>[];
     for (final file in Directory(
@@ -102,6 +234,23 @@ import 'package:buff_lisa/core/failure.dart';
         isNotEmpty,
       );
     }
+  });
+
+  test('bootstrap may report failures but not reach other core code', () {
+    expect(
+      architectureViolations(
+        'lib/app/bootstrap.dart',
+        "import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';",
+      ),
+      isEmpty,
+    );
+    expect(
+      architectureViolations(
+        'lib/app/bootstrap.dart',
+        "import 'package:buff_lisa/core/sync/sync_coordinator.dart';",
+      ),
+      isNotEmpty,
+    );
   });
 
   test('entry point only launches the composition root', () {
