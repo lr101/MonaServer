@@ -32,19 +32,12 @@ const (
 	ActionTokenPurposeRecovery          = "recovery"
 	ActionTokenPurposeEmailConfirmation = "email_confirmation"
 	ActionTokenPurposeDeleteAccount     = "delete_account"
-	// InitialAudienceSnapshotOrdinal is the only value that requests the
-	// first snapshot page.  Ordinal zero is a real exclusive cursor.
-	InitialAudienceSnapshotOrdinal int64 = -1
-	AudienceResourceAccounts             = "accounts"
-	AudienceResourceReports              = "reports"
-	DurableJobPending                    = "pending"
-	DurableJobRunning                    = "running"
-	DurableJobCompleted                  = "completed"
-	DurableJobFailed                     = "failed"
-	DurableJobCancelled                  = "cancelled"
-	ReportStatusOpen                     = "open"
-	ReportStatusResolved                 = "resolved"
-	ReportStatusDismissed                = "dismissed"
+	DurableJobCompleted                 = "completed"
+	DurableJobFailed                    = "failed"
+	DurableJobCancelled                 = "cancelled"
+	ReportStatusOpen                    = "open"
+	ReportStatusResolved                = "resolved"
+	ReportStatusDismissed               = "dismissed"
 )
 
 var (
@@ -58,8 +51,6 @@ var (
 	ErrInvalidJob             = errors.New("invalid job")
 	ErrInvalidLease           = errors.New("invalid lease")
 	ErrInvalidMembership      = errors.New("invalid admin membership")
-	ErrInvalidSession         = errors.New("invalid admin session")
-	ErrInvalidChallenge       = errors.New("invalid admin login challenge")
 	ErrInvalidSnapshot        = errors.New("invalid audience snapshot")
 	ErrInvalidRetentionWindow = errors.New("invalid retention window")
 )
@@ -88,12 +79,6 @@ func (q *Queries) InTxRetry(ctx context.Context, fn func(*Queries) error) error 
 	return err
 }
 
-// WithRetry is the explicit alias used by callers that prefer an operation
-// name over the transaction implementation detail.
-func (q *Queries) WithRetry(ctx context.Context, fn func(*Queries) error) error {
-	return q.InTxRetry(ctx, fn)
-}
-
 func isRetryableTxError(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01")
@@ -109,10 +94,6 @@ func CanonicalEmail(raw string) string {
 	}
 	return canonical
 }
-
-// NormalizeEmail is an explicit alias for callers that prefer a verb which
-// describes the operation.  It has the same no-provider-rewriting semantics.
-func NormalizeEmail(raw string) string { return CanonicalEmail(raw) }
 
 type EmailLoginClaim struct {
 	CanonicalEmail string
@@ -437,22 +418,6 @@ func (q *Queries) LockUserSecurity(ctx context.Context, id uuid.UUID) (*UserSecu
 	}
 	v := securityStateFromLockRow(r)
 	return &v, nil
-}
-
-func (q *Queries) LockUsersForSecurity(ctx context.Context, ids []uuid.UUID) ([]UserSecurityState, error) {
-	sorted := append([]uuid.UUID(nil), ids...)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].String() < sorted[j].String() })
-	out := make([]UserSecurityState, 0, len(sorted))
-	for _, id := range sorted {
-		v, err := q.LockUserSecurity(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if v != nil {
-			out = append(out, *v)
-		}
-	}
-	return out, nil
 }
 
 func (q *Queries) AdvanceUserAuthGeneration(ctx context.Context, id uuid.UUID) (int64, error) {

@@ -3,7 +3,6 @@
 .travis.yml
 README.md
 analysis_options.yaml
-doc/AdminApi.md
 doc/AdminAuditApi.md
 doc/AdminAuditEventDto.md
 doc/AdminAuditPageDto.md
@@ -17,7 +16,6 @@ doc/AdminCampaignStatus.md
 doc/AdminCampaignUpdateRequestDto.md
 doc/AdminCampaignsApi.md
 doc/AdminLoginLinkCampaignRequestDto.md
-doc/AdminMailDto.md
 doc/AdminMetricsApi.md
 doc/AdminMetricsDayDto.md
 doc/AdminMetricsDto.md
@@ -67,14 +65,10 @@ doc/GroupProgressionDto.md
 doc/GroupRankingDtoInner.md
 doc/GroupsApi.md
 doc/GroupsSyncDto.md
-doc/InfoDto.md
 doc/LikesApi.md
 doc/MapInfoDto.md
 doc/MemberResponseDto.md
 doc/MembersApi.md
-doc/NearbyPinDto.md
-doc/NearbyPinsDto.md
-doc/NotificationDto.md
 doc/PhotoResolveItemDto.md
 doc/PhotoResolveRequestDto.md
 doc/PhotoResolveResponseDto.md
@@ -87,7 +81,6 @@ doc/PinWithOptionalImageDto.md
 doc/PinsApi.md
 doc/PinsSyncDto.md
 doc/ProfileProgressionDto.md
-doc/PublicApi.md
 doc/PublicAuthApi.md
 doc/RankingApi.md
 doc/RankingSearchDtoInner.md
@@ -99,7 +92,6 @@ doc/SeasonDto.md
 doc/SeasonItemDto.md
 doc/SessionAuthApi.md
 doc/SessionRevokeRequestDto.md
-doc/Status.md
 doc/SyncDto.md
 doc/SyncDtoGroupUpdatesInner.md
 doc/TokenResponseDto.md
@@ -117,7 +109,6 @@ doc/UserXpDto.md
 doc/UsersApi.md
 git_push.sh
 lib/api.dart
-lib/api/admin_api.dart
 lib/api/admin_audit_api.dart
 lib/api/admin_campaigns_api.dart
 lib/api/admin_metrics_api.dart
@@ -132,7 +123,6 @@ lib/api/groups_api.dart
 lib/api/likes_api.dart
 lib/api/members_api.dart
 lib/api/pins_api.dart
-lib/api/public_api.dart
 lib/api/public_auth_api.dart
 lib/api/ranking_api.dart
 lib/api/report_api.dart
@@ -157,7 +147,6 @@ lib/model/admin_campaign_revision_request_dto.dart
 lib/model/admin_campaign_status.dart
 lib/model/admin_campaign_update_request_dto.dart
 lib/model/admin_login_link_campaign_request_dto.dart
-lib/model/admin_mail_dto.dart
 lib/model/admin_metrics_day_dto.dart
 lib/model/admin_metrics_dto.dart
 lib/model/admin_report_dto.dart
@@ -198,12 +187,8 @@ lib/model/group_pin_design_style.dart
 lib/model/group_progression_dto.dart
 lib/model/group_ranking_dto_inner.dart
 lib/model/groups_sync_dto.dart
-lib/model/info_dto.dart
 lib/model/map_info_dto.dart
 lib/model/member_response_dto.dart
-lib/model/nearby_pin_dto.dart
-lib/model/nearby_pins_dto.dart
-lib/model/notification_dto.dart
 lib/model/photo_resolve_item_dto.dart
 lib/model/photo_resolve_request_dto.dart
 lib/model/photo_resolve_response_dto.dart
@@ -222,7 +207,6 @@ lib/model/report_dto.dart
 lib/model/season_dto.dart
 lib/model/season_item_dto.dart
 lib/model/session_revoke_request_dto.dart
-lib/model/status.dart
 lib/model/sync_dto.dart
 lib/model/sync_dto_group_updates_inner.dart
 lib/model/token_response_dto.dart

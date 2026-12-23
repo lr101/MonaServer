@@ -131,10 +131,3 @@ func (s *AuthServicer) RefreshToken(ctx context.Context, req genserver.RefreshTo
 	}
 	return genserver.Response(http.StatusOK, toTokenResponseDto(pair)), nil
 }
-
-func (s *AuthServicer) GetStatus(_ context.Context) (genserver.ImplResponse, error) {
-	return genserver.Response(http.StatusOK, genserver.Status{
-		Notifications: []string{},
-		TokenValidity: time.Now().Add(time.Hour),
-	}), nil
-}

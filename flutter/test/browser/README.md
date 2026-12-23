@@ -5,7 +5,7 @@ and Flutter image decoder. Two temporary HTTP servers on `127.0.0.1` provide ima
 URL responses and a cross-origin PNG download. It does not need a user account,
 PostGIS, RustFS, or production configuration.
 
-The runner tests all six image types in both Wasm and JavaScript builds:
+The runner tests the four image types the app stores as bytes, in both Wasm and JavaScript builds:
 
 - Empty browser cache, then a reload that must reuse persisted bytes.
 - A version 1 image table containing cached PNGs, upgraded by the real migration.

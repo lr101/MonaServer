@@ -669,7 +669,7 @@ func TestValidatedDeliveryAttemptStoreClassifiesExpiredPayloadForDispatcher(t *t
 	assertClassifiedDeliveryPayloadError(t, err, "delivery_payload_expired", ErrDeliveryPayloadExpired)
 
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return now })
 	result := dispatcher.handleEmail(ctx, jobs.Job{}, DeliveryJobPayload{AttemptID: attemptID})
 	if result.Status != jobs.StatusFailed || result.ErrorCode != "delivery_payload_expired" {
 		t.Fatalf("expired dispatcher result = %#v, want terminal classified failure", result)
@@ -698,7 +698,7 @@ func TestValidatedDeliveryAttemptStoreClassifiesMissingKeyForDispatcher(t *testi
 	assertClassifiedDeliveryPayloadError(t, err, "delivery_key_unavailable", ErrDeliveryKeyUnavailable)
 
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
-	dispatcher := NewDeliveryDispatcher(store, missingKeyRing, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, missingKeyRing, NewEmailDelivery(provider), func() time.Time { return now })
 	result := dispatcher.handleEmail(ctx, jobs.Job{}, DeliveryJobPayload{AttemptID: attemptID})
 	if result.Status != jobs.StatusFailed || result.ErrorCode != "delivery_key_unavailable" {
 		t.Fatalf("missing-key dispatcher result = %#v, want terminal classified failure", result)
@@ -723,7 +723,7 @@ func TestValidatedDeliveryAttemptStoreClassifiesCorruptPayloadForDispatcher(t *t
 	assertClassifiedDeliveryPayloadError(t, err, "delivery_payload_invalid", ErrInvalidDeliveryPayload)
 
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return now })
 	result := dispatcher.handleEmail(ctx, jobs.Job{}, DeliveryJobPayload{AttemptID: attemptID})
 	if result.Status != jobs.StatusFailed || result.ErrorCode != "delivery_payload_invalid" {
 		t.Fatalf("corrupt dispatcher result = %#v, want terminal classified failure", result)

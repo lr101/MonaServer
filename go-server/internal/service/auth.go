@@ -326,10 +326,6 @@ func classifyRefreshLookupError(err error) (error, bool) {
 	return err, false
 }
 
-func (s *Auth) issueTokens(ctx context.Context, uid uuid.UUID) (*TokenPair, error) {
-	return s.issueTokensWithQueries(ctx, s.q, uid)
-}
-
 func (s *Auth) issueTokensWithQueries(ctx context.Context, q *db.Queries, uid uuid.UUID) (*TokenPair, error) {
 	pair, err := s.Security().IssueTokens(ctx, q, s.tok, uid)
 	if err != nil {

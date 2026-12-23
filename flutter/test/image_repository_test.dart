@@ -3,12 +3,13 @@ import 'dart:typed_data';
 
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/database.dart';
+import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/image_entity.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
-import 'package:buff_lisa/data/service/pin_thumbnail_prefetch_coordinator.dart';
 import 'package:drift/drift.dart'
     show ApplyInterceptor, QueryExecutor, QueryInterceptor;
 import 'package:drift/native.dart';
@@ -36,21 +37,26 @@ void main() {
 
     await http.runWithClient(
       () async {
-        final thumbnails = container.read(pinThumbnailRepositoryProvider);
+        final avatars = container.read(groupProfileSmallRepoProvider);
         final originals = container.read(pinImageRepositoryProvider);
+        final urls = container.read(suppliedImageUrlRegistryProvider);
+        for (var index = 0; index < 4; index++) {
+          urls.register(
+            BatchReadKind.groupImageSmall,
+            'avatar-$index',
+            'https://images.example/avatar-$index',
+          );
+          urls.register(
+            BatchReadKind.pinImage,
+            'original-$index',
+            'https://images.example/original-$index',
+          );
+        }
         final requests = <Future<Object?>>[
           for (var index = 0; index < 4; index++)
-            thumbnails.fetchImageFromUrl(
-              'thumbnail-$index',
-              'https://images.example/thumbnail-$index',
-              false,
-            ),
+            avatars.fetchImage('avatar-$index', false),
           for (var index = 0; index < 4; index++)
-            originals.fetchImageFromUrl(
-              'original-$index',
-              'https://images.example/original-$index',
-              false,
-            ),
+            originals.fetchImage('original-$index', false),
           originals.overrideUrl(
             'replacement',
             'https://images.example/replacement',
@@ -77,133 +83,6 @@ void main() {
     );
   });
 
-  test('a visible thumbnail starts before queued look-ahead images', () async {
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final firstStarted = Completer<void>();
-    final releaseFirst = Completer<void>();
-    final started = <String>[];
-    final repository = ImageRepository(
-      db: database,
-      type: ImageType.pinThumbnail,
-      maxConcurrentDownloads: 1,
-      getImageUrl: (id) async => 'https://images.example/$id',
-      httpGet: (uri) async {
-        started.add(uri.pathSegments.single);
-        if (uri.pathSegments.single == 'ahead-1') {
-          firstStarted.complete();
-          await releaseFirst.future;
-        }
-        return http.Response.bytes([1], 200);
-      },
-    );
-    final coordinator = PinThumbnailPrefetchCoordinator(repository: repository);
-    addTearDown(coordinator.dispose);
-    coordinator.updateWindow(Object(), {
-      'ahead-1': (_) async {},
-      'ahead-2': (_) async {},
-    });
-    await firstStarted.future.timeout(const Duration(seconds: 3));
-    final visible = repository.fetchImageFromUrl(
-      'visible',
-      'https://images.example/visible',
-      false,
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    releaseFirst.complete();
-    await visible;
-
-    expect(started.take(2), ['ahead-1', 'visible']);
-  });
-
-  test('a visible consumer promotes its queued look-ahead request', () async {
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final firstStarted = Completer<void>();
-    final releaseFirst = Completer<void>();
-    final started = <String>[];
-    final repository = ImageRepository(
-      db: database,
-      type: ImageType.pinThumbnail,
-      maxConcurrentDownloads: 1,
-      getImageUrl: (id) async => 'https://images.example/$id',
-      httpGet: (uri) async {
-        started.add(uri.pathSegments.single);
-        if (uri.pathSegments.single == 'ahead-1') {
-          firstStarted.complete();
-          await releaseFirst.future;
-        }
-        return http.Response.bytes([1], 200);
-      },
-    );
-    final coordinator = PinThumbnailPrefetchCoordinator(
-      repository: repository,
-      maxConcurrentRequests: 3,
-    );
-    addTearDown(coordinator.dispose);
-    coordinator.updateWindow(Object(), {
-      'ahead-1': (_) async {},
-      'ahead-2': (_) async {},
-      'target': (_) async {},
-    });
-    await firstStarted.future.timeout(const Duration(seconds: 3));
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    final visible = repository.fetchImage('target', false);
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    releaseFirst.complete();
-    await visible;
-
-    expect(started.take(2), ['ahead-1', 'target']);
-  });
-
-  test(
-    'a queued prefetch loses foreground priority when its tile leaves',
-    () async {
-      final database = AppDatabase(NativeDatabase.memory());
-      addTearDown(database.close);
-      final firstStarted = Completer<void>();
-      final releaseFirst = Completer<void>();
-      final started = <String>[];
-      final repository = ImageRepository(
-        db: database,
-        type: ImageType.pinThumbnail,
-        maxConcurrentDownloads: 1,
-        getImageUrl: (id) async => 'https://images.example/$id',
-        httpGet: (uri) async {
-          started.add(uri.pathSegments.single);
-          if (uri.pathSegments.single == 'first') {
-            firstStarted.complete();
-            await releaseFirst.future;
-          }
-          return http.Response.bytes([1], 200);
-        },
-      );
-      final coordinator = PinThumbnailPrefetchCoordinator(
-        repository: repository,
-      );
-      addTearDown(coordinator.dispose);
-      final first = repository.fetchImage('first', false);
-      await firstStarted.future.timeout(const Duration(seconds: 3));
-      coordinator.updateWindow(Object(), {'shared': (_) async {}});
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      final visibleCancellation = ImageRequestCancellation();
-      final visible = repository.fetchImage(
-        'shared',
-        false,
-        cancellation: visibleCancellation,
-      );
-      await Future<void>.delayed(Duration.zero);
-      visibleCancellation.cancel();
-      final nextVisible = repository.fetchImage('next-visible', false);
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      releaseFirst.complete();
-      await Future.wait([first, visible, nextVisible]);
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-
-      expect(started, ['first', 'next-visible', 'shared']);
-    },
-  );
-
   test(
     'disposing a repository drops downloads still waiting for a permit',
     () async {
@@ -216,7 +95,7 @@ void main() {
         db: database,
         type: ImageType.pinThumbnail,
         maxConcurrentDownloads: 1,
-        getImageUrl: (_) async => null,
+        getImageUrl: (id) async => 'https://images.example/$id',
         httpGet: (uri) async {
           requested.add(uri.pathSegments.single);
           if (uri.pathSegments.single == 'first') {
@@ -226,17 +105,9 @@ void main() {
           return http.Response.bytes([1], 200);
         },
       );
-      final first = repository.fetchImageFromUrl(
-        'first',
-        'https://images.example/first',
-        false,
-      );
+      final first = repository.fetchImage('first', false);
       await firstStarted.future.timeout(const Duration(seconds: 3));
-      final queued = repository.fetchImageFromUrl(
-        'queued',
-        'https://images.example/queued',
-        false,
-      );
+      final queued = repository.fetchImage('queued', false);
       await Future<void>.delayed(const Duration(milliseconds: 30));
       repository.dispose();
       releaseFirst.complete();
@@ -270,11 +141,14 @@ void main() {
     await firstStarted.future.timeout(const Duration(seconds: 3));
 
     final container = ProviderContainer(
-      overrides: [pinThumbnailRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        groupProfileSmallRepoProvider.overrideWithValue(repository),
+        userGroupServiceProvider.overrideWith(_NoGroups.new),
+      ],
     );
     addTearDown(container.dispose);
     final tile = container.listen(
-      pinThumbnailBytesProvider('tile'),
+      groupProfilePictureSmallByIdProvider('tile'),
       (_, _) {},
       fireImmediately: true,
     );
@@ -287,118 +161,6 @@ void main() {
 
     expect(requested, ['first']);
   });
-
-  test('a replaced prefetch window drops its queued thumbnail', () async {
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final firstStarted = Completer<void>();
-    final releaseFirst = Completer<void>();
-    final requested = <String>[];
-    final repository = ImageRepository(
-      db: database,
-      type: ImageType.pinThumbnail,
-      maxConcurrentDownloads: 1,
-      getImageUrl: (id) async => 'https://images.example/$id',
-      httpGet: (uri) async {
-        requested.add(uri.pathSegments.single);
-        if (uri.pathSegments.single == 'first') {
-          firstStarted.complete();
-          await releaseFirst.future;
-        }
-        return http.Response.bytes([1], 200);
-      },
-    );
-    final coordinator = PinThumbnailPrefetchCoordinator(repository: repository);
-    addTearDown(coordinator.dispose);
-    final owner = Object();
-    coordinator.updateWindow(owner, {
-      'first': (_) async {},
-      'queued': (_) async {},
-    });
-    await firstStarted.future.timeout(const Duration(seconds: 3));
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    coordinator.cancelWindow(owner);
-    releaseFirst.complete();
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-
-    expect(requested, ['first']);
-  });
-
-  test('an active canceled prefetch holds its slot until it settles', () async {
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final firstStarted = Completer<void>();
-    final releaseFirst = Completer<void>();
-    final secondStarted = Completer<void>();
-    final repository = ImageRepository(
-      db: database,
-      type: ImageType.pinThumbnail,
-      getImageUrl: (id) async {
-        if (id == 'first') {
-          firstStarted.complete();
-          await releaseFirst.future;
-        } else if (!secondStarted.isCompleted) {
-          secondStarted.complete();
-        }
-        return null;
-      },
-    );
-    final coordinator = PinThumbnailPrefetchCoordinator(
-      repository: repository,
-      maxConcurrentRequests: 1,
-    );
-    addTearDown(coordinator.dispose);
-    final owner = Object();
-    coordinator.updateWindow(owner, {'first': (_) async {}});
-    await firstStarted.future.timeout(const Duration(seconds: 3));
-    coordinator.updateWindow(owner, {'second': (_) async {}});
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    expect(secondStarted.isCompleted, isFalse);
-
-    releaseFirst.complete();
-    await secondStarted.future.timeout(const Duration(seconds: 3));
-  });
-
-  test(
-    'a restarted prefetch waits for its canceled request to settle',
-    () async {
-      final database = AppDatabase(NativeDatabase.memory());
-      addTearDown(database.close);
-      final firstStarted = Completer<void>();
-      final releaseFirst = Completer<void>();
-      final secondStarted = Completer<void>();
-      var calls = 0;
-      final repository = ImageRepository(
-        db: database,
-        type: ImageType.pinThumbnail,
-        getImageUrl: (_) async {
-          calls++;
-          if (calls == 1) {
-            firstStarted.complete();
-            await releaseFirst.future;
-          } else {
-            secondStarted.complete();
-          }
-          return null;
-        },
-      );
-      final coordinator = PinThumbnailPrefetchCoordinator(
-        repository: repository,
-      );
-      addTearDown(coordinator.dispose);
-      final owner = Object();
-      coordinator.updateWindow(owner, {'same': (_) async {}});
-      await firstStarted.future.timeout(const Duration(seconds: 3));
-      coordinator.cancelWindow(owner);
-      coordinator.updateWindow(owner, {'same': (_) async {}});
-      await Future<void>.delayed(const Duration(milliseconds: 30));
-      expect(calls, 1);
-
-      releaseFirst.complete();
-      await secondStarted.future.timeout(const Duration(seconds: 3));
-      expect(calls, 2);
-    },
-  );
 
   test('removing a tile aborts its active image HTTP request', () async {
     final database = AppDatabase(NativeDatabase.memory());
@@ -416,12 +178,13 @@ void main() {
         );
         final container = ProviderContainer(
           overrides: [
-            pinThumbnailRepositoryProvider.overrideWithValue(repository),
+            groupProfileSmallRepoProvider.overrideWithValue(repository),
+            userGroupServiceProvider.overrideWith(_NoGroups.new),
           ],
         );
         addTearDown(container.dispose);
         final tile = container.listen(
-          pinThumbnailBytesProvider('active'),
+          groupProfilePictureSmallByIdProvider('active'),
           (_, _) {},
           fireImmediately: true,
         );
@@ -430,43 +193,6 @@ void main() {
         );
         tile.close();
         await container.pump();
-
-        expect(request, isA<http.Abortable>());
-        await (request as http.Abortable).abortTrigger!.timeout(
-          const Duration(seconds: 1),
-        );
-      },
-      () => MockClient.streaming((request, _) async {
-        started.complete(request);
-        return http.StreamedResponse(responseBody.stream, 200);
-      }),
-    );
-  });
-
-  test('canceling a prefetch window aborts its active HTTP request', () async {
-    final database = AppDatabase(NativeDatabase.memory());
-    addTearDown(database.close);
-    final started = Completer<http.BaseRequest>();
-    final responseBody = StreamController<List<int>>();
-    addTearDown(responseBody.close);
-
-    await http.runWithClient(
-      () async {
-        final repository = ImageRepository(
-          db: database,
-          type: ImageType.pinThumbnail,
-          getImageUrl: (_) async => 'https://images.example/ahead',
-        );
-        final coordinator = PinThumbnailPrefetchCoordinator(
-          repository: repository,
-        );
-        addTearDown(coordinator.dispose);
-        final owner = Object();
-        coordinator.updateWindow(owner, {'ahead': (_) async {}});
-        final request = await started.future.timeout(
-          const Duration(seconds: 3),
-        );
-        coordinator.cancelWindow(owner);
 
         expect(request, isA<http.Abortable>());
         await (request as http.Abortable).abortTrigger!.timeout(
@@ -494,35 +220,34 @@ void main() {
           type: ImageType.pinThumbnail,
           getImageUrl: (_) async => 'https://images.example/shared',
         );
-        final lookAhead = ImageRequestCancellation();
-        final visible = ImageRequestCancellation();
-        final background = repository.fetchImage(
+        final first = ImageRequestCancellation();
+        final second = ImageRequestCancellation();
+        final firstFetch = repository.fetchImage(
           'shared',
           false,
-          priority: ImageRequestPriority.background,
-          cancellation: lookAhead,
+          cancellation: first,
         );
         final request = await started.future.timeout(
           const Duration(seconds: 3),
         );
-        final foreground = repository.fetchImage(
+        final secondFetch = repository.fetchImage(
           'shared',
           false,
-          cancellation: visible,
+          cancellation: second,
         );
         await Future<void>.delayed(Duration.zero);
 
         var aborted = false;
         final abortTrigger = (request as http.Abortable).abortTrigger!;
         abortTrigger.then((_) => aborted = true);
-        lookAhead.cancel();
+        first.cancel();
         await Future<void>.delayed(Duration.zero);
         expect(aborted, isFalse);
 
-        visible.cancel();
+        second.cancel();
         await abortTrigger.timeout(const Duration(seconds: 1));
         responseBody.close();
-        expect(await Future.wait([background, foreground]), [null, null]);
+        expect(await Future.wait([firstFetch, secondFetch]), [null, null]);
       },
       () => MockClient.streaming((request, _) async {
         started.complete(request);
@@ -572,16 +297,11 @@ void main() {
         final repository = ImageRepository(
           db: database,
           type: ImageType.pinThumbnail,
-          getImageUrl: (_) async => null,
+          getImageUrl: (id) async => 'https://images.example/$id',
           maxConcurrentDownloads: 1,
           httpTimeout: const Duration(milliseconds: 25),
         );
-        final slow = repository.fetchImageFromUrl(
-          'slow',
-          'https://images.example/slow',
-          false,
-          fallbackToEndpoint: false,
-        );
+        final slow = repository.fetchImage('slow', false);
         final request = await slowStarted.future.timeout(
           const Duration(seconds: 3),
         );
@@ -589,12 +309,7 @@ void main() {
           const Duration(seconds: 1),
         );
 
-        final fast = repository.fetchImageFromUrl(
-          'fast',
-          'https://images.example/fast',
-          false,
-          fallbackToEndpoint: false,
-        );
+        final fast = repository.fetchImage('fast', false);
         await Future<void>.delayed(const Duration(milliseconds: 30));
         expect(fastStarted.isCompleted, isFalse);
         releaseAbort.complete();
@@ -652,7 +367,7 @@ void main() {
     );
   });
 
-  test('image repository providers use four times the cache capacity', () {
+  test('image repository providers bound their caches', () {
     final database = AppDatabase(NativeDatabase.memory());
     addTearDown(database.close);
     final apiClient = ApiClient();
@@ -669,8 +384,6 @@ void main() {
     final expectedLimits = <IImageRepository, int>{
       container.read(groupProfileRepoProvider): 400,
       container.read(groupProfileSmallRepoProvider): 400,
-      container.read(groupPinImageRepoProvider): 200,
-      container.read(userImageSmallRepoProvider): 2000,
       container.read(userImageRepoProvider): 200,
       container.read(pinImageRepositoryProvider): 800,
     };
@@ -680,32 +393,24 @@ void main() {
     }
   });
 
-  for (final suppliedUrl in [false, true]) {
-    test(
-      'retiring an image repository during a cache read returns no bytes ($suppliedUrl)',
-      () async {
-        final pause = _PauseImageTouch();
-        final database = AppDatabase(
-          NativeDatabase.memory().interceptWith(pause),
-        );
-        addTearDown(database.close);
-        final repository = _repository(database, ImageType.pin);
-        await repository.addImage('pin', Uint8List.fromList([1, 2]), true);
-        pause.enabled = true;
-        final read = suppliedUrl
-            ? repository.fetchImageFromUrl(
-                'pin',
-                'https://example.com/image',
-                true,
-              )
-            : repository.fetchImage('pin', true);
-        await pause.started.future;
-        repository.dispose();
-        pause.release.complete();
-        expect(await read, isNull);
-      },
-    );
-  }
+  test(
+    'retiring an image repository during a cache read returns no bytes',
+    () async {
+      final pause = _PauseImageTouch();
+      final database = AppDatabase(
+        NativeDatabase.memory().interceptWith(pause),
+      );
+      addTearDown(database.close);
+      final repository = _repository(database, ImageType.pin);
+      await repository.addImage('pin', Uint8List.fromList([1, 2]), true);
+      pause.enabled = true;
+      final read = repository.fetchImage('pin', true);
+      await pause.started.future;
+      repository.dispose();
+      pause.release.complete();
+      expect(await read, isNull);
+    },
+  );
 
   test('image cache operations keep image types isolated', () async {
     final database = AppDatabase(NativeDatabase.memory());
@@ -816,6 +521,7 @@ void main() {
       final repository = ImageRepository(
         db: database,
         type: ImageType.groupSmall,
+        getSuppliedImageUrl: (_) => 'https://example.com/search',
         getImageUrl: (_) async {
           endpointLookups++;
           return 'https://example.com/endpoint';
@@ -838,83 +544,12 @@ void main() {
         ),
       );
 
-      final image = await repository.fetchImageFromUrl(
-        'group-1',
-        'https://example.com/search',
-        true,
-      );
+      final image = await repository.fetchImage('group-1', true);
 
       expect(image, [2]);
       expect(requestedPaths, ['/search']);
       expect(endpointLookups, 0);
       expect((await repository.get('group-1'))!.keepAlive, isTrue);
-    },
-  );
-
-  test(
-    'an expired photo URL cannot poison a concurrent pin batch read',
-    () async {
-      final database = AppDatabase(NativeDatabase.memory());
-      addTearDown(database.close);
-
-      final expiredUrlStarted = Completer<void>();
-      final releaseExpiredUrl = Completer<void>();
-      final batches = <List<BatchReadItem>>[];
-      final batchReads = BatchReadCoalescer(
-        window: const Duration(milliseconds: 200),
-        read: (items) async {
-          batches.add(items);
-          if (items.any((item) => item.id.startsWith('photo:'))) {
-            throw StateError('The pin image endpoint rejects photo ids.');
-          }
-          return [
-            for (final item in items)
-              BatchReadResult(
-                kind: batchResultKind(item.kind),
-                id: item.id,
-                status: 200,
-                imageUrl: 'https://example.com/pin-thumbnail',
-              ),
-          ];
-        },
-      );
-      addTearDown(batchReads.dispose);
-
-      final repository = ImageRepository(
-        db: database,
-        type: ImageType.pinThumbnail,
-        getImageUrl: (id) async => (await batchReads.readKey(
-          BatchReadKey(BatchReadKind.pinImageThumbnail, id),
-        )).imageUrl,
-        httpGet: (uri) async {
-          if (uri.path == '/expired-photo') {
-            expiredUrlStarted.complete();
-            await releaseExpiredUrl.future;
-            return http.Response.bytes([], 403);
-          }
-          return http.Response.bytes([9], 200);
-        },
-      );
-      await repository.ready;
-
-      final photoFetch = repository.fetchImageFromUrl(
-        'photo:update-1',
-        'https://example.com/expired-photo',
-        false,
-        fallbackToEndpoint: false,
-      );
-      await expiredUrlStarted.future;
-      final pinFetch = repository.fetchImage('pin-1', false);
-      releaseExpiredUrl.complete();
-
-      final results = await Future.wait([photoFetch, pinFetch]);
-
-      expect(results, [
-        null,
-        [9],
-      ]);
-      expect(batches, hasLength(1));
-      expect(batches.single.map((item) => item.id), ['pin-1']);
     },
   );
 
@@ -928,6 +563,7 @@ void main() {
       final repository = ImageRepository(
         db: database,
         type: ImageType.groupSmall,
+        getSuppliedImageUrl: (_) => 'https://example.com/search',
         getImageUrl: (_) async {
           endpointLookups++;
           return 'https://example.com/endpoint';
@@ -951,11 +587,7 @@ void main() {
         ),
       );
 
-      final image = await repository.fetchImageFromUrl(
-        'group-1',
-        'https://example.com/search',
-        false,
-      );
+      final image = await repository.fetchImage('group-1', false);
 
       expect(image, [3]);
       expect(requestedPaths, ['/search', '/endpoint']);
@@ -1366,6 +998,11 @@ void main() {
       expect((await repository.get('group-1'))!.image, [1]);
     },
   );
+}
+
+class _NoGroups extends UserGroupService {
+  @override
+  Stream<List<GroupEntity>> build() => Stream.value([]);
 }
 
 ImageRepository _repository(

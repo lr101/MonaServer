@@ -612,13 +612,12 @@ func TestShutdownWaitsForHandlerBeforeReturning(t *testing.T) {
 }
 
 type fakeEnqueueStore struct {
-	mu       sync.Mutex
-	jobs     map[uuid.UUID]db.DurableJob
-	outboxes map[uuid.UUID]db.OutboxEvent
+	mu   sync.Mutex
+	jobs map[uuid.UUID]db.DurableJob
 }
 
 func newFakeEnqueueStore() *fakeEnqueueStore {
-	return &fakeEnqueueStore{jobs: make(map[uuid.UUID]db.DurableJob), outboxes: make(map[uuid.UUID]db.OutboxEvent)}
+	return &fakeEnqueueStore{jobs: make(map[uuid.UUID]db.DurableJob)}
 }
 
 func (f *fakeEnqueueStore) CreateDurableJob(_ context.Context, p db.DurableJobParams) error {
@@ -629,7 +628,7 @@ func (f *fakeEnqueueStore) CreateDurableJob(_ context.Context, p db.DurableJobPa
 			return nil
 		}
 	}
-	f.jobs[p.ID] = db.DurableJob{ID: p.ID, Kind: p.Kind, IdempotencyKey: p.IdempotencyKey, Payload: append([]byte(nil), p.Payload...), Priority: p.Priority, AvailableAt: p.AvailableAt, MaxAttempts: p.MaxAttempts, Status: StatusPending}
+	f.jobs[p.ID] = db.DurableJob{ID: p.ID, Kind: p.Kind, IdempotencyKey: p.IdempotencyKey, Payload: append([]byte(nil), p.Payload...), Priority: p.Priority, AvailableAt: p.AvailableAt, MaxAttempts: p.MaxAttempts, Status: "pending"}
 	return nil
 }
 
@@ -653,18 +652,6 @@ func (f *fakeEnqueueStore) GetDurableJobByIdempotencyKey(_ context.Context, kind
 		}
 	}
 	return nil, nil
-}
-
-func (f *fakeEnqueueStore) CreateOutboxEvent(_ context.Context, p db.OutboxEventParams) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, existing := range f.outboxes {
-		if existing.IdempotencyKey == p.IdempotencyKey {
-			return nil
-		}
-	}
-	f.outboxes[p.ID] = db.OutboxEvent{ID: p.ID, Topic: p.Topic, AggregateID: p.AggregateID, IdempotencyKey: p.IdempotencyKey, Payload: append([]byte(nil), p.Payload...), AvailableAt: p.AvailableAt, Status: "pending"}
-	return nil
 }
 
 func TestEnqueueDurableJobIsIdempotentAndRejectsPayloadConflicts(t *testing.T) {
@@ -735,19 +722,5 @@ func TestSafeErrorReturnsOnlyAllowlistedDiagnostics(t *testing.T) {
 				t.Fatalf("safe error exposed unbounded/secret text: %q", got)
 			}
 		})
-	}
-}
-
-func TestEnqueueOutboxUsesCallerOwnedStoreAndDeduplicates(t *testing.T) {
-	store := newFakeEnqueueStore()
-	req := OutboxRequest{ID: uuid.New(), Topic: "account.recovery", IdempotencyKey: "outbox-1", Payload: json.RawMessage(`{"account":"id"}`), AvailableAt: time.Unix(200, 0)}
-	if err := EnqueueOutboxEvent(context.Background(), store, req); err != nil {
-		t.Fatalf("first outbox enqueue: %v", err)
-	}
-	if err := EnqueueOutboxEvent(context.Background(), store, req); err != nil {
-		t.Fatalf("duplicate outbox enqueue: %v", err)
-	}
-	if len(store.outboxes) != 1 {
-		t.Fatalf("outbox rows = %d, want one idempotent row", len(store.outboxes))
 	}
 }

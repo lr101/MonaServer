@@ -17,7 +17,6 @@ import 'package:buff_lisa/data/repository/user_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
@@ -589,7 +588,7 @@ class SyncingService extends _$SyncingService {
       ref.invalidate(groupAchievementsProvider(groupId));
     }
     for (final groupUpdate in response.groupUpdates) {
-      prefetchGroupMediaInBackground(ref, groupUpdate.group, keepAlive: true);
+      registerGroupImageUrls(ref, groupUpdate.group);
     }
     return response.deletedPins.toSet();
   }

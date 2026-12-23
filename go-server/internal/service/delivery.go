@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"html"
 	"net/mail"
 	"net/url"
@@ -13,7 +12,6 @@ import (
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
-	"github.com/lrprojects/monaserver/internal/db"
 	"github.com/lrprojects/monaserver/internal/jobs"
 )
 
@@ -21,8 +19,6 @@ const (
 	maxEmailSubjectBytes = 200
 	maxEmailTextBytes    = 10_000
 	maxEmailHTMLBytes    = 20_000
-	maxPushTitleBytes    = 200
-	maxPushBodyBytes     = 2_000
 )
 
 // Exported aliases let API/admin services share the same bounds without
@@ -31,14 +27,11 @@ const (
 	MaxEmailSubjectBytes = maxEmailSubjectBytes
 	MaxEmailTextBytes    = maxEmailTextBytes
 	MaxEmailHTMLBytes    = maxEmailHTMLBytes
-	MaxPushTitleBytes    = maxPushTitleBytes
-	MaxPushBodyBytes     = maxPushBodyBytes
 )
 
 var (
 	ErrInvalidEmailContent  = errors.New("invalid email content")
 	ErrEmailContentTooLarge = errors.New("email content too large")
-	ErrInvalidPushContent   = errors.New("invalid push content")
 )
 
 // EmailContent is the bounded, transport-independent input to an email
@@ -268,13 +261,6 @@ const (
 	ProviderPermanentFailure ProviderOutcome = "permanent_failure"
 	ProviderDisabled         ProviderOutcome = "disabled"
 	ProviderUnknownDelivery  ProviderOutcome = "unknown_delivery"
-
-	// Compatibility aliases for callers that prefer the longer names.
-	ProviderOutcomeAccepted         = ProviderAccepted
-	ProviderOutcomeTransientFailure = ProviderTransientFailure
-	ProviderOutcomePermanentFailure = ProviderPermanentFailure
-	ProviderOutcomeDisabled         = ProviderDisabled
-	ProviderOutcomeUnknownDelivery  = ProviderUnknownDelivery
 )
 
 type ProviderResult struct {
@@ -312,16 +298,6 @@ type EmailProvider interface {
 	SendEmail(context.Context, RenderedEmail) ProviderResult
 }
 
-type PushMessage struct {
-	Token string
-	Title string
-	Body  string
-}
-
-type PushProvider interface {
-	SendPush(context.Context, PushMessage) ProviderResult
-}
-
 type EmailDelivery struct{ provider EmailProvider }
 
 func NewEmailDelivery(provider EmailProvider) *EmailDelivery {
@@ -337,75 +313,6 @@ func (d *EmailDelivery) Send(ctx context.Context, content EmailContent) Provider
 		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: emailContentErrorCode(err)}
 	}
 	return d.provider.SendEmail(ctx, rendered)
-}
-
-// SendTest requires exactly one explicit recipient. It never falls back to a
-// configured list or an implicit all-recipient audience.
-func (d *EmailDelivery) SendTest(ctx context.Context, recipient string, content EmailContent) ProviderResult {
-	if strings.TrimSpace(recipient) == "" {
-		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "test_recipient_required"}
-	}
-	content.To = recipient
-	return d.Send(ctx, content)
-}
-
-type PushDelivery struct{ provider PushProvider }
-
-func NewPushDelivery(provider PushProvider) *PushDelivery { return &PushDelivery{provider: provider} }
-
-func (d *PushDelivery) Send(ctx context.Context, message PushMessage) ProviderResult {
-	if strings.TrimSpace(message.Token) == "" || strings.TrimSpace(message.Title) == "" || strings.TrimSpace(message.Body) == "" {
-		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "invalid_push_message"}
-	}
-	if len([]byte(message.Title)) > maxPushTitleBytes || len([]byte(message.Body)) > maxPushBodyBytes {
-		return ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "push_content_too_large"}
-	}
-	if d == nil || d.provider == nil {
-		return ProviderResult{Outcome: ProviderDisabled, ErrorCode: "provider_disabled"}
-	}
-	return d.provider.SendPush(ctx, message)
-}
-
-type EmailCategory string
-
-const (
-	EmailCategorySecurity EmailCategory = "security"
-	EmailCategoryGeneral  EmailCategory = "general"
-)
-
-func EligibleForEmail(prefs *db.CommunicationPreferences, category EmailCategory) bool {
-	if prefs == nil {
-		return true
-	}
-	if category == EmailCategorySecurity {
-		return prefs.SecurityEmailEnabled
-	}
-	return prefs.GeneralEmailEnabled
-}
-
-func EligiblePushDevices(prefs *db.CommunicationPreferences, devices []db.DeviceRegistration) []db.DeviceRegistration {
-	if prefs != nil && !prefs.PushEnabled {
-		return nil
-	}
-	eligible := make([]db.DeviceRegistration, 0, len(devices))
-	for _, device := range devices {
-		if device.Enabled && strings.TrimSpace(device.DeviceToken) != "" {
-			eligible = append(eligible, device)
-		}
-	}
-	return eligible
-}
-
-func IsInvalidDeviceToken(result ProviderResult) bool {
-	if result.Outcome != ProviderPermanentFailure {
-		return false
-	}
-	switch safeProviderCode(result.ErrorCode) {
-	case "invalid_token", "invalid_registration_token", "registration_token_not_registered", "unregistered":
-		return true
-	default:
-		return false
-	}
 }
 
 func safeProviderCode(code string) string {
@@ -465,7 +372,3 @@ func emailContentErrorCode(err error) string {
 // Keep utf8 imported deliberately: bounds are byte-based for storage, while
 // malformed UTF-8 must still be rejected before rendering.
 func validUTF8(value string) bool { return utf8.ValidString(value) }
-
-func (m PushMessage) String() string {
-	return fmt.Sprintf("push message title=%d body=%d", len(m.Title), len(m.Body))
-}

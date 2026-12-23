@@ -43,11 +43,6 @@ func NewAccountRecovery(q *db.Queries, security *AccountSecurity) *AccountRecove
 	return &AccountRecovery{q: q, security: security, now: time.Now}
 }
 
-// NewRecoveryService is a descriptive constructor alias.
-func NewRecoveryService(q *db.Queries, security *AccountSecurity) *AccountRecovery {
-	return NewAccountRecovery(q, security)
-}
-
 func (s *AccountRecovery) SetClock(now func() time.Time) {
 	if s == nil || now == nil {
 		return
@@ -79,12 +74,6 @@ func (s *AccountRecovery) CompleteRecovery(ctx context.Context, request Recovery
 		return ErrInvalidRecoveryToken
 	}
 	return err
-}
-
-// CompleteRecoveryToken is an alias for callers that already use token
-// terminology.
-func (s *AccountRecovery) CompleteRecoveryToken(ctx context.Context, rawToken, newPassword string) error {
-	return s.CompleteRecovery(ctx, RecoveryCompletionRequest{Token: rawToken, Password: newPassword})
 }
 
 // ValidateRecoveryPassword mirrors the frozen v3 recovery schema: a valid

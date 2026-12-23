@@ -23,8 +23,7 @@ test('editing a group refreshes its cached picture in the overview', async ({ pa
   const data = JSON.parse(readFileSync(dataPath(), 'utf8')) as E2eData;
   await login(page, data);
   await page.locator('[role="tab"][aria-label="Groups"]').click();
-  // The header action; an empty group list repeats it in its empty state.
-  await page.getByRole('button', { name: 'Create group', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Create', exact: true }).click();
 
   const groupName = `Image refresh ${Date.now()}`;
   // A new group shows the brand placeholder, labelled "Add photo".

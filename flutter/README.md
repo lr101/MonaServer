@@ -38,7 +38,7 @@ Run these commands from the monorepo root:
 mise run flutter-setup
 ```
 
-3) Generate code (Freezed, Json Serializable, Riverpod)
+3) Generate code (Freezed, Drift, Riverpod)
 ```
 # Generates all code
 cd flutter
@@ -140,10 +140,6 @@ openapi-generator generate -i ../api/openapi.yaml -g dart -o ./api
 ```
 
 ## Developer references
-
-### Set new icon
-1. change asset path in pubspec.yaml
-2. run: ```flutter packages pub run flutter_launcher_icons:main```
 
 ### Build Android APK
 1. run: ```flutter build apk```

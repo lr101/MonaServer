@@ -7,13 +7,6 @@ import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 
-final profilePhotoHistoryRevisionProvider = StreamProvider<int>(
-  (ref) => ref
-      .watch(photoLibraryProvider)
-      .changes
-      .map((_) => DateTime.now().microsecondsSinceEpoch),
-);
-
 /// Projects photographs into posts while retaining one PinEntity per map place.
 List<PinEntity> buildPinEntries(
   List<PinEntity> pins,

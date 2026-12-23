@@ -45,7 +45,7 @@ test('touch navigation, rotation, theme and browser back preserve the task', asy
   await page.getByRole('button', { name: /^Find groups/ }).tap();
   await expect(page.getByRole('searchbox')).toBeVisible();
   await page.goBack();
-  await page.getByRole('button', { name: /^Create group/ }).tap();
+  await page.getByRole('button', { name: 'Create', exact: true }).tap();
   await expect(page.getByRole('heading', { name: 'Create a group', exact: true })).toBeVisible();
   await page.goBack();
   for (const name of ['Groups', 'Camera', 'Map', 'Feed', 'Profile']) {
@@ -75,7 +75,7 @@ test('touch navigation, rotation, theme and browser back preserve the task', asy
   await page.goBack();
   await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.setViewportSize({ width: 851, height: 393 });
-  await expect(page.getByRole('button', { name: /^Profile Tab / })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Profile', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('android-browser-rail-landscape.png') });
 });
 
@@ -83,9 +83,12 @@ test('touch capture, draft rotation and save reach the local API', async ({ page
   test.setTimeout(180_000);
   await login(page);
   // Camera may default to a different joined group than the active feed filter.
-  await page.getByRole('group', { name: /^Filter groups/ }).getByRole('button').last().tap();
-  await page.getByRole('button', { name: 'Select All', exact: true }).tap();
-  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: /^Map filter/ }).tap();
+  const selectAll = page.getByRole('button', { name: 'Select all', exact: true });
+  const done = page.getByRole('button', { name: 'Done', exact: true });
+  await expect(done).toBeVisible();
+  if (await selectAll.isVisible()) await selectAll.tap();
+  await done.tap();
   await page.getByRole('tab', { name: 'Camera', exact: true }).tap();
   await expect(page.locator('video')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Take photo', exact: true }).tap();
@@ -121,7 +124,7 @@ test('touch capture, draft rotation and save reach the local API', async ({ page
     await page.getByRole('tab', { name: 'Feed', exact: true }).tap();
     // Live updates preserve mounted cards and append new photos after them.
     // Look below the retained scroll anchor instead of assuming a prepend.
-    const saved = page.getByRole('group', { name: new RegExp(draft) }).first();
+    const saved = page.getByRole('button', { name: draft }).first();
     for (let scroll = 0; scroll < 12 && !await saved.isVisible(); scroll++) {
       await page.mouse.move(180, 400);
       await page.mouse.wheel(0, 600);
@@ -150,8 +153,8 @@ test('compact group header retains actions and achievement catalog', async ({ pa
   await expect(page.getByRole('button', { name: 'Cancel', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).tap();
   await page.getByRole('button', { name: /^Back/ }).tap();
-  await page.getByRole('tab', { name: 'Achievements', exact: true }).tap();
-  await page.getByRole('button', { name: /Browse all achievement tiers/ }).tap();
+  await page.getByRole('tab', { name: /^Achievements/ }).tap();
+  await page.getByRole('button', { name: /Browse all achievement tiers/ }).last().tap();
   await page.getByRole('menuitem', { name: 'Pins', exact: true }).tap();
   await expect(page.getByRole('button', { name: 'All achievement tracks', exact: true })).toBeVisible();
   await page.screenshot({ path: info.outputPath('group-all-tiers.png') });
@@ -224,14 +227,14 @@ test('group settings retain admin editing, reporting and reward collection', asy
     await expect(page.getByRole('button', { name: 'Report Group', exact: true })).toBeVisible();
     await page.goBack();
     await page.getByRole('button', { name: /^Back/ }).tap();
-    await page.getByRole('tab', { name: 'Achievements', exact: true }).tap();
+    await page.getByRole('tab', { name: /^Achievements/ }).tap();
     const ready = page.getByRole('button', { name: /ready to collect/ }).first();
     await ready.tap();
     await expect(page.getByRole('button', { name: 'Collect reward', exact: true })).toBeVisible();
     const claim = page.waitForResponse(response => /\/achievements\/\d+$/.test(new URL(response.url()).pathname) && response.request().method() === 'POST' && response.ok());
     await page.getByRole('button', { name: 'Collect reward', exact: true }).tap();
     await claim;
-    await page.getByRole('button', { name: /Browse all achievement tiers/ }).tap();
+    await page.getByRole('button', { name: /Browse all achievement tiers/ }).last().tap();
     await page.getByRole('menuitem', { name: 'Pins', exact: true }).tap();
     await expect(page.getByRole('button', { name: /Pins, Spark,.*collected/ })).toBeVisible();
     await page.screenshot({ path: info.outputPath('group-after-collection.png') });
@@ -265,13 +268,13 @@ test('one centered floating dock expands selection on every destination and clea
     expect(selected.width).toBeGreaterThan(other.width + 10);
     await page.screenshot({ path: info.outputPath(`floating-dock-${name.toLowerCase()}.png`) });
   }
-  const rankings = page.getByRole('button', { name: /^Expand rankings/ });
+  const rankings = page.getByRole('button', { name: /Expand rankings/ });
   const headerBounds = (await rankings.boundingBox())!;
   expect(headerBounds.x).toBeCloseTo(original.x, 0);
   expect(headerBounds.width).toBeCloseTo(original.width, 0);
   expect(headerBounds.y + headerBounds.height).toBeLessThan(original.y);
   await rankings.tap();
-  const collapseRankings = page.getByRole('button', { name: /^Collapse rankings/ });
+  const collapseRankings = page.getByRole('button', { name: /Collapse rankings/ });
   await expect(collapseRankings).toBeVisible();
   await page.waitForTimeout(360);
   const expandedHeader = (await collapseRankings.boundingBox())!;
@@ -279,7 +282,7 @@ test('one centered floating dock expands selection on every destination and clea
   expect(location.y + location.height).toBeLessThanOrEqual(expandedHeader.y - 8);
   await page.screenshot({ path: info.outputPath('floating-dock-rankings-expanded.png') });
   expect((await dock.boundingBox())!.y).toBeCloseTo(original.y, 0);
-  await page.getByRole('button', { name: /^Collapse rankings/ }).tap();
+  await page.getByRole('button', { name: /Collapse rankings/ }).tap();
 });
 
 

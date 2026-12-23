@@ -3,6 +3,8 @@ import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
+import 'support/batch_read.dart';
+
 void main() {
   late SuppliedImageUrlRegistry registry;
   late BatchReadCoalescer batch;

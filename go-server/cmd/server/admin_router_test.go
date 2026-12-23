@@ -38,8 +38,6 @@ var adminRoutePaths = []struct{ method, path string }{
 	{http.MethodGet, "/api/v3/admin/campaigns"},
 	{http.MethodGet, "/api/v3/admin/reports"},
 	{http.MethodGet, "/api/v3/admin/audit"},
-	{http.MethodPost, "/api/v2/admin/mail"},
-	{http.MethodPost, "/api/v2/admin/notification"},
 }
 
 func TestPublicRouterNeverServesAdminRoutes(t *testing.T) {
@@ -56,7 +54,7 @@ func TestPublicRouterNeverServesAdminRoutes(t *testing.T) {
 }
 
 func TestAdminRouterRegistersEveryAdminController(t *testing.T) {
-	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil)
+	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil)
 	for _, route := range adminRoutePaths {
 		if !admin.(chi.Router).Match(chi.NewRouteContext(), route.method, route.path) {
 			t.Errorf("%s %s is not registered on the admin router", route.method, route.path)
@@ -65,10 +63,10 @@ func TestAdminRouterRegistersEveryAdminController(t *testing.T) {
 }
 
 func TestAdminRouterRejectsMutationsFromOtherWebsites(t *testing.T) {
-	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil, nil)
+	admin := newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, nil, nil)
 	send := func(headers map[string]string) *httptest.ResponseRecorder {
-		request := httptest.NewRequest(http.MethodPost, "http://admin.example/api/v2/admin/mail",
-			strings.NewReader(`{"mails":["person@example.com"],"subject":"subject","message":"message"}`))
+		request := httptest.NewRequest(http.MethodPost, "http://admin.example/api/v3/admin/campaigns",
+			strings.NewReader(`{}`))
 		for name, value := range headers {
 			request.Header.Set(name, value)
 		}
@@ -87,8 +85,8 @@ func TestAdminRouterRejectsMutationsFromOtherWebsites(t *testing.T) {
 			t.Errorf("%s response allowed a cross-origin reader", name)
 		}
 	}
-	// Mail is not configured here, so reaching the handler answers 503.
-	if recorder := send(map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://admin.example"}); recorder.Code != http.StatusServiceUnavailable {
+	// Only the handler rejects the empty campaign.
+	if recorder := send(map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "https://admin.example"}); recorder.Code != http.StatusBadRequest {
 		t.Errorf("same-origin mutation = %d, want it to reach the handler", recorder.Code)
 	}
 }
@@ -121,7 +119,7 @@ func newAdminRouterFixture(t *testing.T) *adminRouterFixture {
 		HMACKey:   []byte("router-email-login-key"),
 	}, enqueuer)
 	return &adminRouterFixture{t: t, q: q, enqueuer: enqueuer,
-		handler: newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), q, login, nil, nil)}
+		handler: newAdminRouter(slog.New(slog.NewTextHandler(io.Discard, nil)), q, login, nil)}
 }
 
 func (f *adminRouterFixture) createUser(username, email string) uuid.UUID {

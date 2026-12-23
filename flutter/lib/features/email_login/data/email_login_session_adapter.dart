@@ -72,5 +72,3 @@ class GlobalDataEmailLoginAdmissionAdapter implements EmailLoginAdmissionPort {
     }
   }
 }
-
-typedef EmailLoginSessionAdapter = GlobalDataEmailLoginAdmissionAdapter;

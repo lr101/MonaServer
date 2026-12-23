@@ -12,6 +12,7 @@ import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
+import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/account_cleanup_service.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
@@ -533,11 +534,14 @@ void main() {
     await http.runWithClient(
       () async {
         final images = f.container.read(pinImageRepositoryProvider);
-        final download = images.fetchImageFromUrl(
-          'pin',
-          'https://example.com/picture',
-          true,
-        );
+        f.container
+            .read(suppliedImageUrlRegistryProvider)
+            .register(
+              BatchReadKind.pinImage,
+              'pin',
+              'https://example.com/picture',
+            );
+        final download = images.fetchImage('pin', true);
         await started.future;
         await f.global.logout();
         response.complete(http.Response.bytes([4, 5, 6], 200));

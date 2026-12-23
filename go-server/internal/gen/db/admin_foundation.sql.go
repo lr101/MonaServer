@@ -11,37 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const addAdminJobItem = `-- name: AddAdminJobItem :exec
-INSERT INTO admin_job_items
-    (id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-     attempt_count, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 0, now(), now())
-ON CONFLICT DO NOTHING
-`
-
-type AddAdminJobItemParams struct {
-	ID                pgtype.UUID `json:"id"`
-	JobID             pgtype.UUID `json:"job_id"`
-	TargetID          pgtype.UUID `json:"target_id"`
-	DeviceID          pgtype.UUID `json:"device_id"`
-	Outcome           string      `json:"outcome"`
-	ErrorCode         pgtype.Text `json:"error_code"`
-	ProviderReference pgtype.Text `json:"provider_reference"`
-}
-
-func (q *Queries) AddAdminJobItem(ctx context.Context, arg AddAdminJobItemParams) error {
-	_, err := q.db.Exec(ctx, addAdminJobItem,
-		arg.ID,
-		arg.JobID,
-		arg.TargetID,
-		arg.DeviceID,
-		arg.Outcome,
-		arg.ErrorCode,
-		arg.ProviderReference,
-	)
-	return err
-}
-
 const addAudienceSnapshotMember = `-- name: AddAudienceSnapshotMember :exec
 INSERT INTO audience_snapshot_members
     (snapshot_id, ordinal, resource_id, eligible, exclusion_code, created_at)
@@ -68,55 +37,6 @@ func (q *Queries) AddAudienceSnapshotMember(ctx context.Context, arg AddAudience
 	return err
 }
 
-const advanceAdminMFAReplayCounter = `-- name: AdvanceAdminMFAReplayCounter :one
-INSERT INTO admin_mfa_replay_counters (session_id, last_counter, updated_at)
-VALUES ($1, $2, now())
-ON CONFLICT (session_id) DO UPDATE
-SET last_counter = EXCLUDED.last_counter, updated_at = now()
-WHERE admin_mfa_replay_counters.last_counter < EXCLUDED.last_counter
-RETURNING session_id, last_counter, updated_at
-`
-
-type AdvanceAdminMFAReplayCounterParams struct {
-	SessionID   pgtype.UUID `json:"session_id"`
-	LastCounter int64       `json:"last_counter"`
-}
-
-func (q *Queries) AdvanceAdminMFAReplayCounter(ctx context.Context, arg AdvanceAdminMFAReplayCounterParams) (AdminMfaReplayCounter, error) {
-	row := q.db.QueryRow(ctx, advanceAdminMFAReplayCounter, arg.SessionID, arg.LastCounter)
-	var i AdminMfaReplayCounter
-	err := row.Scan(&i.SessionID, &i.LastCounter, &i.UpdatedAt)
-	return i, err
-}
-
-const advanceAdminMFAReplayScope = `-- name: AdvanceAdminMFAReplayScope :one
-INSERT INTO admin_mfa_replay_scopes (membership_id, user_id, last_counter, updated_at)
-VALUES ($1, $2, $3, now())
-ON CONFLICT (membership_id) DO UPDATE
-SET last_counter = EXCLUDED.last_counter, updated_at = now()
-WHERE admin_mfa_replay_scopes.user_id = EXCLUDED.user_id
-  AND admin_mfa_replay_scopes.last_counter < EXCLUDED.last_counter
-RETURNING membership_id, user_id, last_counter, updated_at
-`
-
-type AdvanceAdminMFAReplayScopeParams struct {
-	MembershipID pgtype.UUID `json:"membership_id"`
-	UserID       pgtype.UUID `json:"user_id"`
-	LastCounter  int64       `json:"last_counter"`
-}
-
-func (q *Queries) AdvanceAdminMFAReplayScope(ctx context.Context, arg AdvanceAdminMFAReplayScopeParams) (AdminMfaReplayScope, error) {
-	row := q.db.QueryRow(ctx, advanceAdminMFAReplayScope, arg.MembershipID, arg.UserID, arg.LastCounter)
-	var i AdminMfaReplayScope
-	err := row.Scan(
-		&i.MembershipID,
-		&i.UserID,
-		&i.LastCounter,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const advanceUserAuthGeneration = `-- name: AdvanceUserAuthGeneration :one
 UPDATE users
 SET auth_generation = auth_generation + 1,
@@ -130,53 +50,6 @@ func (q *Queries) AdvanceUserAuthGeneration(ctx context.Context, id pgtype.UUID)
 	var auth_generation int64
 	err := row.Scan(&auth_generation)
 	return auth_generation, err
-}
-
-const appendAudienceSnapshotMembers = `-- name: AppendAudienceSnapshotMembers :exec
-WITH snapshot_lock AS (
-    SELECT id
-    FROM audience_snapshots
-    WHERE id = $1
-    FOR UPDATE
-), input AS (
-    SELECT DISTINCT ON (resource_id) resource_id, input_ordinal
-    FROM unnest($2::uuid[]) WITH ORDINALITY AS values(resource_id, input_ordinal)
-    ORDER BY resource_id, input_ordinal
-), new_members AS (
-    SELECT i.resource_id,
-           row_number() OVER (ORDER BY i.input_ordinal) - 1 AS offset_ordinal
-    FROM input i
-    WHERE NOT EXISTS (
-        SELECT 1
-        FROM audience_snapshot_members existing
-        WHERE existing.snapshot_id = $1 AND existing.resource_id = i.resource_id
-    )
-), base AS (
-    SELECT COALESCE(MAX(ordinal) + 1, 0) AS ordinal
-    FROM audience_snapshot_members
-    WHERE snapshot_id = $1
-      AND EXISTS (SELECT 1 FROM snapshot_lock)
-)
-INSERT INTO audience_snapshot_members
-    (snapshot_id, ordinal, resource_id, eligible, exclusion_code, created_at)
-SELECT $1, base.ordinal + new_members.offset_ordinal, new_members.resource_id,
-       TRUE, NULL, now()
-FROM base
-JOIN new_members ON TRUE
-ON CONFLICT (snapshot_id, resource_id) DO NOTHING
-`
-
-type AppendAudienceSnapshotMembersParams struct {
-	SnapshotID pgtype.UUID   `json:"snapshot_id"`
-	Column2    []pgtype.UUID `json:"column_2"`
-}
-
-// Append members under the snapshot row lock so separate materializer batches
-// cannot reuse ordinals.  The caller order is retained via WITH ORDINALITY;
-// duplicate IDs in one batch are ignored without changing existing members.
-func (q *Queries) AppendAudienceSnapshotMembers(ctx context.Context, arg AppendAudienceSnapshotMembersParams) error {
-	_, err := q.db.Exec(ctx, appendAudienceSnapshotMembers, arg.SnapshotID, arg.Column2)
-	return err
 }
 
 const backfillEmailLoginClaims = `-- name: BackfillEmailLoginClaims :exec
@@ -211,112 +84,6 @@ SET owner_user_id = EXCLUDED.owner_user_id,
 func (q *Queries) BackfillEmailLoginClaims(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, backfillEmailLoginClaims)
 	return err
-}
-
-const claimAdminBootstrap = `-- name: ClaimAdminBootstrap :one
-
-INSERT INTO admin_bootstrap_claims (singleton)
-SELECT TRUE WHERE NOT EXISTS (SELECT 1 FROM admin_memberships)
-ON CONFLICT DO NOTHING
-RETURNING singleton
-`
-
-// Admin membership and bootstrap -------------------------------------------
-// The singleton claim serializes competing environment bootstraps. A prior
-// explicit operator enrollment marks the deployment claimed too.
-func (q *Queries) ClaimAdminBootstrap(ctx context.Context) (bool, error) {
-	row := q.db.QueryRow(ctx, claimAdminBootstrap)
-	var singleton bool
-	err := row.Scan(&singleton)
-	return singleton, err
-}
-
-const claimAdminJobItems = `-- name: ClaimAdminJobItems :many
-WITH candidates AS (
-    SELECT id
-    FROM admin_job_items
-    WHERE admin_job_items.job_id = $1
-      AND admin_job_items.outcome IN ('queued', 'unknown_delivery')
-      AND (admin_job_items.lease_until IS NULL OR admin_job_items.lease_until <= clock_timestamp())
-    ORDER BY admin_job_items.created_at ASC, admin_job_items.id ASC
-    FOR UPDATE SKIP LOCKED
-    LIMIT $2
-), claimed AS (
-    UPDATE admin_job_items i
-    SET lease_owner = $3, lease_token = uuid_generate_v4(),
-        lease_until = clock_timestamp() + make_interval(secs => $4::double precision),
-        attempt_count = attempt_count + 1, updated_at = now()
-    FROM candidates c
-    WHERE i.id = c.id
-    RETURNING i.id, i.job_id, i.target_id, i.device_id, i.outcome, i.error_code,
-              i.provider_reference, i.attempt_count, i.lease_owner, i.lease_token,
-              i.lease_until, i.completed_at, i.created_at, i.updated_at
-)
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference, attempt_count, lease_owner, lease_token, lease_until, completed_at, created_at, updated_at FROM claimed ORDER BY created_at ASC, id ASC
-`
-
-type ClaimAdminJobItemsParams struct {
-	JobID      pgtype.UUID `json:"job_id"`
-	Limit      int32       `json:"limit"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	Column4    float64     `json:"column_4"`
-}
-
-type ClaimAdminJobItemsRow struct {
-	ID                pgtype.UUID        `json:"id"`
-	JobID             pgtype.UUID        `json:"job_id"`
-	TargetID          pgtype.UUID        `json:"target_id"`
-	DeviceID          pgtype.UUID        `json:"device_id"`
-	Outcome           string             `json:"outcome"`
-	ErrorCode         pgtype.Text        `json:"error_code"`
-	ProviderReference pgtype.Text        `json:"provider_reference"`
-	AttemptCount      int32              `json:"attempt_count"`
-	LeaseOwner        pgtype.Text        `json:"lease_owner"`
-	LeaseToken        pgtype.UUID        `json:"lease_token"`
-	LeaseUntil        pgtype.Timestamptz `json:"lease_until"`
-	CompletedAt       pgtype.Timestamptz `json:"completed_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
-}
-
-func (q *Queries) ClaimAdminJobItems(ctx context.Context, arg ClaimAdminJobItemsParams) ([]ClaimAdminJobItemsRow, error) {
-	rows, err := q.db.Query(ctx, claimAdminJobItems,
-		arg.JobID,
-		arg.Limit,
-		arg.LeaseOwner,
-		arg.Column4,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimAdminJobItemsRow
-	for rows.Next() {
-		var i ClaimAdminJobItemsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.JobID,
-			&i.TargetID,
-			&i.DeviceID,
-			&i.Outcome,
-			&i.ErrorCode,
-			&i.ProviderReference,
-			&i.AttemptCount,
-			&i.LeaseOwner,
-			&i.LeaseToken,
-			&i.LeaseUntil,
-			&i.CompletedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const claimDurableJobs = `-- name: ClaimDurableJobs :many
@@ -546,171 +313,6 @@ func (q *Queries) ClaimEmailLoginClaim(ctx context.Context, arg ClaimEmailLoginC
 	return i, err
 }
 
-const claimJobItem = `-- name: ClaimJobItem :one
-WITH locked AS (
-    SELECT i.id
-    FROM admin_job_items i
-    WHERE i.id = $1
-      AND i.job_id = $2
-    FOR UPDATE
-), claimed AS (
-    UPDATE admin_job_items i
-    SET lease_owner = $3,
-        lease_token = uuid_generate_v4(),
-        lease_until = clock_timestamp() + make_interval(secs => $4::double precision),
-        attempt_count = attempt_count + 1,
-        updated_at = now()
-    WHERE i.id = $1
-      AND EXISTS (SELECT 1 FROM locked)
-      AND i.outcome IN ('queued', 'unknown_delivery')
-      AND (i.lease_until IS NULL OR i.lease_until <= clock_timestamp())
-    RETURNING i.id, i.job_id, i.target_id, i.device_id, i.outcome, i.error_code,
-              i.provider_reference, i.attempt_count, i.lease_owner, i.lease_token,
-              i.lease_until, i.completed_at, i.created_at, i.updated_at
-)
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-       attempt_count, lease_owner, lease_token, lease_until, completed_at,
-       created_at, updated_at
-FROM claimed
-`
-
-type ClaimJobItemParams struct {
-	ID         pgtype.UUID `json:"id"`
-	JobID      pgtype.UUID `json:"job_id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	Column4    float64     `json:"column_4"`
-}
-
-type ClaimJobItemRow struct {
-	ID                pgtype.UUID        `json:"id"`
-	JobID             pgtype.UUID        `json:"job_id"`
-	TargetID          pgtype.UUID        `json:"target_id"`
-	DeviceID          pgtype.UUID        `json:"device_id"`
-	Outcome           string             `json:"outcome"`
-	ErrorCode         pgtype.Text        `json:"error_code"`
-	ProviderReference pgtype.Text        `json:"provider_reference"`
-	AttemptCount      int32              `json:"attempt_count"`
-	LeaseOwner        pgtype.Text        `json:"lease_owner"`
-	LeaseToken        pgtype.UUID        `json:"lease_token"`
-	LeaseUntil        pgtype.Timestamptz `json:"lease_until"`
-	CompletedAt       pgtype.Timestamptz `json:"completed_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
-}
-
-// Claim one requested item for the T07 action boundary.  The candidate row
-// lock and lease transition are one statement.  A targeted claim waits for an
-// in-flight row transition, then rechecks eligibility, so a concurrent worker
-// either observes no claimable row or receives a fresh owner/token pair.  The
-// token returned here is the acknowledgement fence for this lease attempt.
-func (q *Queries) ClaimJobItem(ctx context.Context, arg ClaimJobItemParams) (ClaimJobItemRow, error) {
-	row := q.db.QueryRow(ctx, claimJobItem,
-		arg.ID,
-		arg.JobID,
-		arg.LeaseOwner,
-		arg.Column4,
-	)
-	var i ClaimJobItemRow
-	err := row.Scan(
-		&i.ID,
-		&i.JobID,
-		&i.TargetID,
-		&i.DeviceID,
-		&i.Outcome,
-		&i.ErrorCode,
-		&i.ProviderReference,
-		&i.AttemptCount,
-		&i.LeaseOwner,
-		&i.LeaseToken,
-		&i.LeaseUntil,
-		&i.CompletedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const claimOutboxEvents = `-- name: ClaimOutboxEvents :many
-WITH candidates AS (
-    SELECT id
-    FROM outbox_events
-    WHERE (status = 'pending' OR (status = 'running' AND lease_until <= clock_timestamp()))
-      AND available_at <= now()
-    ORDER BY available_at ASC, created_at ASC, id ASC
-    FOR UPDATE SKIP LOCKED
-    LIMIT $1
-), claimed AS (
-    UPDATE outbox_events e
-    SET status = 'running', lease_owner = $2, lease_token = uuid_generate_v4(),
-        lease_until = clock_timestamp() + make_interval(secs => $3::double precision), attempt_count = attempt_count + 1,
-        updated_at = now()
-    FROM candidates c
-    WHERE e.id = c.id
-    RETURNING e.id, e.topic, e.aggregate_id, e.idempotency_key, e.payload, e.status,
-              e.available_at, e.attempt_count, e.lease_owner, e.lease_token,
-              e.lease_until, e.accepted_at, e.created_at, e.updated_at
-)
-SELECT id, topic, aggregate_id, idempotency_key, payload, status, available_at, attempt_count, lease_owner, lease_token, lease_until, accepted_at, created_at, updated_at FROM claimed ORDER BY available_at ASC, created_at ASC, id ASC
-`
-
-type ClaimOutboxEventsParams struct {
-	Limit      int32       `json:"limit"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	Column3    float64     `json:"column_3"`
-}
-
-type ClaimOutboxEventsRow struct {
-	ID             pgtype.UUID        `json:"id"`
-	Topic          string             `json:"topic"`
-	AggregateID    pgtype.UUID        `json:"aggregate_id"`
-	IdempotencyKey string             `json:"idempotency_key"`
-	Payload        []byte             `json:"payload"`
-	Status         string             `json:"status"`
-	AvailableAt    pgtype.Timestamptz `json:"available_at"`
-	AttemptCount   int32              `json:"attempt_count"`
-	LeaseOwner     pgtype.Text        `json:"lease_owner"`
-	LeaseToken     pgtype.UUID        `json:"lease_token"`
-	LeaseUntil     pgtype.Timestamptz `json:"lease_until"`
-	AcceptedAt     pgtype.Timestamptz `json:"accepted_at"`
-	CreatedAt      pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt      pgtype.Timestamptz `json:"updated_at"`
-}
-
-func (q *Queries) ClaimOutboxEvents(ctx context.Context, arg ClaimOutboxEventsParams) ([]ClaimOutboxEventsRow, error) {
-	rows, err := q.db.Query(ctx, claimOutboxEvents, arg.Limit, arg.LeaseOwner, arg.Column3)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ClaimOutboxEventsRow
-	for rows.Next() {
-		var i ClaimOutboxEventsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Topic,
-			&i.AggregateID,
-			&i.IdempotencyKey,
-			&i.Payload,
-			&i.Status,
-			&i.AvailableAt,
-			&i.AttemptCount,
-			&i.LeaseOwner,
-			&i.LeaseToken,
-			&i.LeaseUntil,
-			&i.AcceptedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const clearDeliveryAttemptPayload = `-- name: ClearDeliveryAttemptPayload :one
 UPDATE delivery_attempts
 SET encrypted_payload = NULL,
@@ -739,22 +341,6 @@ func (q *Queries) ClearDeliveryAttemptPayload(ctx context.Context, arg ClearDeli
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
-}
-
-const clearExpiredDeliveryPayloads = `-- name: ClearExpiredDeliveryPayloads :exec
-UPDATE delivery_attempts
-SET encrypted_payload = NULL, delivery_key_id = NULL, updated_at = now()
-WHERE payload_expires_at < $1 OR accepted_at < $2
-`
-
-type ClearExpiredDeliveryPayloadsParams struct {
-	PayloadExpiresAt pgtype.Timestamptz `json:"payload_expires_at"`
-	AcceptedAt       pgtype.Timestamptz `json:"accepted_at"`
-}
-
-func (q *Queries) ClearExpiredDeliveryPayloads(ctx context.Context, arg ClearExpiredDeliveryPayloadsParams) error {
-	_, err := q.db.Exec(ctx, clearExpiredDeliveryPayloads, arg.PayloadExpiresAt, arg.AcceptedAt)
-	return err
 }
 
 const clearUserRecoveryRestriction = `-- name: ClearUserRecoveryRestriction :exec
@@ -814,40 +400,6 @@ func (q *Queries) ConsumeAccountActionToken(ctx context.Context, arg ConsumeAcco
 	return i, err
 }
 
-const consumeAdminLoginChallenge = `-- name: ConsumeAdminLoginChallenge :one
-UPDATE admin_login_challenges
-SET consumed_at = now()
-WHERE id = $1
-  AND consumed_at IS NULL
-  AND revoked_at IS NULL
-  AND expires_at > $2
-RETURNING id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-          expires_at, consumed_at, revoked_at, created_at
-`
-
-type ConsumeAdminLoginChallengeParams struct {
-	ID        pgtype.UUID        `json:"id"`
-	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
-}
-
-func (q *Queries) ConsumeAdminLoginChallenge(ctx context.Context, arg ConsumeAdminLoginChallengeParams) (AdminLoginChallenge, error) {
-	row := q.db.QueryRow(ctx, consumeAdminLoginChallenge, arg.ID, arg.ExpiresAt)
-	var i AdminLoginChallenge
-	err := row.Scan(
-		&i.ID,
-		&i.ChallengeHash,
-		&i.UserID,
-		&i.IpHmac,
-		&i.FailedAttempts,
-		&i.AuthGeneration,
-		&i.ExpiresAt,
-		&i.ConsumedAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const containUser = `-- name: ContainUser :one
 UPDATE users
 SET is_deleted = TRUE,
@@ -875,27 +427,6 @@ func (q *Queries) ContainUser(ctx context.Context, id pgtype.UUID) (int64, error
 	var auth_generation int64
 	err := row.Scan(&auth_generation)
 	return auth_generation, err
-}
-
-const countAudienceSnapshotMembers = `-- name: CountAudienceSnapshotMembers :one
-SELECT count(*)::bigint AS total,
-       count(*) FILTER (WHERE eligible)::bigint AS eligible,
-       count(*) FILTER (WHERE NOT eligible)::bigint AS excluded
-FROM audience_snapshot_members
-WHERE snapshot_id = $1
-`
-
-type CountAudienceSnapshotMembersRow struct {
-	Total    int64 `json:"total"`
-	Eligible int64 `json:"eligible"`
-	Excluded int64 `json:"excluded"`
-}
-
-func (q *Queries) CountAudienceSnapshotMembers(ctx context.Context, snapshotID pgtype.UUID) (CountAudienceSnapshotMembersRow, error) {
-	row := q.db.QueryRow(ctx, countAudienceSnapshotMembers, snapshotID)
-	var i CountAudienceSnapshotMembersRow
-	err := row.Scan(&i.Total, &i.Eligible, &i.Excluded)
-	return i, err
 }
 
 const createAccountActionToken = `-- name: CreateAccountActionToken :exec
@@ -932,175 +463,6 @@ func (q *Queries) CreateAccountActionToken(ctx context.Context, arg CreateAccoun
 	return err
 }
 
-const createAdminJob = `-- name: CreateAdminJob :one
-
-INSERT INTO admin_jobs
-    (id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-     account_count, eligible_count, device_count, reason, recent_mfa_at,
-     recent_mfa_action, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8, $9, $10, $11, $12, now(), now())
-ON CONFLICT (idempotency_key) DO UPDATE SET id = admin_jobs.id
-RETURNING id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-          account_count, eligible_count, device_count, completed_count, failed_count,
-          reason, created_at, updated_at, started_at, completed_at,
-          recent_mfa_at, recent_mfa_action
-`
-
-type CreateAdminJobParams struct {
-	ID              pgtype.UUID        `json:"id"`
-	ActorID         pgtype.UUID        `json:"actor_id"`
-	SnapshotID      pgtype.UUID        `json:"snapshot_id"`
-	Action          string             `json:"action"`
-	PayloadHash     []byte             `json:"payload_hash"`
-	IdempotencyKey  string             `json:"idempotency_key"`
-	AccountCount    int64              `json:"account_count"`
-	EligibleCount   int64              `json:"eligible_count"`
-	DeviceCount     int64              `json:"device_count"`
-	Reason          pgtype.Text        `json:"reason"`
-	RecentMfaAt     pgtype.Timestamptz `json:"recent_mfa_at"`
-	RecentMfaAction pgtype.Text        `json:"recent_mfa_action"`
-}
-
-// Admin jobs and recipient items --------------------------------------------
-func (q *Queries) CreateAdminJob(ctx context.Context, arg CreateAdminJobParams) (AdminJob, error) {
-	row := q.db.QueryRow(ctx, createAdminJob,
-		arg.ID,
-		arg.ActorID,
-		arg.SnapshotID,
-		arg.Action,
-		arg.PayloadHash,
-		arg.IdempotencyKey,
-		arg.AccountCount,
-		arg.EligibleCount,
-		arg.DeviceCount,
-		arg.Reason,
-		arg.RecentMfaAt,
-		arg.RecentMfaAction,
-	)
-	var i AdminJob
-	err := row.Scan(
-		&i.ID,
-		&i.ActorID,
-		&i.SnapshotID,
-		&i.Action,
-		&i.PayloadHash,
-		&i.IdempotencyKey,
-		&i.Status,
-		&i.AccountCount,
-		&i.EligibleCount,
-		&i.DeviceCount,
-		&i.CompletedCount,
-		&i.FailedCount,
-		&i.Reason,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.StartedAt,
-		&i.CompletedAt,
-		&i.RecentMfaAt,
-		&i.RecentMfaAction,
-	)
-	return i, err
-}
-
-const createAdminLoginChallenge = `-- name: CreateAdminLoginChallenge :exec
-INSERT INTO admin_login_challenges
-    (id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-     expires_at, consumed_at, revoked_at, created_at)
-VALUES ($1, $2, $3, $4, 0, $5, $6, NULL, NULL, now())
-`
-
-type CreateAdminLoginChallengeParams struct {
-	ID             pgtype.UUID        `json:"id"`
-	ChallengeHash  []byte             `json:"challenge_hash"`
-	UserID         pgtype.UUID        `json:"user_id"`
-	IpHmac         []byte             `json:"ip_hmac"`
-	AuthGeneration int64              `json:"auth_generation"`
-	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
-}
-
-// Login challenges are one-use and account-generation bound.
-func (q *Queries) CreateAdminLoginChallenge(ctx context.Context, arg CreateAdminLoginChallengeParams) error {
-	_, err := q.db.Exec(ctx, createAdminLoginChallenge,
-		arg.ID,
-		arg.ChallengeHash,
-		arg.UserID,
-		arg.IpHmac,
-		arg.AuthGeneration,
-		arg.ExpiresAt,
-	)
-	return err
-}
-
-const createAdminSession = `-- name: CreateAdminSession :exec
-INSERT INTO admin_sessions
-    (id, session_hash, user_id, csrf_hash, state, auth_generation, issued_at,
-     last_seen_at, idle_expires_at, absolute_expires_at, recent_mfa_at,
-     recent_mfa_action, revoked_at)
-VALUES ($1, $2, $3, $4, $5, $6, now(), now(), $7, $8, $9, $10, NULL)
-`
-
-type CreateAdminSessionParams struct {
-	ID                pgtype.UUID        `json:"id"`
-	SessionHash       []byte             `json:"session_hash"`
-	UserID            pgtype.UUID        `json:"user_id"`
-	CsrfHash          []byte             `json:"csrf_hash"`
-	State             string             `json:"state"`
-	AuthGeneration    int64              `json:"auth_generation"`
-	IdleExpiresAt     pgtype.Timestamptz `json:"idle_expires_at"`
-	AbsoluteExpiresAt pgtype.Timestamptz `json:"absolute_expires_at"`
-	RecentMfaAt       pgtype.Timestamptz `json:"recent_mfa_at"`
-	RecentMfaAction   pgtype.Text        `json:"recent_mfa_action"`
-}
-
-func (q *Queries) CreateAdminSession(ctx context.Context, arg CreateAdminSessionParams) error {
-	_, err := q.db.Exec(ctx, createAdminSession,
-		arg.ID,
-		arg.SessionHash,
-		arg.UserID,
-		arg.CsrfHash,
-		arg.State,
-		arg.AuthGeneration,
-		arg.IdleExpiresAt,
-		arg.AbsoluteExpiresAt,
-		arg.RecentMfaAt,
-		arg.RecentMfaAction,
-	)
-	return err
-}
-
-const createAudienceSnapshot = `-- name: CreateAudienceSnapshot :exec
-INSERT INTO audience_snapshots
-    (id, actor_id, resource, action, payload_hash, filter, status,
-     account_count, eligible_count, device_count, exclusion_count,
-     expires_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, 0, 0, 0, 0, $8, now(), now())
-`
-
-type CreateAudienceSnapshotParams struct {
-	ID          pgtype.UUID        `json:"id"`
-	ActorID     pgtype.UUID        `json:"actor_id"`
-	Resource    string             `json:"resource"`
-	Action      string             `json:"action"`
-	PayloadHash []byte             `json:"payload_hash"`
-	Filter      []byte             `json:"filter"`
-	Status      string             `json:"status"`
-	ExpiresAt   pgtype.Timestamptz `json:"expires_at"`
-}
-
-func (q *Queries) CreateAudienceSnapshot(ctx context.Context, arg CreateAudienceSnapshotParams) error {
-	_, err := q.db.Exec(ctx, createAudienceSnapshot,
-		arg.ID,
-		arg.ActorID,
-		arg.Resource,
-		arg.Action,
-		arg.PayloadHash,
-		arg.Filter,
-		arg.Status,
-		arg.ExpiresAt,
-	)
-	return err
-}
-
 const createAuditEvent = `-- name: CreateAuditEvent :exec
 INSERT INTO audit_events
     (id, actor_id, target_account_id, action, reason, outcome, metadata, created_at)
@@ -1131,7 +493,6 @@ func (q *Queries) CreateAuditEvent(ctx context.Context, arg CreateAuditEventPara
 }
 
 const createDeliveryAttempt = `-- name: CreateDeliveryAttempt :exec
-
 INSERT INTO delivery_attempts
     (id, channel, account_id, device_id, job_id, item_id, status, attempt_number,
      encrypted_payload, delivery_key_id, payload_expires_at, created_at, updated_at)
@@ -1171,7 +532,6 @@ func (q *Queries) CreateDeliveryAttempt(ctx context.Context, arg CreateDeliveryA
 }
 
 const createDurableJob = `-- name: CreateDurableJob :exec
-
 INSERT INTO durable_jobs
     (id, kind, idempotency_key, payload, priority, status, available_at,
      attempt_count, max_attempts, created_at, updated_at)
@@ -1189,6 +549,22 @@ type CreateDurableJobParams struct {
 	MaxAttempts    int32              `json:"max_attempts"`
 }
 
+// Append members under the snapshot row lock so separate materializer batches
+// cannot reuse ordinals.  The caller order is retained via WITH ORDINALITY;
+// duplicate IDs in one batch are ignored without changing existing members.
+// Admin jobs and recipient items --------------------------------------------
+// Claim one requested item for the T07 action boundary.  The candidate row
+// lock and lease transition are one statement.  A targeted claim waits for an
+// in-flight row transition, then rechecks eligibility, so a concurrent worker
+// either observes no claimable row or receives a fresh owner/token pair.  The
+// token returned here is the acknowledgement fence for this lease attempt.
+// Finish, heartbeat, and retry acknowledgement all carry the worker and the
+// exact token returned by ClaimJobItem.  A reclaimed row has a different
+// token, so an old worker's rows-affected result is zero even if it races the
+// current owner.
+// Retry acceptance returns the item to the retryable outcome only for the
+// current lease owner.  The token check fences a stale worker from changing
+// the outcome after another worker has reclaimed the item.
 // Durable jobs and outbox leases -------------------------------------------
 func (q *Queries) CreateDurableJob(ctx context.Context, arg CreateDurableJobParams) error {
 	_, err := q.db.Exec(ctx, createDurableJob,
@@ -1199,35 +575,6 @@ func (q *Queries) CreateDurableJob(ctx context.Context, arg CreateDurableJobPara
 		arg.Priority,
 		arg.AvailableAt,
 		arg.MaxAttempts,
-	)
-	return err
-}
-
-const createOutboxEvent = `-- name: CreateOutboxEvent :exec
-INSERT INTO outbox_events
-    (id, topic, aggregate_id, idempotency_key, payload, status, available_at,
-     attempt_count, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, 'pending', $6, 0, now(), now())
-ON CONFLICT (idempotency_key) DO NOTHING
-`
-
-type CreateOutboxEventParams struct {
-	ID             pgtype.UUID        `json:"id"`
-	Topic          string             `json:"topic"`
-	AggregateID    pgtype.UUID        `json:"aggregate_id"`
-	IdempotencyKey string             `json:"idempotency_key"`
-	Payload        []byte             `json:"payload"`
-	AvailableAt    pgtype.Timestamptz `json:"available_at"`
-}
-
-func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventParams) error {
-	_, err := q.db.Exec(ctx, createOutboxEvent,
-		arg.ID,
-		arg.Topic,
-		arg.AggregateID,
-		arg.IdempotencyKey,
-		arg.Payload,
-		arg.AvailableAt,
 	)
 	return err
 }
@@ -1320,7 +667,6 @@ func (q *Queries) CreateReportNote(ctx context.Context, arg CreateReportNotePara
 }
 
 const createSecurityIncident = `-- name: CreateSecurityIncident :exec
-
 INSERT INTO security_incidents
     (id, account_id, actor_id, reason, previous_state, new_state, auth_generation,
      metadata, created_at)
@@ -1338,6 +684,8 @@ type CreateSecurityIncidentParams struct {
 	Metadata       []byte      `json:"metadata"`
 }
 
+// The replay scope is membership/user enrollment scoped and therefore shared
+// by all authenticated browser sessions for the operator.
 // Security incidents and append-only audit ---------------------------------
 func (q *Queries) CreateSecurityIncident(ctx context.Context, arg CreateSecurityIncidentParams) error {
 	_, err := q.db.Exec(ctx, createSecurityIncident,
@@ -1351,98 +699,6 @@ func (q *Queries) CreateSecurityIncident(ctx context.Context, arg CreateSecurity
 		arg.Metadata,
 	)
 	return err
-}
-
-const deleteEmailLoginClaim = `-- name: DeleteEmailLoginClaim :exec
-DELETE FROM email_login_claims WHERE canonical_email = $1
-`
-
-func (q *Queries) DeleteEmailLoginClaim(ctx context.Context, canonicalEmail string) error {
-	_, err := q.db.Exec(ctx, deleteEmailLoginClaim, canonicalEmail)
-	return err
-}
-
-const deleteExpiredAccountActionTokens = `-- name: DeleteExpiredAccountActionTokens :exec
-DELETE FROM account_action_tokens
-WHERE expires_at < $1
-   OR (consumed_at IS NOT NULL AND consumed_at < $2)
-   OR (revoked_at IS NOT NULL AND revoked_at < $2)
-`
-
-type DeleteExpiredAccountActionTokensParams struct {
-	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
-	ConsumedAt pgtype.Timestamptz `json:"consumed_at"`
-}
-
-func (q *Queries) DeleteExpiredAccountActionTokens(ctx context.Context, arg DeleteExpiredAccountActionTokensParams) error {
-	_, err := q.db.Exec(ctx, deleteExpiredAccountActionTokens, arg.ExpiresAt, arg.ConsumedAt)
-	return err
-}
-
-const deleteExpiredAudienceSnapshots = `-- name: DeleteExpiredAudienceSnapshots :exec
-DELETE FROM audience_snapshots WHERE expires_at < $1
-`
-
-func (q *Queries) DeleteExpiredAudienceSnapshots(ctx context.Context, expiresAt pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, deleteExpiredAudienceSnapshots, expiresAt)
-	return err
-}
-
-const disableDeviceRegistration = `-- name: DisableDeviceRegistration :exec
-UPDATE device_registrations
-SET enabled = FALSE, updated_at = now()
-WHERE id = $1 AND user_id = $2
-`
-
-type DisableDeviceRegistrationParams struct {
-	ID     pgtype.UUID `json:"id"`
-	UserID pgtype.UUID `json:"user_id"`
-}
-
-func (q *Queries) DisableDeviceRegistration(ctx context.Context, arg DisableDeviceRegistrationParams) error {
-	_, err := q.db.Exec(ctx, disableDeviceRegistration, arg.ID, arg.UserID)
-	return err
-}
-
-const extendAdminJobItemLease = `-- name: ExtendAdminJobItemLease :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision), updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id, item.lease_until
-`
-
-type ExtendAdminJobItemLeaseParams struct {
-	ID         pgtype.UUID `json:"id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-	Column4    float64     `json:"column_4"`
-}
-
-type ExtendAdminJobItemLeaseRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
-}
-
-func (q *Queries) ExtendAdminJobItemLease(ctx context.Context, arg ExtendAdminJobItemLeaseParams) (ExtendAdminJobItemLeaseRow, error) {
-	row := q.db.QueryRow(ctx, extendAdminJobItemLease,
-		arg.ID,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-		arg.Column4,
-	)
-	var i ExtendAdminJobItemLeaseRow
-	err := row.Scan(&i.ID, &i.LeaseUntil)
-	return i, err
 }
 
 const extendDurableJobLease = `-- name: ExtendDurableJobLease :one
@@ -1487,90 +743,6 @@ func (q *Queries) ExtendDurableJobLease(ctx context.Context, arg ExtendDurableJo
 	return i, err
 }
 
-const extendOutboxEventLease = `-- name: ExtendOutboxEventLease :one
-WITH locked AS (
-    SELECT event.id
-    FROM outbox_events AS event
-    WHERE event.id = $1
-    FOR UPDATE
-)
-UPDATE outbox_events AS event
-SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision), updated_at = now()
-WHERE event.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND event.status = 'running'
-  AND event.lease_owner = $2
-  AND event.lease_token = $3
-  AND event.lease_until > clock_timestamp()
-RETURNING event.id, event.lease_until
-`
-
-type ExtendOutboxEventLeaseParams struct {
-	ID         pgtype.UUID `json:"id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-	Column4    float64     `json:"column_4"`
-}
-
-type ExtendOutboxEventLeaseRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
-}
-
-func (q *Queries) ExtendOutboxEventLease(ctx context.Context, arg ExtendOutboxEventLeaseParams) (ExtendOutboxEventLeaseRow, error) {
-	row := q.db.QueryRow(ctx, extendOutboxEventLease,
-		arg.ID,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-		arg.Column4,
-	)
-	var i ExtendOutboxEventLeaseRow
-	err := row.Scan(&i.ID, &i.LeaseUntil)
-	return i, err
-}
-
-const finishAdminJobItem = `-- name: FinishAdminJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = $2::varchar, error_code = $3, provider_reference = $4,
-    completed_at = CASE WHEN $2::varchar IN ('skipped', 'secured', 'provider_accepted', 'failed') THEN now() ELSE completed_at END,
-    lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $5
-  AND item.lease_token = $6
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id
-`
-
-type FinishAdminJobItemParams struct {
-	ID                pgtype.UUID `json:"id"`
-	Column2           string      `json:"column_2"`
-	ErrorCode         pgtype.Text `json:"error_code"`
-	ProviderReference pgtype.Text `json:"provider_reference"`
-	LeaseOwner        pgtype.Text `json:"lease_owner"`
-	LeaseToken        pgtype.UUID `json:"lease_token"`
-}
-
-func (q *Queries) FinishAdminJobItem(ctx context.Context, arg FinishAdminJobItemParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, finishAdminJobItem,
-		arg.ID,
-		arg.Column2,
-		arg.ErrorCode,
-		arg.ProviderReference,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const finishDurableJob = `-- name: FinishDurableJob :one
 WITH locked AS (
     SELECT job.id
@@ -1605,90 +777,6 @@ func (q *Queries) FinishDurableJob(ctx context.Context, arg FinishDurableJobPara
 		arg.LeaseToken,
 		arg.Status,
 		arg.LastError,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const finishJobItem = `-- name: FinishJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = $4::varchar, error_code = $5, provider_reference = $6,
-    completed_at = CASE WHEN $4::varchar IN ('skipped', 'secured', 'provider_accepted', 'failed') THEN now() ELSE completed_at END,
-    lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id
-`
-
-type FinishJobItemParams struct {
-	ID                pgtype.UUID `json:"id"`
-	LeaseOwner        pgtype.Text `json:"lease_owner"`
-	LeaseToken        pgtype.UUID `json:"lease_token"`
-	Column4           string      `json:"column_4"`
-	ErrorCode         pgtype.Text `json:"error_code"`
-	ProviderReference pgtype.Text `json:"provider_reference"`
-}
-
-// Finish, heartbeat, and retry acknowledgement all carry the worker and the
-// exact token returned by ClaimJobItem.  A reclaimed row has a different
-// token, so an old worker's rows-affected result is zero even if it races the
-// current owner.
-func (q *Queries) FinishJobItem(ctx context.Context, arg FinishJobItemParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, finishJobItem,
-		arg.ID,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-		arg.Column4,
-		arg.ErrorCode,
-		arg.ProviderReference,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const finishOutboxEvent = `-- name: FinishOutboxEvent :one
-WITH locked AS (
-    SELECT event.id
-    FROM outbox_events AS event
-    WHERE event.id = $1
-    FOR UPDATE
-)
-UPDATE outbox_events AS event
-SET status = $4::varchar, accepted_at = CASE WHEN $4::varchar = 'accepted' THEN now() ELSE accepted_at END,
-    lease_owner = NULL, lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE event.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND event.status = 'running'
-  AND event.lease_owner = $2
-  AND event.lease_token = $3
-  AND event.lease_until > clock_timestamp()
-RETURNING event.id
-`
-
-type FinishOutboxEventParams struct {
-	ID         pgtype.UUID `json:"id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-	Column4    string      `json:"column_4"`
-}
-
-func (q *Queries) FinishOutboxEvent(ctx context.Context, arg FinishOutboxEventParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, finishOutboxEvent,
-		arg.ID,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-		arg.Column4,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -1749,152 +837,6 @@ func (q *Queries) GetAccountActionTokenByID(ctx context.Context, id pgtype.UUID)
 	return i, err
 }
 
-const getAdminJob = `-- name: GetAdminJob :one
-SELECT id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-       account_count, eligible_count, device_count, completed_count, failed_count,
-       reason, created_at, updated_at, started_at, completed_at,
-       recent_mfa_at, recent_mfa_action
-FROM admin_jobs
-WHERE id = $1
-`
-
-func (q *Queries) GetAdminJob(ctx context.Context, id pgtype.UUID) (AdminJob, error) {
-	row := q.db.QueryRow(ctx, getAdminJob, id)
-	var i AdminJob
-	err := row.Scan(
-		&i.ID,
-		&i.ActorID,
-		&i.SnapshotID,
-		&i.Action,
-		&i.PayloadHash,
-		&i.IdempotencyKey,
-		&i.Status,
-		&i.AccountCount,
-		&i.EligibleCount,
-		&i.DeviceCount,
-		&i.CompletedCount,
-		&i.FailedCount,
-		&i.Reason,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.StartedAt,
-		&i.CompletedAt,
-		&i.RecentMfaAt,
-		&i.RecentMfaAction,
-	)
-	return i, err
-}
-
-const getAdminJobItem = `-- name: GetAdminJobItem :one
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-       attempt_count, lease_owner, lease_token, lease_until, completed_at,
-       created_at, updated_at
-FROM admin_job_items
-WHERE id = $1
-`
-
-type GetAdminJobItemRow struct {
-	ID                pgtype.UUID        `json:"id"`
-	JobID             pgtype.UUID        `json:"job_id"`
-	TargetID          pgtype.UUID        `json:"target_id"`
-	DeviceID          pgtype.UUID        `json:"device_id"`
-	Outcome           string             `json:"outcome"`
-	ErrorCode         pgtype.Text        `json:"error_code"`
-	ProviderReference pgtype.Text        `json:"provider_reference"`
-	AttemptCount      int32              `json:"attempt_count"`
-	LeaseOwner        pgtype.Text        `json:"lease_owner"`
-	LeaseToken        pgtype.UUID        `json:"lease_token"`
-	LeaseUntil        pgtype.Timestamptz `json:"lease_until"`
-	CompletedAt       pgtype.Timestamptz `json:"completed_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
-}
-
-func (q *Queries) GetAdminJobItem(ctx context.Context, id pgtype.UUID) (GetAdminJobItemRow, error) {
-	row := q.db.QueryRow(ctx, getAdminJobItem, id)
-	var i GetAdminJobItemRow
-	err := row.Scan(
-		&i.ID,
-		&i.JobID,
-		&i.TargetID,
-		&i.DeviceID,
-		&i.Outcome,
-		&i.ErrorCode,
-		&i.ProviderReference,
-		&i.AttemptCount,
-		&i.LeaseOwner,
-		&i.LeaseToken,
-		&i.LeaseUntil,
-		&i.CompletedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getAdminLoginChallenge = `-- name: GetAdminLoginChallenge :one
-SELECT id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-       expires_at, consumed_at, revoked_at, created_at
-FROM admin_login_challenges
-WHERE id = $1
-`
-
-func (q *Queries) GetAdminLoginChallenge(ctx context.Context, id pgtype.UUID) (AdminLoginChallenge, error) {
-	row := q.db.QueryRow(ctx, getAdminLoginChallenge, id)
-	var i AdminLoginChallenge
-	err := row.Scan(
-		&i.ID,
-		&i.ChallengeHash,
-		&i.UserID,
-		&i.IpHmac,
-		&i.FailedAttempts,
-		&i.AuthGeneration,
-		&i.ExpiresAt,
-		&i.ConsumedAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getAdminMFAReplayCounter = `-- name: GetAdminMFAReplayCounter :one
-SELECT session_id, last_counter, updated_at
-FROM admin_mfa_replay_counters
-WHERE session_id = $1
-`
-
-func (q *Queries) GetAdminMFAReplayCounter(ctx context.Context, sessionID pgtype.UUID) (AdminMfaReplayCounter, error) {
-	row := q.db.QueryRow(ctx, getAdminMFAReplayCounter, sessionID)
-	var i AdminMfaReplayCounter
-	err := row.Scan(&i.SessionID, &i.LastCounter, &i.UpdatedAt)
-	return i, err
-}
-
-const getAdminMFAReplayScope = `-- name: GetAdminMFAReplayScope :one
-SELECT membership_id, user_id, last_counter, updated_at
-FROM admin_mfa_replay_scopes
-WHERE membership_id = $1 AND user_id = $2
-`
-
-type GetAdminMFAReplayScopeParams struct {
-	MembershipID pgtype.UUID `json:"membership_id"`
-	UserID       pgtype.UUID `json:"user_id"`
-}
-
-// The replay scope is membership/user enrollment scoped and therefore shared
-// by all authenticated browser sessions for the operator.
-func (q *Queries) GetAdminMFAReplayScope(ctx context.Context, arg GetAdminMFAReplayScopeParams) (AdminMfaReplayScope, error) {
-	row := q.db.QueryRow(ctx, getAdminMFAReplayScope, arg.MembershipID, arg.UserID)
-	var i AdminMfaReplayScope
-	err := row.Scan(
-		&i.MembershipID,
-		&i.UserID,
-		&i.LastCounter,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getAdminMembership = `-- name: GetAdminMembership :one
 SELECT id, user_id, permissions, active, totp_secret_ciphertext, totp_key_id,
        totp_enrolled_at, created_at, updated_at, revoked_at
@@ -1902,6 +844,8 @@ FROM admin_memberships
 WHERE user_id = $1
 `
 
+// The singleton claim serializes competing environment bootstraps. A prior
+// explicit operator enrollment marks the deployment claimed too.
 func (q *Queries) GetAdminMembership(ctx context.Context, userID pgtype.UUID) (AdminMembership, error) {
 	row := q.db.QueryRow(ctx, getAdminMembership, userID)
 	var i AdminMembership
@@ -1920,87 +864,13 @@ func (q *Queries) GetAdminMembership(ctx context.Context, userID pgtype.UUID) (A
 	return i, err
 }
 
-const getAdminSessionByHash = `-- name: GetAdminSessionByHash :one
-SELECT id, session_hash, user_id, csrf_hash, state, auth_generation, issued_at,
-       last_seen_at, idle_expires_at, absolute_expires_at, recent_mfa_at,
-       recent_mfa_action, revoked_at
-FROM admin_sessions
-WHERE session_hash = $1
-`
-
-type GetAdminSessionByHashRow struct {
-	ID                pgtype.UUID        `json:"id"`
-	SessionHash       []byte             `json:"session_hash"`
-	UserID            pgtype.UUID        `json:"user_id"`
-	CsrfHash          []byte             `json:"csrf_hash"`
-	State             string             `json:"state"`
-	AuthGeneration    int64              `json:"auth_generation"`
-	IssuedAt          pgtype.Timestamptz `json:"issued_at"`
-	LastSeenAt        pgtype.Timestamptz `json:"last_seen_at"`
-	IdleExpiresAt     pgtype.Timestamptz `json:"idle_expires_at"`
-	AbsoluteExpiresAt pgtype.Timestamptz `json:"absolute_expires_at"`
-	RecentMfaAt       pgtype.Timestamptz `json:"recent_mfa_at"`
-	RecentMfaAction   pgtype.Text        `json:"recent_mfa_action"`
-	RevokedAt         pgtype.Timestamptz `json:"revoked_at"`
-}
-
-func (q *Queries) GetAdminSessionByHash(ctx context.Context, sessionHash []byte) (GetAdminSessionByHashRow, error) {
-	row := q.db.QueryRow(ctx, getAdminSessionByHash, sessionHash)
-	var i GetAdminSessionByHashRow
-	err := row.Scan(
-		&i.ID,
-		&i.SessionHash,
-		&i.UserID,
-		&i.CsrfHash,
-		&i.State,
-		&i.AuthGeneration,
-		&i.IssuedAt,
-		&i.LastSeenAt,
-		&i.IdleExpiresAt,
-		&i.AbsoluteExpiresAt,
-		&i.RecentMfaAt,
-		&i.RecentMfaAction,
-		&i.RevokedAt,
-	)
-	return i, err
-}
-
-const getAudienceSnapshot = `-- name: GetAudienceSnapshot :one
-SELECT id, actor_id, resource, action, payload_hash, filter, status,
-       account_count, eligible_count, device_count, exclusion_count,
-       expires_at, created_at, updated_at
-FROM audience_snapshots
-WHERE id = $1
-`
-
-func (q *Queries) GetAudienceSnapshot(ctx context.Context, id pgtype.UUID) (AudienceSnapshot, error) {
-	row := q.db.QueryRow(ctx, getAudienceSnapshot, id)
-	var i AudienceSnapshot
-	err := row.Scan(
-		&i.ID,
-		&i.ActorID,
-		&i.Resource,
-		&i.Action,
-		&i.PayloadHash,
-		&i.Filter,
-		&i.Status,
-		&i.AccountCount,
-		&i.EligibleCount,
-		&i.DeviceCount,
-		&i.ExclusionCount,
-		&i.ExpiresAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getCommunicationPreferences = `-- name: GetCommunicationPreferences :one
 SELECT user_id, security_email_enabled, general_email_enabled, push_enabled, updated_at
 FROM communication_preferences
 WHERE user_id = $1
 `
 
+// Devices and communication preferences -----------------------------------
 func (q *Queries) GetCommunicationPreferences(ctx context.Context, userID pgtype.UUID) (CommunicationPreference, error) {
 	row := q.db.QueryRow(ctx, getCommunicationPreferences, userID)
 	var i CommunicationPreference
@@ -2106,36 +976,6 @@ func (q *Queries) GetEmailLoginClaim(ctx context.Context, canonicalEmail string)
 	return i, err
 }
 
-const getOutboxEvent = `-- name: GetOutboxEvent :one
-SELECT id, topic, aggregate_id, idempotency_key, payload, status, available_at,
-       attempt_count, lease_owner, lease_token, lease_until, accepted_at,
-       created_at, updated_at
-FROM outbox_events
-WHERE id = $1
-`
-
-func (q *Queries) GetOutboxEvent(ctx context.Context, id pgtype.UUID) (OutboxEvent, error) {
-	row := q.db.QueryRow(ctx, getOutboxEvent, id)
-	var i OutboxEvent
-	err := row.Scan(
-		&i.ID,
-		&i.Topic,
-		&i.AggregateID,
-		&i.IdempotencyKey,
-		&i.Payload,
-		&i.Status,
-		&i.AvailableAt,
-		&i.AttemptCount,
-		&i.LeaseOwner,
-		&i.LeaseToken,
-		&i.LeaseUntil,
-		&i.AcceptedAt,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getReport = `-- name: GetReport :one
 SELECT id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
        body, legacy_text, status, assignee_user_id, revision, request_id,
@@ -2219,7 +1059,6 @@ func (q *Queries) GetReportTargetSnapshot(ctx context.Context, id pgtype.UUID) (
 }
 
 const getUserSecurityState = `-- name: GetUserSecurityState :one
-
 SELECT id, email, email_confirmed, account_activated, is_deleted, auth_generation, security_state,
        password_disabled, password_reset_required, compromised_at
 FROM users
@@ -2256,61 +1095,6 @@ func (q *Queries) GetUserSecurityState(ctx context.Context, id pgtype.UUID) (Get
 		&i.CompromisedAt,
 	)
 	return i, err
-}
-
-const heartbeatJobItem = `-- name: HeartbeatJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET lease_until = clock_timestamp() + make_interval(secs => $4::double precision), updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id, item.lease_until
-`
-
-type HeartbeatJobItemParams struct {
-	ID         pgtype.UUID `json:"id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-	Column4    float64     `json:"column_4"`
-}
-
-type HeartbeatJobItemRow struct {
-	ID         pgtype.UUID        `json:"id"`
-	LeaseUntil pgtype.Timestamptz `json:"lease_until"`
-}
-
-func (q *Queries) HeartbeatJobItem(ctx context.Context, arg HeartbeatJobItemParams) (HeartbeatJobItemRow, error) {
-	row := q.db.QueryRow(ctx, heartbeatJobItem,
-		arg.ID,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-		arg.Column4,
-	)
-	var i HeartbeatJobItemRow
-	err := row.Scan(&i.ID, &i.LeaseUntil)
-	return i, err
-}
-
-const incrementAdminChallengeFailure = `-- name: IncrementAdminChallengeFailure :one
-UPDATE admin_login_challenges
-SET failed_attempts = failed_attempts + 1
-WHERE id = $1 AND consumed_at IS NULL AND revoked_at IS NULL
-RETURNING failed_attempts
-`
-
-func (q *Queries) IncrementAdminChallengeFailure(ctx context.Context, id pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, incrementAdminChallengeFailure, id)
-	var failed_attempts int32
-	err := row.Scan(&failed_attempts)
-	return failed_attempts, err
 }
 
 const insertReport = `-- name: InsertReport :one
@@ -2372,175 +1156,6 @@ func (q *Queries) InsertReport(ctx context.Context, arg InsertReportParams) (Rep
 	return i, err
 }
 
-const listAdminJobItems = `-- name: ListAdminJobItems :many
-SELECT id, job_id, target_id, device_id, outcome, error_code, provider_reference,
-       attempt_count, lease_owner, lease_token, lease_until, completed_at,
-       created_at, updated_at
-FROM admin_job_items
-WHERE job_id = $1
-  AND ($2::timestamptz IS NULL OR created_at < $2)
-ORDER BY created_at ASC, id ASC
-LIMIT $3
-`
-
-type ListAdminJobItemsParams struct {
-	JobID   pgtype.UUID        `json:"job_id"`
-	Column2 pgtype.Timestamptz `json:"column_2"`
-	Limit   int32              `json:"limit"`
-}
-
-type ListAdminJobItemsRow struct {
-	ID                pgtype.UUID        `json:"id"`
-	JobID             pgtype.UUID        `json:"job_id"`
-	TargetID          pgtype.UUID        `json:"target_id"`
-	DeviceID          pgtype.UUID        `json:"device_id"`
-	Outcome           string             `json:"outcome"`
-	ErrorCode         pgtype.Text        `json:"error_code"`
-	ProviderReference pgtype.Text        `json:"provider_reference"`
-	AttemptCount      int32              `json:"attempt_count"`
-	LeaseOwner        pgtype.Text        `json:"lease_owner"`
-	LeaseToken        pgtype.UUID        `json:"lease_token"`
-	LeaseUntil        pgtype.Timestamptz `json:"lease_until"`
-	CompletedAt       pgtype.Timestamptz `json:"completed_at"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
-}
-
-func (q *Queries) ListAdminJobItems(ctx context.Context, arg ListAdminJobItemsParams) ([]ListAdminJobItemsRow, error) {
-	rows, err := q.db.Query(ctx, listAdminJobItems, arg.JobID, arg.Column2, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListAdminJobItemsRow
-	for rows.Next() {
-		var i ListAdminJobItemsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.JobID,
-			&i.TargetID,
-			&i.DeviceID,
-			&i.Outcome,
-			&i.ErrorCode,
-			&i.ProviderReference,
-			&i.AttemptCount,
-			&i.LeaseOwner,
-			&i.LeaseToken,
-			&i.LeaseUntil,
-			&i.CompletedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAdminJobs = `-- name: ListAdminJobs :many
-SELECT id, actor_id, snapshot_id, action, payload_hash, idempotency_key, status,
-       account_count, eligible_count, device_count, completed_count, failed_count,
-       reason, created_at, updated_at, started_at, completed_at,
-       recent_mfa_at, recent_mfa_action
-FROM admin_jobs
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::timestamptz IS NULL OR created_at < $2)
-ORDER BY created_at DESC, id DESC
-LIMIT $3
-`
-
-type ListAdminJobsParams struct {
-	Column1 string             `json:"column_1"`
-	Column2 pgtype.Timestamptz `json:"column_2"`
-	Limit   int32              `json:"limit"`
-}
-
-func (q *Queries) ListAdminJobs(ctx context.Context, arg ListAdminJobsParams) ([]AdminJob, error) {
-	rows, err := q.db.Query(ctx, listAdminJobs, arg.Column1, arg.Column2, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AdminJob
-	for rows.Next() {
-		var i AdminJob
-		if err := rows.Scan(
-			&i.ID,
-			&i.ActorID,
-			&i.SnapshotID,
-			&i.Action,
-			&i.PayloadHash,
-			&i.IdempotencyKey,
-			&i.Status,
-			&i.AccountCount,
-			&i.EligibleCount,
-			&i.DeviceCount,
-			&i.CompletedCount,
-			&i.FailedCount,
-			&i.Reason,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.StartedAt,
-			&i.CompletedAt,
-			&i.RecentMfaAt,
-			&i.RecentMfaAction,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listAudienceSnapshotMembers = `-- name: ListAudienceSnapshotMembers :many
-SELECT snapshot_id, ordinal, resource_id, eligible, exclusion_code, created_at
-FROM audience_snapshot_members
-WHERE snapshot_id = $1
-  AND ($2::bigint < 0 OR ordinal > $2)
-ORDER BY ordinal ASC, resource_id ASC
-LIMIT $3
-`
-
-type ListAudienceSnapshotMembersParams struct {
-	SnapshotID pgtype.UUID `json:"snapshot_id"`
-	Column2    int64       `json:"column_2"`
-	Limit      int32       `json:"limit"`
-}
-
-func (q *Queries) ListAudienceSnapshotMembers(ctx context.Context, arg ListAudienceSnapshotMembersParams) ([]AudienceSnapshotMember, error) {
-	rows, err := q.db.Query(ctx, listAudienceSnapshotMembers, arg.SnapshotID, arg.Column2, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AudienceSnapshotMember
-	for rows.Next() {
-		var i AudienceSnapshotMember
-		if err := rows.Scan(
-			&i.SnapshotID,
-			&i.Ordinal,
-			&i.ResourceID,
-			&i.Eligible,
-			&i.ExclusionCode,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listAuditEvents = `-- name: ListAuditEvents :many
 SELECT id, actor_id, target_account_id, action, reason, outcome, metadata, created_at
 FROM audit_events
@@ -2572,44 +1187,6 @@ func (q *Queries) ListAuditEvents(ctx context.Context, arg ListAuditEventsParams
 			&i.Outcome,
 			&i.Metadata,
 			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listDeviceRegistrations = `-- name: ListDeviceRegistrations :many
-SELECT id, user_id, provider, device_token, token_hash, enabled, last_seen_at,
-       created_at, updated_at
-FROM device_registrations
-WHERE user_id = $1 AND enabled = TRUE
-ORDER BY updated_at DESC, id DESC
-`
-
-func (q *Queries) ListDeviceRegistrations(ctx context.Context, userID pgtype.UUID) ([]DeviceRegistration, error) {
-	rows, err := q.db.Query(ctx, listDeviceRegistrations, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DeviceRegistration
-	for rows.Next() {
-		var i DeviceRegistration
-		if err := rows.Scan(
-			&i.ID,
-			&i.UserID,
-			&i.Provider,
-			&i.DeviceToken,
-			&i.TokenHash,
-			&i.Enabled,
-			&i.LastSeenAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2697,59 +1274,6 @@ func (q *Queries) ListReportNotesPage(ctx context.Context, arg ListReportNotesPa
 			&i.AuthorUserID,
 			&i.Body,
 			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listReports = `-- name: ListReports :many
-SELECT id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
-       body, legacy_text, status, assignee_user_id, revision, request_id,
-       created_at, updated_at, resolved_at
-FROM reports
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::timestamptz IS NULL OR created_at < $2)
-ORDER BY created_at DESC, id DESC
-LIMIT $3
-`
-
-type ListReportsParams struct {
-	Column1 string             `json:"column_1"`
-	Column2 pgtype.Timestamptz `json:"column_2"`
-	Limit   int32              `json:"limit"`
-}
-
-func (q *Queries) ListReports(ctx context.Context, arg ListReportsParams) ([]Report, error) {
-	rows, err := q.db.Query(ctx, listReports, arg.Column1, arg.Column2, arg.Limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Report
-	for rows.Next() {
-		var i Report
-		if err := rows.Scan(
-			&i.ID,
-			&i.ReporterUserID,
-			&i.TargetID,
-			&i.TargetKind,
-			&i.TargetName,
-			&i.TargetDeleted,
-			&i.Body,
-			&i.LegacyText,
-			&i.Status,
-			&i.AssigneeUserID,
-			&i.Revision,
-			&i.RequestID,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ResolvedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -2927,32 +1451,6 @@ func (q *Queries) LockAccountActionTokenByHash(ctx context.Context, tokenHash []
 	return i, err
 }
 
-const lockAdminLoginChallenge = `-- name: LockAdminLoginChallenge :one
-SELECT id, challenge_hash, user_id, ip_hmac, failed_attempts, auth_generation,
-       expires_at, consumed_at, revoked_at, created_at
-FROM admin_login_challenges
-WHERE id = $1
-FOR UPDATE
-`
-
-func (q *Queries) LockAdminLoginChallenge(ctx context.Context, id pgtype.UUID) (AdminLoginChallenge, error) {
-	row := q.db.QueryRow(ctx, lockAdminLoginChallenge, id)
-	var i AdminLoginChallenge
-	err := row.Scan(
-		&i.ID,
-		&i.ChallengeHash,
-		&i.UserID,
-		&i.IpHmac,
-		&i.FailedAttempts,
-		&i.AuthGeneration,
-		&i.ExpiresAt,
-		&i.ConsumedAt,
-		&i.RevokedAt,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const lockAudienceSnapshot = `-- name: LockAudienceSnapshot :one
 
 SELECT id
@@ -2996,7 +1494,6 @@ func (q *Queries) LockEmailLoginClaim(ctx context.Context, canonicalEmail string
 }
 
 const lockRateLimitWindow = `-- name: LockRateLimitWindow :exec
-
 SELECT pg_advisory_xact_lock(hashtextextended($1 || ':' || $2::text, 0))
 `
 
@@ -3005,7 +1502,6 @@ type LockRateLimitWindowParams struct {
 	Column2 string      `json:"column_2"`
 }
 
-// Shared HMAC-keyed quotas --------------------------------------------------
 // Advisory locking is scoped to the logical scope/window, so current and
 // previous HMAC key rows cannot bypass one another during key rotation.
 func (q *Queries) LockRateLimitWindow(ctx context.Context, arg LockRateLimitWindowParams) error {
@@ -3066,17 +1562,6 @@ func (q *Queries) LockUserSecurityState(ctx context.Context, id pgtype.UUID) (Lo
 	return i, err
 }
 
-const markAdminBootstrapClaimed = `-- name: MarkAdminBootstrapClaimed :exec
-INSERT INTO admin_bootstrap_claims (singleton)
-VALUES (TRUE)
-ON CONFLICT DO NOTHING
-`
-
-func (q *Queries) MarkAdminBootstrapClaimed(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, markAdminBootstrapClaimed)
-	return err
-}
-
 const purgeDeletedAccountData = `-- name: PurgeDeletedAccountData :exec
 
 WITH deleted AS (
@@ -3109,61 +1594,6 @@ SELECT 1
 func (q *Queries) PurgeDeletedAccountData(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, purgeDeletedAccountData, id)
 	return err
-}
-
-const purgeExpiredAdminChallenges = `-- name: PurgeExpiredAdminChallenges :exec
-DELETE FROM admin_login_challenges WHERE expires_at < $1 OR consumed_at < $2 OR revoked_at < $2
-`
-
-type PurgeExpiredAdminChallengesParams struct {
-	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
-	ConsumedAt pgtype.Timestamptz `json:"consumed_at"`
-}
-
-func (q *Queries) PurgeExpiredAdminChallenges(ctx context.Context, arg PurgeExpiredAdminChallengesParams) error {
-	_, err := q.db.Exec(ctx, purgeExpiredAdminChallenges, arg.ExpiresAt, arg.ConsumedAt)
-	return err
-}
-
-const purgeRateLimitBuckets = `-- name: PurgeRateLimitBuckets :exec
-DELETE FROM rate_limit_buckets
-WHERE window_end < $1
-`
-
-func (q *Queries) PurgeRateLimitBuckets(ctx context.Context, windowEnd pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, purgeRateLimitBuckets, windowEnd)
-	return err
-}
-
-const releaseAdminJobItemLease = `-- name: ReleaseAdminJobItemLease :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = 'unknown_delivery', lease_owner = NULL, lease_token = NULL,
-    lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id
-`
-
-type ReleaseAdminJobItemLeaseParams struct {
-	ID         pgtype.UUID `json:"id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-}
-
-func (q *Queries) ReleaseAdminJobItemLease(ctx context.Context, arg ReleaseAdminJobItemLeaseParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, releaseAdminJobItemLease, arg.ID, arg.LeaseOwner, arg.LeaseToken)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
 }
 
 const releaseDurableJobLease = `-- name: ReleaseDurableJobLease :one
@@ -3204,93 +1634,6 @@ func (q *Queries) ReleaseDurableJobLease(ctx context.Context, arg ReleaseDurable
 	return id, err
 }
 
-const releaseOutboxEventLease = `-- name: ReleaseOutboxEventLease :one
-WITH locked AS (
-    SELECT event.id
-    FROM outbox_events AS event
-    WHERE event.id = $1
-    FOR UPDATE
-)
-UPDATE outbox_events AS event
-SET status = 'pending', available_at = $4, lease_owner = NULL,
-    lease_token = NULL, lease_until = NULL, updated_at = now()
-WHERE event.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND event.status = 'running'
-  AND event.lease_owner = $2
-  AND event.lease_token = $3
-  AND event.lease_until > clock_timestamp()
-RETURNING event.id
-`
-
-type ReleaseOutboxEventLeaseParams struct {
-	ID          pgtype.UUID        `json:"id"`
-	LeaseOwner  pgtype.Text        `json:"lease_owner"`
-	LeaseToken  pgtype.UUID        `json:"lease_token"`
-	AvailableAt pgtype.Timestamptz `json:"available_at"`
-}
-
-func (q *Queries) ReleaseOutboxEventLease(ctx context.Context, arg ReleaseOutboxEventLeaseParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, releaseOutboxEventLease,
-		arg.ID,
-		arg.LeaseOwner,
-		arg.LeaseToken,
-		arg.AvailableAt,
-	)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
-const resetAdminMFAReplayScope = `-- name: ResetAdminMFAReplayScope :exec
-DELETE FROM admin_mfa_replay_scopes
-WHERE membership_id = $1 AND user_id = $2
-`
-
-type ResetAdminMFAReplayScopeParams struct {
-	MembershipID pgtype.UUID `json:"membership_id"`
-	UserID       pgtype.UUID `json:"user_id"`
-}
-
-func (q *Queries) ResetAdminMFAReplayScope(ctx context.Context, arg ResetAdminMFAReplayScopeParams) error {
-	_, err := q.db.Exec(ctx, resetAdminMFAReplayScope, arg.MembershipID, arg.UserID)
-	return err
-}
-
-const retryJobItem = `-- name: RetryJobItem :one
-WITH locked AS (
-    SELECT item.id
-    FROM admin_job_items AS item
-    WHERE item.id = $1
-    FOR UPDATE
-)
-UPDATE admin_job_items AS item
-SET outcome = 'unknown_delivery', lease_owner = NULL, lease_token = NULL,
-    lease_until = NULL, updated_at = now()
-WHERE item.id = $1
-  AND EXISTS (SELECT 1 FROM locked)
-  AND item.lease_owner = $2
-  AND item.lease_token = $3
-  AND item.lease_until > clock_timestamp()
-RETURNING item.id
-`
-
-type RetryJobItemParams struct {
-	ID         pgtype.UUID `json:"id"`
-	LeaseOwner pgtype.Text `json:"lease_owner"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-}
-
-// Retry acceptance returns the item to the retryable outcome only for the
-// current lease owner.  The token check fences a stale worker from changing
-// the outcome after another worker has reclaimed the item.
-func (q *Queries) RetryJobItem(ctx context.Context, arg RetryJobItemParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, retryJobItem, arg.ID, arg.LeaseOwner, arg.LeaseToken)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const revokeAccountActionTokens = `-- name: RevokeAccountActionTokens :exec
 UPDATE account_action_tokens
 SET revoked_at = COALESCE(revoked_at, now()), updated_at = now()
@@ -3310,31 +1653,13 @@ func (q *Queries) RevokeAccountActionTokens(ctx context.Context, arg RevokeAccou
 	return err
 }
 
-const revokeAccountActionTokensExcept = `-- name: RevokeAccountActionTokensExcept :exec
-UPDATE account_action_tokens
-SET revoked_at = COALESCE(revoked_at, now()), updated_at = now()
-WHERE account_id = $1
-  AND ($2::uuid IS NULL OR id <> $2)
-  AND consumed_at IS NULL
-  AND revoked_at IS NULL
-`
-
-type RevokeAccountActionTokensExceptParams struct {
-	AccountID pgtype.UUID `json:"account_id"`
-	Column2   pgtype.UUID `json:"column_2"`
-}
-
-func (q *Queries) RevokeAccountActionTokensExcept(ctx context.Context, arg RevokeAccountActionTokensExceptParams) error {
-	_, err := q.db.Exec(ctx, revokeAccountActionTokensExcept, arg.AccountID, arg.Column2)
-	return err
-}
-
 const revokeAdminLoginChallengesForUser = `-- name: RevokeAdminLoginChallengesForUser :exec
 UPDATE admin_login_challenges
 SET revoked_at = COALESCE(revoked_at, now())
 WHERE user_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL
 `
 
+// Login challenges are one-use and account-generation bound.
 func (q *Queries) RevokeAdminLoginChallengesForUser(ctx context.Context, userID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAdminLoginChallengesForUser, userID)
 	return err
@@ -3351,17 +1676,6 @@ func (q *Queries) RevokeAdminMembership(ctx context.Context, userID pgtype.UUID)
 	return err
 }
 
-const revokeAdminSession = `-- name: RevokeAdminSession :exec
-UPDATE admin_sessions
-SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
-WHERE id = $1
-`
-
-func (q *Queries) RevokeAdminSession(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, revokeAdminSession, id)
-	return err
-}
-
 const revokeAdminSessionsForUser = `-- name: RevokeAdminSessionsForUser :exec
 UPDATE admin_sessions
 SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
@@ -3370,44 +1684,6 @@ WHERE user_id = $1 AND revoked_at IS NULL
 
 func (q *Queries) RevokeAdminSessionsForUser(ctx context.Context, userID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, revokeAdminSessionsForUser, userID)
-	return err
-}
-
-const revokeExpiredAdminSessions = `-- name: RevokeExpiredAdminSessions :exec
-UPDATE admin_sessions
-SET state = 'revoked', revoked_at = COALESCE(revoked_at, now())
-WHERE revoked_at IS NULL
-  AND (idle_expires_at <= $1 OR absolute_expires_at <= $1)
-`
-
-func (q *Queries) RevokeExpiredAdminSessions(ctx context.Context, idleExpiresAt pgtype.Timestamptz) error {
-	_, err := q.db.Exec(ctx, revokeExpiredAdminSessions, idleExpiresAt)
-	return err
-}
-
-const rotateAdminSessionCSRF = `-- name: RotateAdminSessionCSRF :exec
-UPDATE admin_sessions
-SET csrf_hash = $2,
-    recent_mfa_at = COALESCE($3, recent_mfa_at),
-    recent_mfa_action = COALESCE($4, recent_mfa_action),
-    last_seen_at = now()
-WHERE id = $1 AND revoked_at IS NULL
-`
-
-type RotateAdminSessionCSRFParams struct {
-	ID              pgtype.UUID        `json:"id"`
-	CsrfHash        []byte             `json:"csrf_hash"`
-	RecentMfaAt     pgtype.Timestamptz `json:"recent_mfa_at"`
-	RecentMfaAction pgtype.Text        `json:"recent_mfa_action"`
-}
-
-func (q *Queries) RotateAdminSessionCSRF(ctx context.Context, arg RotateAdminSessionCSRFParams) error {
-	_, err := q.db.Exec(ctx, rotateAdminSessionCSRF,
-		arg.ID,
-		arg.CsrfHash,
-		arg.RecentMfaAt,
-		arg.RecentMfaAction,
-	)
 	return err
 }
 
@@ -3488,86 +1764,6 @@ func (q *Queries) SumRateLimitBuckets(ctx context.Context, arg SumRateLimitBucke
 	var hit_count int64
 	err := row.Scan(&hit_count)
 	return hit_count, err
-}
-
-const touchAdminSession = `-- name: TouchAdminSession :exec
-UPDATE admin_sessions
-SET last_seen_at = now(), idle_expires_at = LEAST($2, absolute_expires_at)
-WHERE session_hash = $1
-  AND revoked_at IS NULL
-  AND state = 'authenticated'
-  AND idle_expires_at > now()
-  AND absolute_expires_at > now()
-`
-
-type TouchAdminSessionParams struct {
-	SessionHash   []byte             `json:"session_hash"`
-	IdleExpiresAt pgtype.Timestamptz `json:"idle_expires_at"`
-}
-
-func (q *Queries) TouchAdminSession(ctx context.Context, arg TouchAdminSessionParams) error {
-	_, err := q.db.Exec(ctx, touchAdminSession, arg.SessionHash, arg.IdleExpiresAt)
-	return err
-}
-
-const updateAdminJobProgress = `-- name: UpdateAdminJobProgress :exec
-UPDATE admin_jobs
-SET status = $2,
-    completed_count = $3,
-    failed_count = $4,
-    updated_at = now(),
-    started_at = COALESCE(started_at, CASE WHEN $2 = 'running' THEN now() ELSE started_at END),
-    completed_at = CASE WHEN $2 IN ('completed', 'completed_with_errors', 'cancelled') THEN now() ELSE completed_at END
-WHERE id = $1
-`
-
-type UpdateAdminJobProgressParams struct {
-	ID             pgtype.UUID `json:"id"`
-	Status         string      `json:"status"`
-	CompletedCount int64       `json:"completed_count"`
-	FailedCount    int64       `json:"failed_count"`
-}
-
-func (q *Queries) UpdateAdminJobProgress(ctx context.Context, arg UpdateAdminJobProgressParams) error {
-	_, err := q.db.Exec(ctx, updateAdminJobProgress,
-		arg.ID,
-		arg.Status,
-		arg.CompletedCount,
-		arg.FailedCount,
-	)
-	return err
-}
-
-const updateAudienceSnapshotCounts = `-- name: UpdateAudienceSnapshotCounts :exec
-UPDATE audience_snapshots
-SET status = $2,
-    account_count = $3,
-    eligible_count = $4,
-    device_count = $5,
-    exclusion_count = $6,
-    updated_at = now()
-WHERE id = $1
-`
-
-type UpdateAudienceSnapshotCountsParams struct {
-	ID             pgtype.UUID `json:"id"`
-	Status         string      `json:"status"`
-	AccountCount   int64       `json:"account_count"`
-	EligibleCount  int64       `json:"eligible_count"`
-	DeviceCount    int64       `json:"device_count"`
-	ExclusionCount int64       `json:"exclusion_count"`
-}
-
-func (q *Queries) UpdateAudienceSnapshotCounts(ctx context.Context, arg UpdateAudienceSnapshotCountsParams) error {
-	_, err := q.db.Exec(ctx, updateAudienceSnapshotCounts,
-		arg.ID,
-		arg.Status,
-		arg.AccountCount,
-		arg.EligibleCount,
-		arg.DeviceCount,
-		arg.ExclusionCount,
-	)
-	return err
 }
 
 const updateDeliveryAttemptOutcome = `-- name: UpdateDeliveryAttemptOutcome :exec
@@ -3726,53 +1922,6 @@ func (q *Queries) UpsertCommunicationPreferences(ctx context.Context, arg Upsert
 		&i.SecurityEmailEnabled,
 		&i.GeneralEmailEnabled,
 		&i.PushEnabled,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const upsertDeviceRegistration = `-- name: UpsertDeviceRegistration :one
-
-INSERT INTO device_registrations
-    (id, user_id, provider, device_token, token_hash, enabled, last_seen_at,
-     created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, now(), now(), now())
-ON CONFLICT (user_id, provider, device_token) DO UPDATE
-SET token_hash = EXCLUDED.token_hash, enabled = EXCLUDED.enabled,
-    last_seen_at = now(), updated_at = now()
-RETURNING id, user_id, provider, device_token, token_hash, enabled,
-          last_seen_at, created_at, updated_at
-`
-
-type UpsertDeviceRegistrationParams struct {
-	ID          pgtype.UUID `json:"id"`
-	UserID      pgtype.UUID `json:"user_id"`
-	Provider    string      `json:"provider"`
-	DeviceToken string      `json:"device_token"`
-	TokenHash   []byte      `json:"token_hash"`
-	Enabled     bool        `json:"enabled"`
-}
-
-// Devices and communication preferences -----------------------------------
-func (q *Queries) UpsertDeviceRegistration(ctx context.Context, arg UpsertDeviceRegistrationParams) (DeviceRegistration, error) {
-	row := q.db.QueryRow(ctx, upsertDeviceRegistration,
-		arg.ID,
-		arg.UserID,
-		arg.Provider,
-		arg.DeviceToken,
-		arg.TokenHash,
-		arg.Enabled,
-	)
-	var i DeviceRegistration
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Provider,
-		&i.DeviceToken,
-		&i.TokenHash,
-		&i.Enabled,
-		&i.LastSeenAt,
-		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
 	return i, err

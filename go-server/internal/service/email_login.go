@@ -221,12 +221,6 @@ func NewEmailLogin(q *db.Queries, security *AccountSecurity, tok *token.Helper, 
 	return s
 }
 
-// NewEmailLoginService is a descriptive constructor alias for composition
-// code that names services explicitly.
-func NewEmailLoginService(q *db.Queries, security *AccountSecurity, tok *token.Helper, cfg EmailLoginConfig, enqueuer LoginLinkDeliveryEnqueuer) *EmailLogin {
-	return NewEmailLogin(q, security, tok, cfg, enqueuer)
-}
-
 func (c EmailLoginConfig) withDefaults() EmailLoginConfig {
 	if c.AddressWindow <= 0 {
 		c.AddressWindow = 15 * time.Minute
@@ -993,11 +987,6 @@ func (s *EmailLogin) exchangeLoginActionToken(ctx context.Context, hash []byte, 
 	return result, nil
 }
 
-// Exchange is a compact alias used by non-HTTP callers.
-func (s *EmailLogin) Exchange(ctx context.Context, rawToken string) (*EmailLinkExchangeResult, error) {
-	return s.ExchangeEmailLink(ctx, rawToken)
-}
-
 type EmailLinkExchangeResult struct {
 	Pair           *TokenPair
 	Username       string
@@ -1020,7 +1009,6 @@ type authenticatedDeliveryMetadata struct {
 
 type authenticatedDeliveryPayload struct {
 	Email *EmailContent                  `json:"email,omitempty"`
-	Push  *PushMessage                   `json:"push,omitempty"`
 	Auth  *authenticatedDeliveryMetadata `json:"auth,omitempty"`
 }
 
@@ -1051,8 +1039,8 @@ func boundedDeliveryTTL(configured time.Duration, expiresAt, now time.Time) (tim
 
 // ValidatedDeliveryAttemptStore wraps the T04 attempt store and fences
 // authenticated email payloads at delivery time. Coordinators should pass it
-// to NewDeliveryDispatcher for both delivery.email and delivery.recovery;
-// push attempts are delegated unchanged. Stale login/recovery attempts are
+// to NewDeliveryDispatcher for both delivery.email and delivery.recovery.
+// Stale login/recovery attempts are
 // marked suppressed/accepted and have their payload cleared by the existing
 // dispatcher, so a queued message after an email change, containment,
 // recovery, expiry, or sibling redemption cannot reach a provider.
@@ -1225,13 +1213,6 @@ func (s *ValidatedDeliveryAttemptStore) ClearDeliveryAttemptPayload(ctx context.
 		return false, ErrEmailDeliveryUnavailable
 	}
 	return s.base.ClearDeliveryAttemptPayload(ctx, id, now)
-}
-
-func (s *ValidatedDeliveryAttemptStore) DisableDeviceRegistration(ctx context.Context, deviceID, accountID uuid.UUID) error {
-	if s == nil || s.base == nil {
-		return ErrEmailDeliveryUnavailable
-	}
-	return s.base.DisableDeviceRegistration(ctx, deviceID, accountID)
 }
 
 var _ DeliveryAttemptStore = (*ValidatedDeliveryAttemptStore)(nil)

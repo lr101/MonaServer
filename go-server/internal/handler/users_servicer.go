@@ -119,7 +119,7 @@ func (s *UsersServicer) DeleteUser(ctx context.Context, userID string, code int3
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -131,13 +131,10 @@ func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID str
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -148,9 +145,6 @@ func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string, 
 	}
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
-	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
 	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }

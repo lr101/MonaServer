@@ -4,7 +4,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	cryptorand "crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -182,19 +181,4 @@ func (r *DeliveryKeyRing) DecryptPayload(envelope EncryptedDeliveryPayload, now 
 		return nil, ErrInvalidDeliveryPayload
 	}
 	return plaintext, nil
-}
-
-func MarshalEncryptedDeliveryPayload(payload EncryptedDeliveryPayload) ([]byte, error) {
-	if len(payload.Ciphertext) == 0 || strings.TrimSpace(payload.KeyID) == "" || payload.ExpiresAt.IsZero() {
-		return nil, ErrInvalidDeliveryPayload
-	}
-	return json.Marshal(payload)
-}
-
-func UnmarshalEncryptedDeliveryPayload(raw []byte) (EncryptedDeliveryPayload, error) {
-	var payload EncryptedDeliveryPayload
-	if len(raw) == 0 || json.Unmarshal(raw, &payload) != nil || len(payload.Ciphertext) == 0 || strings.TrimSpace(payload.KeyID) == "" || payload.ExpiresAt.IsZero() {
-		return EncryptedDeliveryPayload{}, ErrInvalidDeliveryPayload
-	}
-	return payload, nil
 }

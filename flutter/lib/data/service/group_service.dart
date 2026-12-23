@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
@@ -24,44 +23,6 @@ part 'group_service.g.dart';
 final groupMetadataLoaderProvider = Provider<GroupMetadataLoader>(
   (ref) => GroupMetadataLoader(ref, ref.watch(accountSessionProvider)),
 );
-
-final _groupMediaPrefetchQueueProvider = Provider<_SerialAsyncTaskQueue>(
-  (ref) => _SerialAsyncTaskQueue(),
-);
-
-class _SerialAsyncTaskQueue {
-  final Queue<_QueuedAsyncTask> _tasks = Queue<_QueuedAsyncTask>();
-  bool _running = false;
-
-  Future<void> add(Future<void> Function() task) {
-    final queued = _QueuedAsyncTask(task);
-    _tasks.add(queued);
-    _startNext();
-    return queued.completer.future;
-  }
-
-  void _startNext() {
-    if (_running || _tasks.isEmpty) return;
-    _running = true;
-    final queued = _tasks.removeFirst();
-    Future<void>.sync(queued.task)
-        .then<void>(
-          queued.completer.complete,
-          onError: queued.completer.completeError,
-        )
-        .whenComplete(() {
-          _running = false;
-          _startNext();
-        });
-  }
-}
-
-class _QueuedAsyncTask {
-  _QueuedAsyncTask(this.task);
-
-  final Future<void> Function() task;
-  final Completer<void> completer = Completer<void>();
-}
 
 class GroupMetadataLoader {
   GroupMetadataLoader(this.ref, this.session);
@@ -273,8 +234,7 @@ class UserGroupService extends _$UserGroupService {
     if (!isCurrent()) return;
     if (library != null)
       library.restoreGroupAccess(groupId, startedAt: writeStarted!);
-    // Media is an offline cache concern, not part of the join transaction.
-    prefetchGroupMediaInBackground(ref, groupDto, keepAlive: true);
+    registerGroupImageUrls(ref, groupDto);
   }
 
   Future<void> _syncLeave(String groupId) async {
@@ -389,7 +349,7 @@ class UserGroupService extends _$UserGroupService {
           await _refreshGroupImagesInBackground(ref, result);
           if (!isCurrent()) return "Session ended";
         }
-        prefetchGroupMediaInBackground(ref, result, keepAlive: true);
+        registerGroupImageUrls(ref, result);
       } else {
         return "Failed to update group remotely";
       }
@@ -421,7 +381,6 @@ Future<void> _refreshGroupImagesInBackground(Ref ref, GroupDto groupDto) async {
   final imageSources = <(IImageRepository, String?)>[
     (ref.read(groupProfileRepoProvider), groupDto.profileImage),
     (ref.read(groupProfileSmallRepoProvider), groupDto.profileImageSmall),
-    (ref.read(groupPinImageRepoProvider), groupDto.pinImage),
   ];
 
   for (final (repository, url) in imageSources) {
@@ -482,36 +441,6 @@ Future<void> _syncGroupPins(
   }
 }
 
-void prefetchGroupMediaInBackground(
-  Ref ref,
-  GroupDto groupDto, {
-  required bool keepAlive,
-}) {
-  final queue = ref.read(_groupMediaPrefetchQueueProvider);
-  final isCurrent = accountOperation(ref);
-  unawaited(
-    queue
-        .add(() async {
-          if (isCurrent() && ref.mounted) {
-            await prefetchGroupMedia(ref, groupDto, keepAlive: keepAlive);
-          }
-        })
-        .then<void>((_) {}, onError: (Object error, StackTrace stackTrace) {}),
-  );
-}
-
-Future<void> prefetchGroupMedia(
-  Ref ref,
-  GroupDto groupDto, {
-  required bool keepAlive,
-}) async {
-  if (!accountOperation(ref)()) return;
-  // Register the signed URLs for the image repositories. The repositories
-  // fetch only when an image is actually needed, avoiding eager downloads
-  // during group synchronization.
-  registerGroupImageUrls(ref, groupDto);
-}
-
 @riverpod
 Future<Set<GroupEntity>> activeGroups(Ref ref) async {
   return await ref.watch(
@@ -530,11 +459,4 @@ Future<List<GroupEntity>> orderedGroups(Ref ref) async {
     (a, b) => groupOrder.indexOf(a.groupId) - groupOrder.indexOf(b.groupId),
   );
   return groupList;
-}
-
-@riverpod
-Future<bool> groupByIdActivated(Ref ref, String groupId) async {
-  return await ref.watch(
-    groupMetadataProvider(groupId).selectAsync((group) => group!.isActivated),
-  );
 }

@@ -136,8 +136,6 @@ void main() {
                   ),
                 ),
                 defaultErrorImageProvider.overrideWithValue(bytes),
-                getUserProfileSmallProvider('artist')
-                    .overrideWith((ref) => Stream.value(bytes)),
                 groupProfilePictureSmallByIdProvider('group')
                     .overrideWith((ref) => Stream.value(bytes)),
                 feedMapBuilderProvider.overrideWithValue(
@@ -169,8 +167,6 @@ void main() {
                 ),
                 likeServiceProvider('pin').overrideWith(_Likes.new),
                 pinByIdProvider('pin').overrideWith((ref) => Stream.value(pin)),
-                pinImageBytesProvider('pin')
-                    .overrideWith((ref) => Stream.value(bytes)),
 
                 currentLocationProvider.overrideWith(
                   (ref) => const Stream.empty(),
@@ -447,8 +443,6 @@ void main() {
               ),
             ),
             defaultErrorImageProvider.overrideWithValue(kTransparentImage),
-            getUserProfileSmallProvider('artist')
-                .overrideWith((ref) => Stream.value(kTransparentImage)),
             groupProfilePictureSmallByIdProvider('group')
                 .overrideWith((ref) => Stream.value(kTransparentImage)),
             feedMapBuilderProvider.overrideWithValue(
@@ -475,8 +469,6 @@ void main() {
             ),
             likeServiceProvider('pin').overrideWith(_Likes.new),
             pinByIdProvider('pin').overrideWith((ref) => Stream.value(pin)),
-            pinImageBytesProvider('pin')
-                .overrideWith((ref) => Stream.value(kTransparentImage)),
             currentLocationProvider.overrideWith((ref) => const Stream.empty()),
             pinPhotoHistoryProvider('pin')
                 .overrideWith((ref) => Stream.value(const [])),

@@ -64,12 +64,6 @@ SET name       = COALESCE(sqlc.narg('name'),       name),
     update_date= NOW()
 WHERE id = sqlc.arg('id');
 
--- name: SetGroupInviteUrl :exec
-UPDATE groups SET invite_url = $2, update_date = NOW() WHERE id = $1;
-
--- name: SoftDeleteGroup :exec
-UPDATE groups SET is_deleted = TRUE, update_date = NOW() WHERE id = $1;
-
 -- name: HardDeleteGroup :exec
 DELETE FROM groups WHERE id = $1;
 
@@ -123,14 +117,6 @@ ON CONFLICT DO NOTHING;
 
 -- name: RemoveMember :exec
 DELETE FROM members WHERE group_id = $1 AND user_id = $2;
-
--- name: ListGroupMembers :many
-SELECT m.user_id, u.username, (g.admin_id = m.user_id) AS is_admin
-FROM members m
-JOIN users u ON u.id = m.user_id
-JOIN groups g ON g.id = m.group_id
-WHERE m.group_id = $1 AND g.is_deleted = FALSE
-ORDER BY u.username;
 
 -- name: CountGroupMembers :one
 SELECT COUNT(*)::bigint FROM members WHERE group_id = $1;

@@ -38,9 +38,6 @@ class GroupOrderService extends _$GroupOrderService {
 }
 
 @riverpod
-String roundGroupId(Ref ref) => throw UnimplementedError();
-
-@riverpod
 class GroupActiveService extends _$GroupActiveService {
   
   @override

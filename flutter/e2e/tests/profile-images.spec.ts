@@ -70,10 +70,8 @@ async function login(page: Page) {
 
 async function profile(page: Page) {
   await login(page);
-  await page.getByRole('tab', { name: 'Profile', exact: true })
-    .or(page.getByRole('button', { name: /^Profile Tab / }))
-    .click();
-  await expect(page.getByText('Sticks', { exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Profile', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Pins', exact: true })).toBeVisible();
 }
 
 const isPhoto = (url: string) => url.includes('/photos/') && url.includes('.jpg');
@@ -202,7 +200,7 @@ test('group profile loads a complete gallery snapshot then fetches visible thumb
     await login(page);
     await page.getByRole('tab', { name: 'Groups', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(data.groupName) }).click();
-    await page.getByRole('tab', { name: 'Pins', exact: true }).click();
+    await page.getByRole('tab', { name: /^Pins/ }).click();
     await expect.poll(() => galleryPages, { timeout: 20_000 }).toBeGreaterThan(0);
     await page.screenshot({ path: info.outputPath('group-gallery-loading.png') });
     releaseHistory();
@@ -415,7 +413,7 @@ test('carousel keeps full photos available after traversing a long update histor
   for (let index = 99; index >= 0; index--) {
     await swipe(true);
     await expect(page.getByRole('group', { name: new RegExp(`Photo ${index + 1} of 101\\b`) })).toBeVisible();
-    await page.waitForTimeout(100);
+    await page.waitForTimeout(400);
   }
   await page.waitForTimeout(1000);
   await page.screenshot({ path: info.outputPath('carousel-original-after-updates.png') });

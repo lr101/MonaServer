@@ -215,12 +215,6 @@ func NewAdminReportsServicer(q *db.Queries, reports ...*service.ReportService) *
 	return &AdminReportsServicer{q: q, reports: reportService}
 }
 
-// NewAdminReportServicer is retained for composition code using a singular
-// resource name.
-func NewAdminReportServicer(q *db.Queries, reports ...*service.ReportService) *AdminReportsServicer {
-	return NewAdminReportsServicer(q, reports...)
-}
-
 func (s *AdminReportsServicer) ListAdminReports(ctx context.Context, cursor string, limit int32, status genserver.AdminReportStatus, search string) (genserver.ImplResponse, error) {
 	if s == nil || s.reports == nil {
 		return reportErrorResponse(ctx, service.ErrAdminRepositoryAbsent), nil

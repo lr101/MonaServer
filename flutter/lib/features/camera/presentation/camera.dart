@@ -804,10 +804,6 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
   }
 }
 
-Future<XFile?> pickCameraImage({required BuildContext context}) {
-  return CustomImagePicker.pick(context: context, source: ImageSource.camera);
-}
-
 Widget cameraPreviewViewport(CameraController controller, {bool? isWeb}) {
   final useWebPreview = isWeb ?? kIsWeb;
   return ValueListenableBuilder<CameraValue>(

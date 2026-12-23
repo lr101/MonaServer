@@ -282,7 +282,6 @@ void main() {
       final f = await _fixture(recordProfileImages: true);
       final imageBytes = Completer<Uint8List?>();
       f.profileImages!.imageResponse = imageBytes;
-      f.profileThumbnailImages!.imageResponse = imageBytes;
       f.api.profilePins = [
         PinWithOptionalImageDto(
           id: 'updated-location',
@@ -311,8 +310,7 @@ void main() {
           .syncToBackend();
       try {
         await sync.timeout(const Duration(seconds: 2));
-        expect(f.profileThumbnailImages!.imageUrls, isEmpty);
-        expect(f.profileImages!.imageUrls, isEmpty);
+        expect(f.profileImages!.fetchedIds, isEmpty);
       } finally {
         imageBytes.complete(null);
         await sync;
@@ -1142,7 +1140,6 @@ Future<
     _Groups groups,
     PendingPinRepository pending,
     _RecordingProfileImageRepository? profileImages,
-    _RecordingProfileImageRepository? profileThumbnailImages,
   })
 >
 _fixture({
@@ -1163,9 +1160,6 @@ _fixture({
   final profileImages = recordProfileImages
       ? _RecordingProfileImageRepository(db, ImageType.pin)
       : null;
-  final profileThumbnailImages = recordProfileImages
-      ? _RecordingProfileImageRepository(db, ImageType.pinThumbnail)
-      : null;
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
@@ -1180,10 +1174,6 @@ _fixture({
         ),
       if (profileImages != null)
         pinImageRepositoryProvider.overrideWithValue(profileImages),
-      if (profileThumbnailImages != null)
-        pinThumbnailRepositoryProvider.overrideWithValue(
-          profileThumbnailImages,
-        ),
       globalDataOnceProvider.overrideWithValue(
         const GlobalDataDto(
           userId: 'alice',
@@ -1209,7 +1199,6 @@ _fixture({
     groups: groups,
     pending: pending,
     profileImages: profileImages,
-    profileThumbnailImages: profileThumbnailImages,
   );
 }
 
@@ -1217,23 +1206,16 @@ class _RecordingProfileImageRepository extends ImageRepository {
   _RecordingProfileImageRepository(AppDatabase db, ImageType type)
     : super(db: db, getImageUrl: (_) async => null, type: type);
 
-  final imageUrls = <String, String>{};
-  final endpointFallbacks = <String, bool>{};
-  final imageRequestStarted = Completer<void>();
+  final fetchedIds = <String>[];
   Completer<Uint8List?>? imageResponse;
 
   @override
-  Future<Uint8List?> fetchImageFromUrl(
+  Future<Uint8List?> fetchImage(
     String id,
-    String url,
     bool keepAlive, {
-    bool fallbackToEndpoint = true,
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) {
-    imageUrls[id] = url;
-    endpointFallbacks[id] = fallbackToEndpoint;
-    if (!imageRequestStarted.isCompleted) imageRequestStarted.complete();
+    fetchedIds.add(id);
     return imageResponse?.future ?? Future.value(Uint8List.fromList([1]));
   }
 }

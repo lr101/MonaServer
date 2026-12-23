@@ -15,7 +15,6 @@ import (
 
 var (
 	ErrInvalidAuditQuery = apperrors.New(http.StatusBadRequest, "invalid audit query")
-	ErrAuditNotFound     = apperrors.New(http.StatusNotFound, "audit event was not found")
 )
 
 // AdminAuditEvent is the secret-free audit projection. Details are always

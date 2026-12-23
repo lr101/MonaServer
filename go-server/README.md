@@ -6,7 +6,7 @@ layout. Existing Spring access tokens require refresh or login after cutover.
 
 ## Requirements
 
-- **Go 1.25+** (required by transitive deps — Firebase Admin, `kin-openapi`)
+- **Go**: the version in `go.mod`, pinned in the repository `mise.toml`
 - **PostgreSQL 14+ with PostGIS** (any version `postgis/postgis:17-master`
   supports). The database is migrated on startup by `golang-migrate` from the
   embedded SQL files in `internal/db/migrations/`.
@@ -15,7 +15,7 @@ layout. Existing Spring access tokens require refresh or login after cutover.
 - **Firebase service-account JSON** — optional; push notification sends become
   no-ops if not provided.
 - **SMTP server** — optional; only needed for password recovery, account
-  deletion, email confirmation, and admin bulk mail.
+  deletion, email confirmation, email sign-in, and admin email campaigns.
 
 ## Quick start (local)
 
@@ -49,8 +49,7 @@ Existing access tokens then fail verification; database-backed refresh tokens
 remain valid and can issue a new access token. Run a single API process per
 deployment when using this process-local key.
 Moderator rights in the consumer app come from database admin membership, which
-the admin UI can switch on per user. The old `TOKEN_ADMIN_USERNAME` setting is unused and can be removed from existing env
-files.
+the admin UI can switch on per user.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -217,7 +216,7 @@ Endpoint authentication and role requirements are:
 |---|---|
 | `/api/v2/public/*` | none (signup, login, refresh) |
 | `/api/v2/*` | JWT + `USER` role |
-| `/api/v2/admin/*`, `/api/v3/admin/*` | none; served only on the private admin listener |
+| `/api/v3/admin/*` | none; served only on the private admin listener |
 | `/api/v3/sync` | JWT + `USER` role |
 
 Fine-grained guards cover group administrators, group members, and pin creators.
@@ -255,7 +254,7 @@ go-server/
 │   ├── gen/api/             oapi-codegen output (types + ServerInterface)
 │   ├── handler/             HTTP handlers
 │   ├── image/               pin compositing + resize (embedded PNG templates)
-│   ├── middleware/          JWT, role, guards, RequireAny
+│   ├── middleware/          JWT identity, roles, client address
 │   ├── password/            bcrypt
 │   ├── scheduler/           cron (weekly notification, daily season tick)
 │   ├── service/             auth, guard, object, email, notification, …

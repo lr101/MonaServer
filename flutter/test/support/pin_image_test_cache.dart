@@ -10,6 +10,8 @@ import 'package:http/http.dart' as http;
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
+import 'batch_read.dart';
+
 /// Keep the real package download, cache and decode pipeline; replace only HTTP
 /// and platform storage, which are unavailable in a VM widget test.
 class PinImageTestCache extends FileService {

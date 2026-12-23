@@ -34,9 +34,6 @@ type DurableJobStore interface {
 }
 
 const (
-	// Durable job statuses mirror the checked values in the database.
-	StatusPending   = db.DurableJobPending
-	StatusRunning   = db.DurableJobRunning
 	StatusCompleted = db.DurableJobCompleted
 	StatusFailed    = db.DurableJobFailed
 	StatusCancelled = db.DurableJobCancelled
@@ -48,9 +45,6 @@ const (
 type Outcome string
 
 const (
-	OutcomeSkipped          Outcome = "skipped"
-	OutcomeSecured          Outcome = "secured"
-	OutcomeQueued           Outcome = "queued"
 	OutcomeProviderAccepted Outcome = "provider_accepted"
 	OutcomeFailed           Outcome = "failed"
 	OutcomeUnknownDelivery  Outcome = "unknown_delivery"
@@ -539,21 +533,6 @@ func (w *Worker) Start(ctx context.Context) {
 	}()
 }
 
-// Done returns the completion signal for a started worker.  Before Start it
-// returns a closed channel, making select-based callers straightforward.
-func (w *Worker) Done() <-chan struct{} {
-	w.mu.RLock()
-	done := w.done
-	started := w.started
-	w.mu.RUnlock()
-	if started && done != nil {
-		return done
-	}
-	closed := make(chan struct{})
-	close(closed)
-	return closed
-}
-
 // Shutdown requests cancellation and waits for the poller and all handlers.
 // If the deadline expires, the caller receives its context error while the
 // worker goroutines remain accounted for and will finish eventually.
@@ -583,9 +562,6 @@ func (w *Worker) Shutdown(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-
-// Stop is a convenience alias for an unbounded graceful shutdown.
-func (w *Worker) Stop() error { return w.Shutdown(context.Background()) }
 
 func safeError(err error) string {
 	if err == nil {

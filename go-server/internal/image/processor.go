@@ -67,13 +67,6 @@ func decodeImage(raw []byte) (image.Image, error) {
 	return applyEXIFOrientation(img, readEXIFOrientation(raw)), nil
 }
 
-// HasNonNormalEXIFOrientation reports whether raw contains an EXIF orientation
-// tag that transforms the stored pixels (values 2 through 8).
-func HasNonNormalEXIFOrientation(raw []byte) bool {
-	orient := readEXIFOrientation(raw)
-	return orient >= 2 && orient <= 8
-}
-
 func readEXIFOrientation(raw []byte) int {
 	if len(raw) >= 2 && raw[0] == 0xFF && raw[1] == 0xD8 {
 		return readJPEGEXIFOrientation(raw)
@@ -286,20 +279,6 @@ func taggedJPEGQuality(sizeBytes int) int {
 	default:
 		return 90
 	}
-}
-
-// ResizePNG resizes an image to fit and encodes it as PNG.
-func ResizePNG(raw []byte, maxW, maxH int) ([]byte, error) {
-	img, err := decodeImage(raw)
-	if err != nil {
-		return nil, err
-	}
-	img = imaging.Fit(img, maxW, maxH, imaging.Lanczos)
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 func notTransparent(img image.Image, x, y int) bool {

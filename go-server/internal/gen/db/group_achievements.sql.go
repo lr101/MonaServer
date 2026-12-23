@@ -89,6 +89,7 @@ func (q *Queries) ClaimGroupAchievement(ctx context.Context, arg ClaimGroupAchie
 }
 
 const getGroupAchievementMetrics = `-- name: GetGroupAchievementMetrics :one
+
 SELECT
     (SELECT COUNT(*)::int
      FROM pins p
@@ -139,6 +140,7 @@ type GetGroupAchievementMetricsRow struct {
 	GonePins              int32 `json:"gone_pins"`
 }
 
+// Group achievements count active pins that belong to the group.
 func (q *Queries) GetGroupAchievementMetrics(ctx context.Context, groupID pgtype.UUID) (GetGroupAchievementMetricsRow, error) {
 	row := q.db.QueryRow(ctx, getGroupAchievementMetrics, groupID)
 	var i GetGroupAchievementMetricsRow
@@ -152,21 +154,6 @@ func (q *Queries) GetGroupAchievementMetrics(ctx context.Context, groupID pgtype
 		&i.GonePins,
 	)
 	return i, err
-}
-
-const getGroupPinCount = `-- name: GetGroupPinCount :one
-
-SELECT COUNT(*)::int
-FROM pins
-WHERE group_id = $1 AND is_deleted = FALSE AND is_gone = FALSE
-`
-
-// Group achievements count active pins that belong to the group.
-func (q *Queries) GetGroupPinCount(ctx context.Context, groupID pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, getGroupPinCount, groupID)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const isGroupPinStyleUnlocked = `-- name: IsGroupPinStyleUnlocked :one

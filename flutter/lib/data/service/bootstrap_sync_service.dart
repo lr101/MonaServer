@@ -126,9 +126,7 @@ class BootstrapSyncApi {
     final response = await client.invokeAPI(
       '/api/v3/sync/bootstrap',
       'GET',
-      [
-        if (since != null) QueryParam('since', since.toUtc().toIso8601String()),
-      ],
+      [if (since != null) QueryParam('since', since.toUtc().toIso8601String())],
       null,
       {},
       {},
@@ -292,11 +290,6 @@ class BootstrapSeedCache {
     if (_disposed) return;
     _syncedGroupIds.add(groupId);
     _groupPinDesigns[groupId] = catalog;
-  }
-
-  void invalidateGroupPinDesignCatalog(String groupId) {
-    _groupPinDesigns.remove(groupId);
-    _syncedGroupIds.remove(groupId);
   }
 
   void dispose() {

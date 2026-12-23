@@ -70,23 +70,3 @@ final groupDetailsPinsProvider = Provider.autoDispose
             AsyncError<List<PinEntity>?>(error, stackTrace),
       );
     });
-
-/// Compatibility projection for consumers that only need the group entity.
-final groupDetailsReadyProvider = StreamProvider.autoDispose
-    .family<GroupEntity?, String>((ref, groupId) {
-      final controller = StreamController<GroupEntity?>();
-      ref.listen<AsyncValue<GroupDetailsState>>(groupDetailsProvider(groupId), (
-        _,
-        next,
-      ) {
-        next.when(
-          data: (details) => controller.add(details.group),
-          loading: () {},
-          error: controller.addError,
-        );
-      }, fireImmediately: true);
-      ref.onDispose(() {
-        unawaited(controller.close());
-      });
-      return controller.stream;
-    });

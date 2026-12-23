@@ -17,9 +17,7 @@ wire contracts, runtime configuration, and detailed procedures.
 | Compose deployment and upgrades | [`DEPLOYMENT.md`](DEPLOYMENT.md) |
 | Build and CI cache behavior | [`BUILD_SPEED.md`](BUILD_SPEED.md) |
 
-`api/openapi.yaml` is the bundled API contract. Keep its authoring fragments in
-`api/methods/`, `api/parameters/`, and `api/schemas/` synchronized when they
-exist. OpenAPI security declarations describe the contract; Go route grouping
+`api/openapi.yaml` is the API contract and is edited directly. OpenAPI security declarations describe the contract; Go route grouping
 in `go-server/cmd/server/main.go` installs the runtime authorization middleware.
 Generated clients and controllers must be regenerated from their sources.
 
@@ -30,7 +28,7 @@ Generated clients and controllers must be regenerated from their sources.
 `POST /api/v3/batch` accepts 1–100 authenticated read requests and returns one
 result per item in request order. It supports pin, user, and group image URLs,
 user summaries, and pin likes. Each item retains the authorization and
-visibility behavior of its ordinary read handler. See the [contract](../api/methods/batchRead.yaml),
+visibility behavior of its ordinary read handler. See the [contract](../api/openapi.yaml),
 [Go implementation](../go-server/internal/handler/batch_servicer.go), and
 [Flutter coalescer](../flutter/lib/data/service/batch_read_coalescer.dart).
 

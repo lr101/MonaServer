@@ -364,10 +364,6 @@ final class EmailLinkExchangeResult {
 
   bool get isSuccess => status == EmailLinkExchangeStatus.success;
 
-  bool get isConsumed =>
-      status == EmailLinkExchangeStatus.used ||
-      status == EmailLinkExchangeStatus.reused;
-
   @override
   String toString() => 'EmailLinkExchangeResult(status: $status)';
 }

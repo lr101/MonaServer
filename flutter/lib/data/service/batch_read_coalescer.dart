@@ -50,28 +50,6 @@ BatchReadItemKindEnum batchItemKind(BatchReadKind kind) => switch (kind) {
   BatchReadKind.groupProgression => BatchReadItemKindEnum.groupProgression,
 };
 
-BatchReadResultKindEnum batchResultKind(BatchReadItemKindEnum kind) =>
-    switch (kind) {
-      BatchReadItemKindEnum.pinImage => BatchReadResultKindEnum.pinImage,
-      BatchReadItemKindEnum.pinImageThumbnail =>
-        BatchReadResultKindEnum.pinImageThumbnail,
-      BatchReadItemKindEnum.userImageSmall =>
-        BatchReadResultKindEnum.userImageSmall,
-      BatchReadItemKindEnum.userImage => BatchReadResultKindEnum.userImage,
-      BatchReadItemKindEnum.groupImageSmall =>
-        BatchReadResultKindEnum.groupImageSmall,
-      BatchReadItemKindEnum.groupImage => BatchReadResultKindEnum.groupImage,
-      BatchReadItemKindEnum.groupPinImage =>
-        BatchReadResultKindEnum.groupPinImage,
-      BatchReadItemKindEnum.user => BatchReadResultKindEnum.user,
-      BatchReadItemKindEnum.pinLikes => BatchReadResultKindEnum.pinLikes,
-      BatchReadItemKindEnum.userProgression =>
-        BatchReadResultKindEnum.userProgression,
-      BatchReadItemKindEnum.groupProgression =>
-        BatchReadResultKindEnum.groupProgression,
-      _ => throw ArgumentError.value(kind, 'kind'),
-    };
-
 BatchReadKind batchReadKind(BatchReadResultKindEnum kind) => switch (kind) {
   BatchReadResultKindEnum.pinImage => BatchReadKind.pinImage,
   BatchReadResultKindEnum.pinImageThumbnail => BatchReadKind.pinImageThumbnail,
@@ -648,16 +626,6 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
 /// Compatibility helpers for consumers that only need an account ID. New
 /// background work must use [captureSession] and [isCurrentSession].
 String? captureSessionUserId(Ref ref) => captureSession(ref).userId;
-
-bool isCurrentSessionUser(Ref ref, String? capturedUserId) {
-  if (!ref.mounted) return false;
-  if (capturedUserId == null) return true;
-  try {
-    return ref.read(userIdProvider) == capturedUserId;
-  } catch (_) {
-    return true;
-  }
-}
 
 void registerPinImageUrl(Object reader, PinWithOptionalImageDto pin) {
   if (pin.image == null || pin.image!.isEmpty) return;
