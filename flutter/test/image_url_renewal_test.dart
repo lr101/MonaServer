@@ -239,6 +239,34 @@ void main() {
       expect(server.requests, 1);
     });
 
+    test('a failed URL is dropped for every reference to the photo', () async {
+      final registry = container.read(suppliedImageUrlRegistryProvider);
+      for (final id in ['pin', 'photo:pin:pin']) {
+        registry
+          ..register(BatchReadKind.pinImage, 'pin', 'https://images.test/bad')
+          ..register(
+            BatchReadKind.pinImage,
+            'photo:pin:pin',
+            'https://images.test/bad',
+          )
+          ..register(
+            BatchReadKind.pinImage,
+            'photo:pin:update',
+            'https://images.test/good',
+          )
+          ..invalidate(BatchReadKind.pinImage, id, 'https://images.test/bad');
+        expect(registry.lookup(BatchReadKind.pinImage, 'pin'), isNull);
+        expect(
+          registry.lookup(BatchReadKind.pinImage, 'photo:pin:pin'),
+          isNull,
+        );
+        expect(
+          registry.lookup(BatchReadKind.pinImage, 'photo:pin:update'),
+          'https://images.test/good',
+        );
+      }
+    });
+
     test('a grid reuses the URLs renewed while viewing details', () async {
       server.photos['update'] = servedPhoto('update');
       const grid = RemoteImageReference(

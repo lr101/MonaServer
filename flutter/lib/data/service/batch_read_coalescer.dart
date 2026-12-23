@@ -514,8 +514,13 @@ class SuppliedImageUrlRegistry {
   }
 
   void invalidate(BatchReadKind kind, String id, String url) {
-    final key = BatchReadKey(kind, id);
-    if (_urls[key]?.value == url) _urls.remove(key);
+    final failed = BatchReadKey(kind, id);
+    final pinId = _pinIdOf(failed);
+    _urls.removeWhere(
+      (key, supplied) =>
+          supplied.value == url &&
+          (key == failed || pinId != null && _pinIdOf(key) == pinId),
+    );
   }
 
   void invalidatePinPhotos(Iterable<String> pinIds) {

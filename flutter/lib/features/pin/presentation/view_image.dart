@@ -720,17 +720,11 @@ class _ViewImageState extends ConsumerState<ViewImage> {
       }
       return response.bodyBytes;
     } catch (_) {
-      for (final photoId in {if (isOriginal) null, photo?.id ?? pinId}) {
-        sources.invalidate(
-          RemoteImageReference(
-            kind: RemoteImageKind.pin,
-            id: pinId,
-            photoId: photoId,
-          ),
-          3,
-          imageUrl,
-        );
-      }
+      sources.invalidate(
+        RemoteImageReference(kind: RemoteImageKind.pin, id: pinId),
+        3,
+        imageUrl,
+      );
       throw const _PinPhotoDownloadException();
     }
   }

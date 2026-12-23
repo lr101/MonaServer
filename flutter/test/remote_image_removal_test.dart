@@ -8,6 +8,7 @@ import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/failure_reports.dart';
@@ -44,7 +45,92 @@ void main() {
   });
   tearDown(() => cache.dispose());
 
+  Future<void> mountPin(WidgetTester tester, RemoteImagePolicy policy) =>
+      tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: SizedBox.square(
+              dimension: 100,
+              child: RemoteImage(
+                image: const RemoteImageReference(
+                  kind: RemoteImageKind.pin,
+                  id: 'pin',
+                ),
+                policy: policy,
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Future<void> showPin(WidgetTester tester, RemoteImagePolicy policy) async {
+    await mountPin(tester, policy);
+    await pumpImageLoads(tester);
+  }
+
+  void expectNoUrls() {
+    final registry = container.read(suppliedImageUrlRegistryProvider);
+    for (final id in ['pin', 'photo:pin:pin']) {
+      for (final kind in [
+        BatchReadKind.pinImage,
+        BatchReadKind.pinImageThumbnail,
+      ]) {
+        expect(registry.lookup(kind, id), isNull);
+      }
+    }
+  }
+
   for (final policy in RemoteImagePolicy.values) {
+    testWidgets('$policy stops when its pin is removed before a retry', (
+      tester,
+    ) async {
+      server
+        ..resolveError = ApiException(503, 'offline')
+        ..batchError = ApiException(503, 'offline');
+      await mountPin(tester, policy);
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 5));
+      }
+      final requests = server.requests;
+      expect(server.batched, hasLength(1));
+
+      await tester.runAsync(() => library.removePins(['pin']));
+      server.resolveError = server.batchError = null;
+      await tester.pump(const Duration(seconds: 30));
+      await pumpImageLoads(tester);
+
+      expect(server.requests, requests);
+      expectNoUrls();
+      expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$policy ignores a new URL whose pin is gone already', (
+      tester,
+    ) async {
+      await showPin(tester, policy);
+      final requests = server.requests;
+
+      container.read(suppliedImageUrlRegistryProvider)
+        ..register(
+          BatchReadKind.pinImageThumbnail,
+          'pin',
+          'https://images.test/new',
+        )
+        ..register(BatchReadKind.pinImage, 'pin', 'https://images.test/new')
+        ..invalidatePinPhotos(['pin']);
+      await pumpImageLoads(tester);
+
+      expect(server.requests, requests);
+      expectNoUrls();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 30));
+    });
+
     for (final stage in ['renewal', 'batch', 'download']) {
       testWidgets('$policy stops when its pin is removed during the $stage', (
         tester,
@@ -59,24 +145,7 @@ void main() {
             cache.statuses[url] = 403;
           }
         }
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp(
-              home: SizedBox.square(
-                dimension: 100,
-                child: RemoteImage(
-                  image: const RemoteImageReference(
-                    kind: RemoteImageKind.pin,
-                    id: 'pin',
-                  ),
-                  policy: policy,
-                ),
-              ),
-            ),
-          ),
-        );
-        await pumpImageLoads(tester);
+        await showPin(tester, policy);
         final started = switch (stage) {
           'renewal' => server.resolved,
           'batch' => server.batched,
@@ -92,15 +161,7 @@ void main() {
         await pumpImageLoads(tester);
 
         expect(server.requests, requests);
-        final registry = container.read(suppliedImageUrlRegistryProvider);
-        for (final id in ['pin', 'photo:pin:pin']) {
-          for (final kind in [
-            BatchReadKind.pinImage,
-            BatchReadKind.pinImageThumbnail,
-          ]) {
-            expect(registry.lookup(kind, id), isNull);
-          }
-        }
+        expectNoUrls();
         expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
         expect(reports, isEmpty);
 

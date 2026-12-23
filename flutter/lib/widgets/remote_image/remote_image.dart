@@ -235,6 +235,7 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
         final key = next.value!.key;
         final registry = ref.read(remoteImageSourcesProvider).registry;
         final nextUrl = registry.lookup(key.kind, key.id);
+        if (nextUrl == null) return;
         final nextObject = _urlObjectPath(nextUrl);
         final isSmall = _isSmallKind(key.kind);
 
@@ -508,6 +509,10 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         void advance() {
           if (!mounted || generation != _generation) return;
           _retryTimer = null;
+          if (_removed()) {
+            setState(() => _scheduled = false);
+            return;
+          }
           _evictFailedProvider(failedSource, cacheWidth);
           setState(() {
             _attempt += widget.step;
