@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
@@ -497,6 +498,140 @@ void main() {
         registry.lookup(BatchReadKind.pinImage, 'photo:pin:update'),
         isNull,
       );
+    });
+  });
+
+  group('a pin removed during a request', () {
+    const batchUrl = 'https://images.test/original';
+    late PhotoLibrary library;
+    late SuppliedImageUrlRegistry registry;
+
+    setUp(() async {
+      library = container.read(photoLibraryProvider);
+      registry = container.read(suppliedImageUrlRegistryProvider);
+      await library.accept(servedPin('pin'), servedPhoto('pin'));
+      server.batchUrls['pinImage:pin'] = batchUrl;
+    });
+
+    void expectNoUrls() {
+      for (final id in ['pin', 'photo:pin:pin']) {
+        expect(registry.lookup(BatchReadKind.pinImage, id), isNull);
+        expect(registry.lookup(BatchReadKind.pinImageThumbnail, id), isNull);
+      }
+    }
+
+    Future<void> until(bool Function() condition) async {
+      while (!condition()) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    }
+
+    test('stays removed when the renewal was only queued', () async {
+      server.photos['pin'] = servedPhoto('pin');
+      final renewal = url(_original, _fullRenewal);
+      final removal = library.removePins(['pin']);
+      expect(await renewal, isNull);
+      await removal;
+      expect(library.history('pin'), isEmpty);
+      expect(server.batched, isEmpty);
+      expectNoUrls();
+    });
+
+    test('stays removed when the batch is already running', () async {
+      server.batchGate = Completer();
+      final renewal = url(_original, _fullRenewal);
+      await until(() => server.batched.isNotEmpty);
+      await library.removePins(['pin']);
+      server.batchGate!.complete();
+      expect(await renewal, isNull);
+      expectNoUrls();
+    });
+
+    test('stays removed when the running batch fails', () async {
+      server
+        ..batchGate = Completer()
+        ..batchError = ApiException(500, 'batch');
+      final renewal = url(_original, _fullRenewal);
+      await until(() => server.batched.isNotEmpty);
+      await library.removePins(['pin']);
+      server.batchGate!.complete();
+      expect(await renewal, isNull);
+    });
+
+    test('stays removed when another reader runs the batch', () async {
+      server.batchGate = Completer();
+      final read = container
+          .read(batchReadCoalescerProvider)
+          .readKey(const BatchReadKey(BatchReadKind.pinImage, 'pin'));
+      await library.removePins(['pin']);
+      server.batchGate!.complete();
+      expect((await read).imageUrl, batchUrl);
+      expectNoUrls();
+    });
+
+    test('can come back before its renewal answers', () async {
+      server.resolveGate = Completer();
+      final renewal = url(_original, _fullRenewal);
+      await Future<void>.delayed(Duration.zero);
+      await library.removePins(['pin']);
+      await library.accept(
+        servedPin('pin'),
+        servedPhoto('pin', signature: 'back'),
+        startedAt: library.beginWrite(),
+      );
+      server.resolveGate!.complete();
+      const back = 'https://images.test/pin.png?signature=back';
+      expect(await renewal, back);
+      expect(await url(_original, 1), back);
+    });
+
+    test('can come back without URLs while the batch runs', () async {
+      server.batchGate = Completer();
+      final renewal = url(_original, _fullRenewal);
+      await until(() => server.batched.isNotEmpty);
+      await library.removePins(['pin']);
+      await library.ingestOriginals([
+        PinWithOptionalImageDto(
+          id: 'pin',
+          latitude: 0,
+          longitude: 0,
+          creationDate: DateTime.utc(2026),
+          creationUser: 'alice',
+          groupId: 'group',
+        ),
+      ]);
+      server.batchGate!.complete();
+      expect(await renewal, batchUrl);
+      expect(registry.lookup(BatchReadKind.pinImage, 'pin'), batchUrl);
+    });
+
+    test('is asked for again by an image shown after a rejoin', () async {
+      await library.removeGroup('group');
+      expectNoUrls();
+      library.restoreGroupAccess('group', startedAt: library.beginWrite());
+      server.photos['pin'] = servedPhoto('pin');
+      const fresh = 'https://images.test/pin.png?signature=fresh';
+      expect(await url(_original, 1), fresh);
+      expect(registry.lookup(BatchReadKind.pinImage, 'pin'), fresh);
+    });
+
+    test('is asked for again when only the batch knows it', () async {
+      await library.removePins(['pin']);
+      expect(await url(_original, _fullRenewal), batchUrl);
+      expect(registry.lookup(BatchReadKind.pinImage, 'pin'), batchUrl);
+    });
+
+    test('is asked for again by the next login', () async {
+      await library.removePins(['pin']);
+      container.updateOverrides(
+        imageUrlOverrides(
+          server,
+          container.read(accountDatabaseProvider),
+          refreshToken: 'two',
+        ),
+      );
+      final next = container.read(remoteImageSourcesProvider);
+      expect((await next.resolve(_original, attempt: 1))?.url, batchUrl);
     });
   });
 }

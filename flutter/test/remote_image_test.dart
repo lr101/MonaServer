@@ -677,7 +677,7 @@ void main() {
             imageUrl: bad,
           ),
       ],
-      onResult: registry.registerBatchResult,
+      onRequest: registry.expectBatchResult,
     );
     addTearDown(registry.dispose);
     addTearDown(batch.dispose);

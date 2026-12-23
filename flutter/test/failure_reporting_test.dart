@@ -11,7 +11,6 @@ import 'package:buff_lisa/data/diagnostics/failure_classifier.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
-import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -115,7 +114,6 @@ void main() {
       const BatchReadFailure(key, 502),
       const BatchReadFailure(key, 404),
       const BatchReadDisposedException(),
-      const PhotoRevokedException(),
       const ImageDownloadException(404),
       const PermissionDeniedException('no'),
       const LocationServiceDisabledException(),

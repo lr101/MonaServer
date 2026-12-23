@@ -47,17 +47,23 @@ owner coalesces concurrent requests, resolves at most 100 URLs per call, and
 publishes new URL metadata without changing decoded-image identity. Only two
 places put renewed URLs into the session registry: `PhotoLibrary` for photos and
 `batchReadCoalescerProvider` for batch results. Resolvers only read it, so a
-photo request that finishes late cannot restore the URLs of a removed pin. Its
-renewal ends with `PhotoRevokedException`, which `RemoteImageSources` treats as no
-image and never answers with a batch request. Detail
-history and accepted uploads update the same owner, so an older gallery
+photo request that finishes late cannot restore the URLs of a removed pin.
+
+The registry also knows which pins were removed. `pinRemoval` answers whether a
+pin was removed after a request started and has not come back; registering a URL
+for the pin brings it back. A batch result for a removed pin is not registered, a
+resolver returns no image without asking the batch, and a mounted display stops
+its attempts. A display that starts or retries after the removal asks the server
+again, because the server decides who may see the pin.
+
+Detail history and accepted uploads update the same owner, so an older gallery
 response cannot remove a newly accepted photo. Confirmed deletion or group
 access loss clears the affected persisted records and original/update URL
-registry entries. Group removal fences older pages, including previously
-unknown pins, so a late response cannot republish a departed group's photos.
-After a membership ends, open user galleries and that group's gallery reload,
-because pins of public groups stay visible to non-members. Gallery providers
-outlive their screens and refresh stale data when a profile is reopened.
+registry entries. Group removal fences older pages, including previously unknown
+pins, so a late response cannot republish a departed group's photos. After a
+membership ends, open user galleries and that group's gallery reload, because
+pins of public groups stay visible to non-members. Gallery providers outlive
+their screens and refresh stale data when a profile is reopened.
 
 `RemoteImageSources` is the only place that turns a reference and an attempt
 into a URL and a cache key. `remoteImageSourceProvider` is its only provider

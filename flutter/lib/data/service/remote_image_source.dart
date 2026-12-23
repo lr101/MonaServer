@@ -120,7 +120,15 @@ class RemoteImageSources {
       final renewed = attempt < 2
           ? null
           : registry.lookup(key.kind, key.id, renewedOnly: true);
-      url = renewed ?? await _renewPinUrl(image, key);
+      if (renewed != null) return _source(image, renewed, revision);
+      final removed = registry.pinRemoval(image.id);
+      try {
+        url = await _renewPinUrl(image, key, removed);
+      } catch (_) {
+        if (removed()) return null;
+        rethrow;
+      }
+      if (removed()) return null;
     } else {
       url = await _batchUrl(key);
     }
@@ -131,13 +139,15 @@ class RemoteImageSources {
   Future<String?> _renewPinUrl(
     RemoteImageReference image,
     BatchReadKey key,
+    bool Function() removed,
   ) async {
     final PinPhotoDto? photo;
     try {
       photo = await renewPhoto(image.photoId ?? image.id);
     } catch (error, stack) {
-      if (error is PhotoRevokedException) return null;
-      if (error is BatchReadDisposedException || image.photoId != null) {
+      if (removed() ||
+          error is BatchReadDisposedException ||
+          image.photoId != null) {
         rethrow;
       }
       try {
@@ -150,7 +160,9 @@ class RemoteImageSources {
     final url = key.kind == BatchReadKind.pinImageThumbnail
         ? photo?.imageThumbnail
         : photo?.image;
-    if (image.photoId != null || url != null && url.isNotEmpty) return url;
+    if (removed() || image.photoId != null || url != null && url.isNotEmpty) {
+      return url;
+    }
     return await _batchUrl(key);
   }
 

@@ -26,6 +26,7 @@ class ImageUrlServer extends ApiClient {
   int missingBatchStatus = 404;
   Completer<void>? resolveGate;
   Completer<void>? historyGate;
+  Completer<void>? batchGate;
 
   int get requests => resolved.length + batched.length + histories.length;
 
@@ -58,6 +59,7 @@ class ImageUrlServer extends ApiClient {
     if (path == '/api/v3/batch') {
       final items = (body! as BatchReadRequest).requests;
       batched.add([for (final i in items) '${i.kind.value}:${i.id}']);
+      await batchGate?.future;
       if (batchError case final error?) throw error;
       return _json({
         'results': [
@@ -93,11 +95,17 @@ class ImageUrlServer extends ApiClient {
   );
 }
 
-ProviderContainer imageUrlContainer(ImageUrlServer server) {
+ProviderContainer imageUrlContainer(
+  ImageUrlServer server, {
+  List<Override> overrides = const [],
+}) {
   final database = AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
   final container = ProviderContainer(
-    overrides: imageUrlOverrides(server, database, refreshToken: 'one'),
+    overrides: [
+      ...imageUrlOverrides(server, database, refreshToken: 'one'),
+      ...overrides,
+    ],
   );
   addTearDown(container.dispose);
   return container;

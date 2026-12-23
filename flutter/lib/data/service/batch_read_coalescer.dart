@@ -118,12 +118,20 @@ class SessionIdentity {
   String toString() => 'SessionIdentity(userId: $userId)';
 }
 
+typedef BatchResultHandler = void Function(BatchReadResult result);
+
+class _BatchRequest {
+  _BatchRequest(this.onResult);
+  final BatchResultHandler? onResult;
+  final completer = Completer<BatchReadResult>();
+}
+
 class BatchReadCoalescer {
   BatchReadCoalescer({
     required this._read,
     this.window = const Duration(milliseconds: 12),
     this.maxConcurrentBatches = 2,
-    this.onResult,
+    this.onRequest,
   });
 
   static const maxItemsPerRequest = 100;
@@ -131,12 +139,12 @@ class BatchReadCoalescer {
   final BatchReadTransport _read;
   final Duration window;
   final int maxConcurrentBatches;
-  final void Function(BatchReadKey key, BatchReadResult result)? onResult;
-  final Map<BatchReadKey, Completer<BatchReadResult>> _requests = {};
-  final Map<BatchReadKey, Completer<BatchReadResult>> _pending = {};
-  final Set<Completer<BatchReadResult>> _inFlight = {};
-  final Queue<List<MapEntry<BatchReadKey, Completer<BatchReadResult>>>>
-  _queuedChunks = Queue();
+  final BatchResultHandler Function(BatchReadKey key)? onRequest;
+  final Map<BatchReadKey, _BatchRequest> _requests = {};
+  final Map<BatchReadKey, _BatchRequest> _pending = {};
+  final Set<_BatchRequest> _inFlight = {};
+  final Queue<List<MapEntry<BatchReadKey, _BatchRequest>>> _queuedChunks =
+      Queue();
   Timer? _timer;
   int _activeBatches = 0;
   bool _disposed = false;
@@ -146,24 +154,24 @@ class BatchReadCoalescer {
       return Future<BatchReadResult>.error(const BatchReadDisposedException());
     }
     final existing = _requests[key];
-    if (existing != null) return existing.future;
+    if (existing != null) return existing.completer.future;
 
-    final completer = Completer<BatchReadResult>();
-    _requests[key] = completer;
-    _pending[key] = completer;
+    final request = _BatchRequest(onRequest?.call(key));
+    _requests[key] = request;
+    _pending[key] = request;
     _timer ??= Timer(window, _flush);
-    return completer.future;
+    return request.completer.future;
   }
 
   void _flush() {
     _timer = null;
     if (_disposed || _pending.isEmpty) return;
 
-    final batch = Map<BatchReadKey, Completer<BatchReadResult>>.from(_pending);
+    final batch = Map<BatchReadKey, _BatchRequest>.from(_pending);
     _pending.clear();
     _inFlight.addAll(batch.values);
     final entries = batch.entries.toList(growable: false);
-    final chunks = <List<MapEntry<BatchReadKey, Completer<BatchReadResult>>>>[];
+    final chunks = <List<MapEntry<BatchReadKey, _BatchRequest>>>[];
     for (var index = 0; index < entries.length; index += maxItemsPerRequest) {
       chunks.add(
         entries.sublist(
@@ -187,7 +195,7 @@ class BatchReadCoalescer {
   }
 
   Future<void> _readChunk(
-    List<MapEntry<BatchReadKey, Completer<BatchReadResult>>> chunk,
+    List<MapEntry<BatchReadKey, _BatchRequest>> chunk,
   ) async {
     try {
       final results = await _read([
@@ -207,12 +215,14 @@ class BatchReadCoalescer {
             const FormatException('The batch response lacks an item'),
             StackTrace.current,
           );
-          entry.value.completeError(BatchReadFailure(entry.key, 502));
+          entry.value.completer.completeError(BatchReadFailure(entry.key, 502));
         } else if (result.status >= 200 && result.status < 300) {
-          onResult?.call(entry.key, result);
-          entry.value.complete(result);
+          entry.value.onResult?.call(result);
+          entry.value.completer.complete(result);
         } else {
-          entry.value.completeError(BatchReadFailure(entry.key, result.status));
+          entry.value.completer.completeError(
+            BatchReadFailure(entry.key, result.status),
+          );
         }
         if (identical(_requests[entry.key], entry.value)) {
           _requests.remove(entry.key);
@@ -221,7 +231,7 @@ class BatchReadCoalescer {
     } catch (error, stackTrace) {
       if (!_disposed) {
         for (final entry in chunk) {
-          entry.value.completeError(error, stackTrace);
+          entry.value.completer.completeError(error, stackTrace);
           if (identical(_requests[entry.key], entry.value)) {
             _requests.remove(entry.key);
           }
@@ -240,8 +250,10 @@ class BatchReadCoalescer {
     _timer?.cancel();
     _timer = null;
     const error = BatchReadDisposedException();
-    for (final completer in [..._pending.values, ..._inFlight]) {
-      if (!completer.isCompleted) completer.completeError(error);
+    for (final request in [..._pending.values, ..._inFlight]) {
+      if (!request.completer.isCompleted) {
+        request.completer.completeError(error);
+      }
     }
     _pending.clear();
     _queuedChunks.clear();
@@ -372,6 +384,7 @@ class SuppliedImageUrlRegistry {
   final Duration expiryMargin;
   final DateTime Function() _now;
   final LinkedHashMap<BatchReadKey, _SuppliedImageUrl> _urls = LinkedHashMap();
+  final Map<String, Object> _removals = {};
 
   final _changes = StreamController<BatchReadKey>.broadcast();
   final Map<String, Set<void Function(BatchReadKey)>> _idListeners = {};
@@ -418,6 +431,7 @@ class SuppliedImageUrlRegistry {
     bool renewed = false,
   }) {
     final key = BatchReadKey(kind, id);
+    _removals.remove(_pinIdOf(key));
     if (url == null || url.isEmpty) {
       _urls.remove(key);
       return;
@@ -466,8 +480,28 @@ class SuppliedImageUrlRegistry {
     }
   }
 
-  void registerBatchResult(BatchReadKey key, BatchReadResult result) =>
+  BatchResultHandler expectBatchResult(BatchReadKey key) {
+    final pinId = _pinIdOf(key);
+    final removed = pinId == null ? null : pinRemoval(pinId);
+    return (result) {
+      if (removed?.call() ?? false) return;
       register(key.kind, key.id, result.imageUrl, notify: false, renewed: true);
+    };
+  }
+
+  bool Function() pinRemoval(String pinId) {
+    final before = _removals[pinId];
+    return () {
+      final latest = _removals[pinId];
+      return latest != null && !identical(latest, before);
+    };
+  }
+
+  String? _pinIdOf(BatchReadKey key) => switch (key.kind) {
+    BatchReadKind.pinImage || BatchReadKind.pinImageThumbnail =>
+      key.id.startsWith('photo:') ? key.id.split(':')[1] : key.id,
+    _ => null,
+  };
 
   String? lookup(BatchReadKind kind, String id, {bool renewedOnly = false}) {
     final key = BatchReadKey(kind, id);
@@ -487,15 +521,10 @@ class SuppliedImageUrlRegistry {
   void invalidatePinPhotos(Iterable<String> pinIds) {
     final ids = pinIds.toSet();
     if (ids.isEmpty) return;
-    _urls.removeWhere((key, _) {
-      if (key.kind != BatchReadKind.pinImage &&
-          key.kind != BatchReadKind.pinImageThumbnail) {
-        return false;
-      }
-      return ids.any(
-        (pinId) => key.id == pinId || key.id.startsWith('photo:$pinId:'),
-      );
-    });
+    for (final id in ids) {
+      _removals[id] = Object();
+    }
+    _urls.removeWhere((key, _) => ids.contains(_pinIdOf(key)));
   }
 }
 
@@ -512,7 +541,7 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
       }
       return transport.call(items);
     },
-    onResult: suppliedUrls.registerBatchResult,
+    onRequest: suppliedUrls.expectBatchResult,
   );
   ref.onDispose(coalescer.dispose);
   return coalescer;

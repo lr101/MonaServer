@@ -62,7 +62,7 @@ void main() {
                     imageUrl: _bad,
                   ),
               ],
-              onResult: registry.registerBatchResult,
+              onRequest: registry.expectBatchResult,
             );
             addTearDown(batch.dispose);
             for (final id in ['pin', 'photo:pin:pin']) {
@@ -126,12 +126,10 @@ void main() {
               findsOneWidget,
             );
             expect(registry.lookup(BatchReadKind.pinImage, 'pin'), isNull);
-            if (known) {
-              expect(
-                registry.lookup(BatchReadKind.pinImage, 'photo:pin:pin'),
-                isNull,
-              );
-            }
+            expect(
+              registry.lookup(BatchReadKind.pinImage, 'photo:pin:pin'),
+              isNull,
+            );
             await tester.pumpWidget(const SizedBox.shrink());
             await tester.pump(const Duration(seconds: 30));
           },

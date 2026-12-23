@@ -408,6 +408,7 @@ class _RemoteImageStage extends ConsumerStatefulWidget {
 
 class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   late int _attempt = widget.initialAttempt;
+  late bool Function() _removed;
   bool _scheduled = false;
   bool _reportedReady = false;
   bool _reportedFailed = false;
@@ -418,6 +419,19 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   String? _activeCacheKey;
   RemoteImageSource? _displayedSource;
   Timer? _retryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _removed = _watchRemoval();
+  }
+
+  bool Function() _watchRemoval() {
+    final image = widget.image.image;
+    return image.kind == RemoteImageKind.pin
+        ? ref.read(suppliedImageUrlRegistryProvider).pinRemoval(image.id)
+        : () => false;
+  }
 
   @override
   void dispose() {
@@ -443,6 +457,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         _activeCacheKey = null;
       }
       _attempt = widget.initialAttempt;
+      _removed = _watchRemoval();
       _scheduled = _reportedReady = _reportedFailed = false;
       _generation++;
     }
@@ -483,7 +498,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     int? cacheWidth,
     bool backoff = false,
   }) {
-    if (_attempt + widget.step <= 3) {
+    if (!_removed() && _attempt + widget.step <= 3) {
       if (!_scheduled) {
         _scheduled = true;
         final generation = _generation;

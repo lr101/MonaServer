@@ -720,7 +720,7 @@ class _ViewImageState extends ConsumerState<ViewImage> {
       }
       return response.bodyBytes;
     } catch (_) {
-      for (final photoId in {photo?.id, if (isOriginal) null}) {
+      for (final photoId in {if (isOriginal) null, photo?.id ?? pinId}) {
         sources.invalidate(
           RemoteImageReference(
             kind: RemoteImageKind.pin,
