@@ -157,8 +157,7 @@ class BootstrapSyncApi {
 /// from firing redundant per-resource REST calls while bootstrap is in flight
 /// or immediately after it finishes.
 class BootstrapSeedCache {
-  BootstrapSeedCache({SharedPreferences? sharedPreferences})
-    : _sharedPreferences = sharedPreferences;
+  BootstrapSeedCache({this._sharedPreferences});
 
   static String _achievementsStorageKey(String userId) =>
       'bootstrap_achievements_v1_$userId';
@@ -211,8 +210,8 @@ class BootstrapSeedCache {
       );
       _achievements = list;
       persistAchievements(userId, list);
-    } else if (_achievements == null) {
-      _achievements = _readPersistedAchievements(userId);
+    } else {
+      _achievements ??= _readPersistedAchievements(userId);
     }
     _syncedGroupIds
       ..clear()
@@ -280,7 +279,7 @@ class BootstrapSeedCache {
     if (!_syncedGroupIds.remove(groupId)) return null;
     final custom = _groupPinDesigns.remove(groupId);
     if (custom != null) return custom;
-    return GroupPinDesignCatalogDto(revision: 1, designs: const []);
+    return GroupPinDesignCatalogDto(revision: 1);
   }
 
   void updateGroupPinDesignCatalog(

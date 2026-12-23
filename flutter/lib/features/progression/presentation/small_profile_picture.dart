@@ -105,11 +105,10 @@ class SmallProfilePicture extends ConsumerWidget {
 class UserXpAvatarIndicator extends StatelessWidget {
   const UserXpAvatarIndicator({
     super.key,
-    required XpLevelProgress progress,
+    required XpLevelProgress this.progress,
     required this.avatar,
     this.radius = 17,
-  }) : progress = progress,
-       level = null,
+  }) : level = null,
        fraction = null;
 
   const UserXpAvatarIndicator.public({

@@ -33,7 +33,7 @@ final class UserGroupServiceProvider
   UserGroupService create() => UserGroupService();
 }
 
-String _$userGroupServiceHash() => r'26566247eb36b0b0c16dc0aac26e0c8010fe113b';
+String _$userGroupServiceHash() => r'3ee15eb48daef48efcc03b484fb5f8b5f66c480d';
 
 abstract class _$UserGroupService extends $StreamNotifier<List<GroupEntity>> {
   Stream<List<GroupEntity>> build();

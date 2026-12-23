@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:js_interop';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -77,7 +76,7 @@ class _WebTileRequestQueue {
   bool _disposed = false;
 
   Future<Uint8List?> fetch(String url, Future<void>? cancelLoading) {
-    if (_disposed) return Future<Uint8List?>.value(null);
+    if (_disposed) return Future<Uint8List?>.value();
     final completer = Completer<Uint8List?>();
     final request = _QueuedTileRequest(
       url: url,

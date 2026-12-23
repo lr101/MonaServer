@@ -444,7 +444,7 @@ class PhotoLibrary {
       if (!_isTransientGalleryFailure(error) || _closed) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (_closed) rethrow;
-      return fetchPage(scope, cursor);
+      return await fetchPage(scope, cursor);
     }
   }
 

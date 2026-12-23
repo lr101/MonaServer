@@ -26,7 +26,7 @@ PinEntity _pin(
   pinId: id,
   latitude: lat,
   longitude: lng,
-  creationDate: DateTime.utc(2026, 1, 1),
+  creationDate: DateTime.utc(2026),
   creator: 'user-1',
   groupId: groupId,
   isGone: isGone,
@@ -115,7 +115,7 @@ void main() {
           _pin('b', 48.1375, 11.5765),
           _pin('c', 48.1500, 11.5900),
         ];
-        final index = PinClusterIndex.build(pins, minZoom: 2, maxZoom: 18);
+        final index = PinClusterIndex.build(pins);
 
         expect(index.pins.length, 3);
         expect(index.distinctGroupIds, ['group-1']);
@@ -157,7 +157,7 @@ void main() {
           _pin('a', 48.137154, 11.576124),
           _pin('b', 48.137155, 11.576125),
         ];
-        final index = PinClusterIndex.build(pins, minZoom: 2, maxZoom: 18);
+        final index = PinClusterIndex.build(pins);
         final idxA = index.indexOfPinId('a');
         final entryIdx = index.entryIndexForPin(18, idxA);
         expect(entryIdx, 0);
@@ -207,7 +207,7 @@ void main() {
         _pin('c1', 48.1400, 11.5800),
         _pin('c2', 48.14001, 11.58001),
       ];
-      final index = PinClusterIndex.build(pins, minZoom: 2, maxZoom: 18);
+      final index = PinClusterIndex.build(pins);
 
       final soloScreen = camera.latLngToScreenOffset(
         const LatLng(48.137154, 11.576124),
@@ -257,7 +257,7 @@ void main() {
           _pin('c1', 48.1410, 11.5820),
           _pin('c2', 48.14101, 11.58201),
         ];
-        final index = PinClusterIndex.build(pins, minZoom: 2, maxZoom: 18);
+        final index = PinClusterIndex.build(pins);
         PinEntity? tappedPin;
         List<PinEntity>? tappedCluster;
 
@@ -330,13 +330,13 @@ void main() {
         presignedUrlExpiresAt(
           'https://cdn.example.com/a.jpg?X-Amz-Date=20261221T120000Z&X-Amz-Expires=3600&X-Amz-Signature=abc',
         ),
-        DateTime.utc(2026, 12, 21, 13, 0, 0),
+        DateTime.utc(2026, 12, 21, 13),
       );
       expect(
         presignedUrlExpiresAt(
           'https://cdn.example.com/a.jpg?x-amz-date=20261221T120000Z&x-amz-expires=60#frag',
         ),
-        DateTime.utc(2026, 12, 21, 12, 1, 0),
+        DateTime.utc(2026, 12, 21, 12, 1),
       );
       expect(
         presignedUrlExpiresAt(

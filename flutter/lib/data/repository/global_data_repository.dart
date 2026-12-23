@@ -17,7 +17,7 @@ abstract class ISecureStorage {
 class SecureStorage implements ISecureStorage {
   const SecureStorage();
 
-  final _storage = const FlutterSecureStorage();
+  static const _storage = FlutterSecureStorage();
 
   @override
   Future<void> write({required String key, required String value}) async {

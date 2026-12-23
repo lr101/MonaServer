@@ -411,7 +411,7 @@ void main() {
         () => _CallbackClient((request) async {
           if (request.url.path.contains('refresh')) {
             refreshStarted.complete();
-            return refreshResult.future;
+            return await refreshResult.future;
           }
           protectedRequests++;
           return _response(200);
@@ -504,7 +504,6 @@ void main() {
       final client = createRetryingAuthClient(
         inner: requests,
         tokenManager: tokenManager,
-        rateLimitDelay: Duration.zero,
       );
       addTearDown(client.close);
       addTearDown(tokenManager.dispose);
@@ -533,7 +532,6 @@ void main() {
     final client = createRetryingAuthClient(
       inner: requests,
       tokenManager: tokenManager,
-      rateLimitDelay: Duration.zero,
     );
     addTearDown(client.close);
 
@@ -563,7 +561,6 @@ void main() {
     final client = createRetryingAuthClient(
       inner: requests,
       tokenManager: tokenManager,
-      rateLimitDelay: Duration.zero,
     );
     addTearDown(client.close);
 
@@ -593,7 +590,6 @@ void main() {
         ensureToken: () async {},
         getToken: () => '',
         maxConcurrentRequests: 2,
-        rateLimitDelay: Duration.zero,
       );
       addTearDown(client.close);
 
@@ -613,11 +609,8 @@ void main() {
     final tokenManager = AccessTokenManager(
       refreshAccessToken: () => Future<String?>.value('token'),
     );
-    final resources =
-        OpenApiClientFactory(
-          httpClientFactory: () => inner,
-          rateLimitDelay: Duration.zero,
-        ).create(
+    final resources = OpenApiClientFactory(httpClientFactory: () => inner)
+        .create(
           basePath: 'https://example.test',
           authentication: HttpBearerAuth(),
           tokenManager: tokenManager,
@@ -628,37 +621,42 @@ void main() {
     expect(inner.closed, isTrue);
   });
 
-  test('valid cached JWT access token skips cold-start refresh until near expiry', () async {
-    final now = DateTime.utc(2026, 12, 22, 12, 0, 0);
-    final expSeconds =
-        now.add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000;
-    final payload = base64Url.encode(utf8.encode('{"exp":$expSeconds}')).replaceAll('=', '');
-    final validJwt = 'eyJhbGciOiJIUzI1NiJ9.$payload.sig';
+  test(
+    'valid cached JWT access token skips cold-start refresh until near expiry',
+    () async {
+      final now = DateTime.utc(2026, 12, 22, 12);
+      final expSeconds =
+          now.add(const Duration(minutes: 10)).millisecondsSinceEpoch ~/ 1000;
+      final payload = base64Url
+          .encode(utf8.encode('{"exp":$expSeconds}'))
+          .replaceAll('=', '');
+      final validJwt = 'eyJhbGciOiJIUzI1NiJ9.$payload.sig';
 
-    var refreshes = 0;
-    var currentTime = now;
-    final manager = AccessTokenManager(
-      initialAccessToken: validJwt,
-      now: () => currentTime,
-      refreshAccessToken: () async {
-        refreshes++;
-        return 'renewed-token';
-      },
-    );
-    addTearDown(manager.dispose);
+      var refreshes = 0;
+      var currentTime = now;
+      final manager = AccessTokenManager(
+        initialAccessToken: validJwt,
+        now: () => currentTime,
+        refreshAccessToken: () async {
+          refreshes++;
+          return 'renewed-token';
+        },
+      );
+      addTearDown(manager.dispose);
 
-    expect(manager.needsRefresh, isFalse);
-    await manager.refresh();
-    expect(refreshes, 0);
-    expect(manager.accessToken, validJwt);
+      expect(manager.needsRefresh, isFalse);
+      await manager.refresh();
+      expect(refreshes, 0);
+      expect(manager.accessToken, validJwt);
 
-    // Within 30s of expiry, refresh runs automatically.
-    currentTime = now.add(const Duration(minutes: 9, seconds: 45));
-    expect(manager.needsRefresh, isTrue);
-    await manager.refresh();
-    expect(refreshes, 1);
-    expect(manager.accessToken, 'renewed-token');
-  });
+      // Within 30s of expiry, refresh runs automatically.
+      currentTime = now.add(const Duration(minutes: 9, seconds: 45));
+      expect(manager.needsRefresh, isTrue);
+      await manager.refresh();
+      expect(refreshes, 1);
+      expect(manager.accessToken, 'renewed-token');
+    },
+  );
 }
 
 class _RecordingClient extends http.BaseClient {
@@ -698,10 +696,7 @@ OpenApiClientResources _resources(
   AccessTokenManager manager,
   http.Client inner,
 ) {
-  return OpenApiClientFactory(
-    httpClientFactory: () => inner,
-    rateLimitDelay: Duration.zero,
-  ).create(
+  return OpenApiClientFactory(httpClientFactory: () => inner).create(
     basePath: 'https://example.test',
     authentication: HttpBearerAuth(),
     tokenManager: manager,

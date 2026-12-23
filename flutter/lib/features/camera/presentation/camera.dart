@@ -13,7 +13,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mutex/mutex.dart';
@@ -175,7 +174,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
-    final galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
+    const galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
     final retryButton = onRetry == null
         ? null
         : SizedBox(
@@ -202,7 +201,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
           ? FilledButton.icon(
               onPressed: uploadFileImage,
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(galleryLabel),
+              label: const Text(galleryLabel),
             )
           : OutlinedButton.icon(
               onPressed: uploadFileImage,
@@ -211,7 +210,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                 side: BorderSide(color: colors.outline),
               ),
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(galleryLabel),
+              label: const Text(galleryLabel),
             ),
     );
     return _cameraDiscoveryStatus(
@@ -474,11 +473,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                                 child: Center(
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      controlRail,
-                                      if (groupSelector case final selector?)
-                                        selector,
-                                    ],
+                                    children: [controlRail, ?groupSelector],
                                   ),
                                 ),
                               ),
@@ -494,7 +489,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                 Expanded(child: previewLayer),
                 const SizedBox(height: 12),
                 controlRail,
-                if (groupSelector case final selector?) selector,
+                ?groupSelector,
                 const SizedBox(height: 5),
               ],
             );

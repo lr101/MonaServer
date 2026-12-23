@@ -502,8 +502,9 @@ void main() {
       if (find
           .descendant(of: variant('full'), matching: find.byType(RawImage))
           .evaluate()
-          .isNotEmpty)
+          .isNotEmpty) {
         break;
+      }
     }
     await tester.pump();
     await tester.pump();

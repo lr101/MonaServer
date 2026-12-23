@@ -138,7 +138,7 @@ class _GroupSearchState extends ConsumerState<GroupSearch> {
       // object storage is unavailable, and let visible rows resolve through
       // the normal cache-aware image path instead.
       if (!mounted) return null;
-      return _requestPage(api, pageKey, withImages: false);
+      return await _requestPage(api, pageKey, withImages: false);
     }
   }
 

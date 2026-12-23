@@ -95,10 +95,10 @@ class _SelectLocationState extends ConsumerState<SelectLocation> {
                                 InteractiveFlag.drag,
                           ),
                         ),
-                        children: [
-                          const CurrentLocationLayer(),
+                        children: const [
+                          CurrentLocationLayer(),
                           CustomTileLayer(),
-                          const OsmCopyright(),
+                          OsmCopyright(),
                         ],
                       ),
                     ),

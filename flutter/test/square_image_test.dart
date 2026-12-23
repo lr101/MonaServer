@@ -98,8 +98,12 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 200));
       if (find.byType(RawImage).evaluate().isNotEmpty ||
-          find.byIcon(Icons.image_not_supported_outlined).evaluate().isNotEmpty)
+          find
+              .byIcon(Icons.image_not_supported_outlined)
+              .evaluate()
+              .isNotEmpty) {
         break;
+      }
     }
     await tester.pump(const Duration(seconds: 11));
   }

@@ -3,8 +3,8 @@ import 'package:buff_lisa/data/service/view_service.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 List<String> reorderGroupIds(
   List<String> orderedIds,
@@ -504,7 +504,6 @@ class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
                 const SizedBox(height: 14),
               ],
               Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
                     child: Column(

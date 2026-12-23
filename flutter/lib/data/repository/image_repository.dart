@@ -598,7 +598,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
       ..where(db.imageEntities.type.equalsValue(type))
       ..addColumns([count]);
     final result = await query.getSingleOrNull();
-    return result?.read(count) ?? 0;
+    return await result?.read(count) ?? 0;
   }
 
   @override
@@ -729,7 +729,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (activeRequest != null &&
         !activeRequest.isCancelled &&
         activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
+      return await _joinActiveRequest(
         id,
         cacheKey,
         activeRequest,
@@ -749,7 +749,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
         if (_disposed) return null;
         final bytes = _readMemoryBytes(id)!;
         if (cachedImage.ttl.isAfter(now)) return bytes;
-        return _fetchWithDedup(
+        return await _fetchWithDedup(
           id,
           keepAlive,
           fallback: bytes,
@@ -764,7 +764,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
         await _touch(cachedImage, keepAlive: keepAlive);
         final suppliedUrl = getSuppliedImageUrl?.call(id);
         if (suppliedUrl == null || suppliedUrl.isEmpty) return null;
-        return _fetchWithDedup(
+        return await _fetchWithDedup(
           id,
           keepAlive,
           imageUrl: suppliedUrl,
@@ -775,7 +775,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
       }
     }
 
-    return _fetchWithDedup(
+    return await _fetchWithDedup(
       id,
       keepAlive,
       imageUrl: getSuppliedImageUrl?.call(id),
@@ -800,7 +800,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (activeRequest != null &&
         !activeRequest.isCancelled &&
         activeRequest.contentVersion == contentVersion) {
-      return _joinActiveRequest(
+      return await _joinActiveRequest(
         id,
         cacheKey,
         activeRequest,
@@ -857,7 +857,11 @@ class ImageRepository extends CacheImpl<ImageEntity>
       if (image != null) return image;
     }
 
-    return _fetchAndCacheFromEndpoint(id, requestState, fallback: fallback);
+    return await _fetchAndCacheFromEndpoint(
+      id,
+      requestState,
+      fallback: fallback,
+    );
   }
 
   Future<Uint8List?> _fetchAndCacheFromUrl(

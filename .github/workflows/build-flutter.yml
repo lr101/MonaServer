@@ -107,24 +107,14 @@ jobs:
             --exclude=test \
             api "$generated_api"
 
-      - name: Install dependencies
-        run: |
-          cd flutter
-          flutter pub get
-          cd api
-          flutter pub get
-
       - name: Analyze Dart code
-        working-directory: flutter
-        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+        run: mise run flutter-analyze
 
       - name: Test Flutter app
-        working-directory: flutter
-        run: flutter test --no-pub
+        run: mise run flutter-test
 
       - name: Test generated Dart API client
-        working-directory: flutter/api
-        run: flutter test --no-pub
+        run: mise run flutter-api-test
 
   build-web:
     # Keep Chromium system dependencies on a fixed Ubuntu LTS image.

@@ -43,9 +43,7 @@ void main() {
   ]) {
     test('rejects invalid API origin ${host ?? "missing"}', () {
       expect(
-        () => AppConfiguration.fromEnvironment({
-          if (host != null) 'API_HOST': host,
-        }),
+        () => AppConfiguration.fromEnvironment({'API_HOST': ?host}),
         throwsA(isA<AppConfigurationException>()),
       );
     });

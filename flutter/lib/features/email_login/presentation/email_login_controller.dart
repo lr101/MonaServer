@@ -530,7 +530,12 @@ final class EmailLoginController {
           );
           return _state;
         }
-        return _admitPending(exchange, session, session.generation, operation);
+        return await _admitPending(
+          exchange,
+          session,
+          session.generation,
+          operation,
+        );
       case EmailLinkExchangeStatus.invalid:
         _clearPending();
         _emit(

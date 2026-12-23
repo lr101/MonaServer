@@ -99,8 +99,9 @@ void main() {
                 when value.any((entry) => entry.entryId == 'photo-update')) {
               if (!profileUpdate.isCompleted) profileUpdate.complete(value);
             } else if (next case AsyncError<List<PinEntity>>(:final error)) {
-              if (!profileUpdate.isCompleted)
+              if (!profileUpdate.isCompleted) {
                 profileUpdate.completeError(error);
+              }
             }
           },
         );

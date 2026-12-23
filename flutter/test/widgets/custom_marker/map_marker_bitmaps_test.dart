@@ -199,7 +199,7 @@ void main() {
       final actual = _renderPainter(canvasSize, (canvas) {
         MapMarkerBitmaps.paintBubble(
           canvas,
-          center: Offset(
+          center: const Offset(
             margin + clusterBubbleHitSize / 2,
             margin + clusterBubbleHitSize / 2,
           ),

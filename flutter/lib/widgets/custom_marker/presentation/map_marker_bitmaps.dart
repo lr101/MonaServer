@@ -295,7 +295,6 @@ void paintMapPin(
       image: image,
       fit: BoxFit.cover,
       colorFilter: colorFilter,
-      filterQuality: FilterQuality.medium,
     );
   } else {
     final center = Offset(width / 2, height / 2);
@@ -309,7 +308,6 @@ void paintMapPin(
       image: image,
       fit: BoxFit.cover,
       colorFilter: colorFilter,
-      filterQuality: FilterQuality.medium,
     );
   }
   canvas.restore();

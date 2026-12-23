@@ -18,7 +18,7 @@ final groupPinDesignCatalogProvider =
       }
       final seeded = seedCache.consumeGroupPinDesignCatalog(groupId);
       if (seeded != null) return seeded;
-      return ref
+      return await ref
           .watch(groupPinDesignsApiProvider)
           .getGroupPinDesignCatalog(groupId);
     });

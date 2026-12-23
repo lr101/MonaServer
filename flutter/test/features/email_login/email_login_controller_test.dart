@@ -472,7 +472,7 @@ class _FakeExchangePort implements EmailLinkExchangePort {
   Future<EmailLinkExchangeResult> exchange(EmailLinkToken token) async {
     calls++;
     tokens.add(token);
-    if (pending != null) return pending!.future;
+    if (pending != null) return await pending!.future;
     return result;
   }
 }
@@ -503,7 +503,7 @@ class _FakeAdmissionPort implements EmailLoginAdmissionPort {
       exchange: exchange,
       expectedGeneration: expectedGeneration,
     ));
-    if (pendingAdmission != null) return pendingAdmission!.future;
+    if (pendingAdmission != null) return await pendingAdmission!.future;
     return admissionResult;
   }
 

@@ -11,8 +11,8 @@ import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/group_filter.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 /// Split-corner game HUD overlaid at the top of the map:
@@ -217,9 +217,10 @@ class _PlayerProgressionPill extends StatelessWidget {
                                       ),
                                       TweenAnimationBuilder<double>(
                                         tween: Tween<double>(
-                                          end: progress.fraction
-                                              .clamp(0.0, 1.0)
-                                              .toDouble(),
+                                          end: progress.fraction.clamp(
+                                            0.0,
+                                            1.0,
+                                          ),
                                         ),
                                         duration: reduceMotion
                                             ? Duration.zero
@@ -309,9 +310,7 @@ class _HudAvatarWithXpRing extends StatelessWidget {
         children: [
           if (xpProgress != null)
             TweenAnimationBuilder<double>(
-              tween: Tween<double>(
-                end: xpProgress!.fraction.clamp(0.0, 1.0).toDouble(),
-              ),
+              tween: Tween<double>(end: xpProgress!.fraction.clamp(0.0, 1.0)),
               duration: reduceMotion
                   ? Duration.zero
                   : const Duration(milliseconds: 450),

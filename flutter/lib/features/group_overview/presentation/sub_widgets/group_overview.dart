@@ -1,3 +1,4 @@
+import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
@@ -115,7 +116,6 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
         style: Theme.of(context).textTheme.titleLarge
             ?.copyWith(fontWeight: FontWeight.bold, fontSize: 20, height: 1.15),
       ),
-      hasBackButton: true,
       profileQuickViewBoxes: _buildQuickStats(members, pinCount),
       wideHeaderContext: _buildWideHeaderContext(context, group),
       wideStatsMaxWidth: 230,
@@ -419,11 +419,11 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     );
   }
 
-  Widget? _buildWideHeaderContext(BuildContext context, dynamic group) {
+  Widget? _buildWideHeaderContext(BuildContext context, GroupEntity? group) {
     if (group == null) return null;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final description = (group.description as String?)?.trim();
+    final description = group.description?.trim();
     final hasDescription = description != null && description.isNotEmpty;
     final isPublic = group.visibility == 0;
     return Column(

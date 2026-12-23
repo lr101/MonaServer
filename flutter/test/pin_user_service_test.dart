@@ -224,7 +224,7 @@ void main() {
         {},
         pinsByGroup: {
           'group': [
-            _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024, 1, 1)),
+            _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024)),
           ],
         },
       );
@@ -355,7 +355,7 @@ void main() {
       {},
       pinsByGroup: {
         'group': [
-          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024, 1, 1)),
+          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024)),
         ],
       },
     );
@@ -424,7 +424,7 @@ void main() {
       {},
       pinsByGroup: {
         'group': [
-          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024, 1, 1)),
+          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024)),
         ],
       },
     );
@@ -495,7 +495,6 @@ void main() {
             longitude: 0.0,
             creationUser: 'creator',
             groupId: 'group',
-            description: null,
           ),
         ],
       ),
@@ -792,8 +791,8 @@ class RecordingPinsApi extends PinsApi {
     requestedBeforeIds.add(beforeId);
     if (!requestStarted.isCompleted) requestStarted.complete();
     if (error != null) throw error!;
-    if (responseOverride != null) return responseOverride!();
-    if (pagedResponse != null) return pagedResponse!(page);
+    if (responseOverride != null) return await responseOverride!();
+    if (pagedResponse != null) return await pagedResponse!(page);
     return response ?? PinsSyncDto();
   }
 }

@@ -130,11 +130,11 @@ class SessionIdentity {
 /// its own cache policy, including negative and stale-value behavior.
 class BatchReadCoalescer {
   BatchReadCoalescer({
-    required BatchReadTransport read,
+    required this._read,
     this.window = const Duration(milliseconds: 12),
     this.maxConcurrentBatches = 2,
     this.onResult,
-  }) : _read = read;
+  });
 
   static const maxItemsPerRequest = 100;
 
@@ -152,8 +152,9 @@ class BatchReadCoalescer {
   bool _disposed = false;
 
   Future<BatchReadResult> readKey(BatchReadKey key) {
-    if (_disposed)
+    if (_disposed) {
       return Future<BatchReadResult>.error(const BatchReadDisposedException());
+    }
     final existing = _requests[key];
     if (existing != null) return existing.future;
 

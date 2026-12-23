@@ -3,8 +3,8 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _defaultExpandedHeight = 180;
 const double _avatarDimension = 88;
@@ -123,7 +123,7 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
             preferredSize: widget.bottom!.preferredSize,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: widget.bottom!,
+              child: widget.bottom,
             ),
           )
         : widget.bottom;
@@ -218,7 +218,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                               ),
                             ),
                             child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 SizedBox.square(
                                   dimension: _avatarDimension,
@@ -301,7 +300,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                             ),
                           )
                         : Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               SizedBox.square(
                                 dimension: _avatarDimension,
@@ -351,7 +349,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                               const SizedBox(width: 16),
                               Expanded(
                                 child: Align(
-                                  alignment: Alignment.center,
                                   child:
                                       widget.profileQuickViewBoxes ??
                                       const SizedBox.shrink(),

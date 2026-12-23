@@ -97,12 +97,10 @@ class PinClusterIndex {
     required this.maxZoom,
     required this.maxClusterRadius,
     required this.crs,
-    required List<_ZoomLevelData> levels,
-    required Map<String, int> pinIndexById,
+    required this._levels,
+    required this._pinIndexById,
     required List<String> distinctGroupIds,
-  }) : _levels = levels,
-       _pinIndexById = pinIndexById,
-       distinctGroupIds = List.unmodifiable(distinctGroupIds);
+  }) : distinctGroupIds = List.unmodifiable(distinctGroupIds);
 
   factory PinClusterIndex.build(
     Iterable<PinEntity> sourcePins, {
@@ -113,7 +111,7 @@ class PinClusterIndex {
   }) {
     final pins = <PinEntity>[];
     final pinIndexById = <String, int>{};
-    final groupIdSet = LinkedHashSet<String>();
+    final groupIdSet = <String>{};
     for (final pin in sourcePins) {
       if (!pin.latitude.isFinite || !pin.longitude.isFinite) continue;
       pinIndexById[pin.pinId] = pins.length;
@@ -246,7 +244,6 @@ class PinClusterIndex {
           pinStart: 0,
           pinLength: 0,
         ),
-        growable: false,
       );
 
       var flatCursor = 0;
@@ -329,9 +326,8 @@ class PinClusterIndex {
               onlySession: true,
             )
           : pins.first,
-      growable: false,
     );
-    final groupIdSet = LinkedHashSet<String>();
+    final groupIdSet = <String>{};
     for (var i = 0; i < pins.length; i++) {
       final prev = pins[i];
       final next = incomingById[prev.pinId];

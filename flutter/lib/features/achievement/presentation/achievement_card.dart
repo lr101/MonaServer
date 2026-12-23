@@ -264,7 +264,6 @@ class AchievementCard extends StatelessWidget {
               vertical: MediaQuery.sizeOf(context).width >= 820 ? 12 : 8,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
                   width: MediaQuery.sizeOf(context).width >= 820 ? 40 : 36,

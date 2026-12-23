@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';

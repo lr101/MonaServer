@@ -601,7 +601,7 @@ class _Fixture {
       await container.read(achievementsProvider.future);
     }
     // Keep providers used by mutations alive as a visible page would.
-    _subscriptions.addAll([groups, xp, if (achievements != null) achievements]);
+    _subscriptions.addAll([groups, xp, ?achievements]);
   }
 
   Future<void> waitForPinUpload() async {
@@ -623,7 +623,7 @@ class _Fixture {
       if (row?.lastError != null) return row;
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
-    return database.select(database.pendingPinCreates).getSingleOrNull();
+    return await database.select(database.pendingPinCreates).getSingleOrNull();
   }
 
   final _subscriptions = <ProviderSubscription<dynamic>>[];
@@ -710,7 +710,7 @@ class _Fixture {
       if (!mutationRequestStarted.isCompleted) {
         mutationRequestStarted.complete();
       }
-      if (pauseMutation) return mutationResponse.future;
+      if (pauseMutation) return await mutationResponse.future;
       return _mutationResponse(mutationStatus);
     }
     return http.Response('Not found', 404);

@@ -21,16 +21,15 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image_heade
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 import '../../support/finders.dart';
-
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -39,7 +38,7 @@ void main() {
     imageCache = PinImageTestCache()..install();
     PaintingBinding.instance.imageCache.clear();
   });
-  tearDown(() async => imageCache.dispose());
+  tearDown(() => imageCache.dispose());
   final pin = PinEntity(
     pinId: 'pin',
     latitude: 50.11,

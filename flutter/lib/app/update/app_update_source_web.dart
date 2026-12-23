@@ -55,5 +55,5 @@ class WebUpdateSource implements AppUpdateSource {
 AppUpdateSource? createAppUpdateSource() {
   final raw = web.window.getProperty<JSAny?>('__stickItAppUpdate'.toJS);
   if (raw.isUndefinedOrNull) return null;
-  return WebUpdateSource._(raw as _AppUpdateBridgeJs);
+  return WebUpdateSource._(raw! as _AppUpdateBridgeJs);
 }

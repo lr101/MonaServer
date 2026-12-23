@@ -16,13 +16,13 @@ import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_s
 import 'package:buff_lisa/widgets/custom_map_setup/presentation/custom_tile_layer.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/map_top_bar.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_location_marker/flutter_map_location_marker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart' hide Path;
+import 'package:material_ui/material_ui.dart';
 
 class _ClusterPreviewSelection {
   const _ClusterPreviewSelection({
@@ -403,7 +403,6 @@ class _MapHomeState extends ConsumerState<MapHome>
                                               imageUrl: selectedPin.photoUrl,
                                               blurhash:
                                                   selectedPin.imageBlurhash,
-                                              fit: BoxFit.cover,
                                               alignment: Alignment.center,
                                             ),
                                           ),
@@ -568,10 +567,10 @@ class _MapHomeState extends ConsumerState<MapHome>
           child: RepaintBoundary(
             child: Padding(
               padding: EdgeInsets.fromLTRB(16, hasDock ? 8 : 16, 16, 0),
-              child: Column(
+              child: const Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   MapTopBar(),
                   SizedBox(height: 8),
                   JoinGroupHintOverlay(),

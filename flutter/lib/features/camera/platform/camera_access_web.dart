@@ -5,8 +5,7 @@ import 'dart:js_interop_unsafe';
 import 'package:camera/camera.dart';
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camera_web/camera_web.dart';
-// camera_web has no public discovery hook. Keep this bridge isolated and pin
-// its version until upstream offers enumeration without opening every lens.
+// ignore: implementation_imports, camera_web has no public way to list cameras without opening each one
 import 'package:camera_web/src/types/camera_metadata.dart';
 import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
@@ -24,7 +23,7 @@ void _stopStream(web.MediaStream stream) {
 
 Future<List<CameraDescription>> discoverCameras() async {
   final plugin = CameraPlatform.instance;
-  if (plugin is! CameraPlugin) return availableCameras();
+  if (plugin is! CameraPlugin) return await availableCameras();
   if (!web.window.isSecureContext) {
     throw CameraException('cameraType', 'Camera access requires HTTPS.');
   }

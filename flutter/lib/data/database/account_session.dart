@@ -67,21 +67,21 @@ class SessionQueries extends QueryInterceptor {
     QueryExecutor executor,
     String statement,
     List<Object?> args,
-  ) async => _active ? executor.runInsert(statement, args) : 0;
+  ) async => _active ? await executor.runInsert(statement, args) : 0;
 
   @override
   Future<int> runUpdate(
     QueryExecutor executor,
     String statement,
     List<Object?> args,
-  ) async => _active ? executor.runUpdate(statement, args) : 0;
+  ) async => _active ? await executor.runUpdate(statement, args) : 0;
 
   @override
   Future<int> runDelete(
     QueryExecutor executor,
     String statement,
     List<Object?> args,
-  ) async => _active ? executor.runDelete(statement, args) : 0;
+  ) async => _active ? await executor.runDelete(statement, args) : 0;
 
   @override
   Future<void> runBatched(

@@ -222,7 +222,7 @@ class PendingPinUploader {
         // An access change can race an already-started cache write. Remove its
         // result before completing this operation; the accepted server post
         // stays on the server and is rediscovered after authorized rejoining.
-        final ids = {row.pinId, if (uploadedPinId != null) uploadedPinId};
+        final ids = {row.pinId, ?uploadedPinId};
         bool hasFreshState(String id) =>
             library.parent(id) != null ||
             (id == uploadedPinId &&

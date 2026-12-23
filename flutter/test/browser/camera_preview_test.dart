@@ -110,7 +110,7 @@ void main() {
         final picture = await controller.takePicture().timeout(
           const Duration(seconds: 10),
         );
-        return picture.readAsBytes().timeout(const Duration(seconds: 10));
+        return await picture.readAsBytes().timeout(const Duration(seconds: 10));
       });
       expect(bytes, isNotEmpty);
       await tester.pumpWidget(const SizedBox());

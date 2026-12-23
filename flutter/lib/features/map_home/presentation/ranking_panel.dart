@@ -136,12 +136,10 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     if (MediaQuery.disableAnimationsOf(context)) {
       _sheetController.jumpTo(size);
     } else {
-      unawaited(
-        _sheetController.animateTo(
-          size,
-          duration: navigationTransitionDuration,
-          curve: Curves.easeOutCubic,
-        ),
+      _sheetController.animateTo(
+        size,
+        duration: navigationTransitionDuration,
+        curve: Curves.easeOutCubic,
       );
     }
   }

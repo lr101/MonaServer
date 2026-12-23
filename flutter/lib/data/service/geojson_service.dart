@@ -1,6 +1,6 @@
 import 'package:buff_lisa/data/config/openapi_config.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:logger/logger.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 

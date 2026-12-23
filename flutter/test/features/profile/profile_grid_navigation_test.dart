@@ -43,8 +43,9 @@ void main() {
           final userId = ownProfile ? 'viewer' : 'alice';
           final photoId = kind == 'photo thumbnail' ? 'update-photo' : null;
           final gate = Completer<void>();
-          if (kind == 'loading')
+          if (kind == 'loading') {
             cache.gates['https://images.test/photo.png'] = gate;
+          }
           final sources = createTestImageSources();
           sources.registry.register(
             BatchReadKind.pinImageThumbnail,

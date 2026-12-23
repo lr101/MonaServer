@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -66,12 +64,10 @@ class _NavigationPagesState extends State<NavigationPages> {
     if (MediaQuery.disableAnimationsOf(context)) {
       _controller.jumpToPage(widget.selectedIndex);
     } else {
-      unawaited(
-        _controller.animateToPage(
-          widget.selectedIndex,
-          duration: navigationTransitionDuration,
-          curve: Curves.easeOutCubic,
-        ),
+      _controller.animateToPage(
+        widget.selectedIndex,
+        duration: navigationTransitionDuration,
+        curve: Curves.easeOutCubic,
       );
     }
   }

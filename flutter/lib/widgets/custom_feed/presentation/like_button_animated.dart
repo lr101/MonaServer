@@ -1,3 +1,4 @@
+// ignore_for_file: implementation_imports, like_button does not export its painters
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:like_button/src/painter/bubbles_painter.dart';

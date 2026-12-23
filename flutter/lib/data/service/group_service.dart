@@ -202,8 +202,9 @@ class UserGroupService extends _$UserGroupService {
     }
 
     if (!isCurrent()) return;
-    if (library != null)
+    if (library != null) {
       library.restoreGroupAccess(groupId, startedAt: writeStarted!);
+    }
     registerGroupImageUrls(ref, groupDto);
   }
 

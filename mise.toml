@@ -24,7 +24,7 @@ run = "go build -o bin/server ./cmd/server"
 description = "Analyze the Flutter app"
 depends = ["flutter-setup"]
 dir = "flutter"
-run = "flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings"
+run = "flutter analyze --no-pub"
 
 [tasks.flutter-setup]
 description = "Install Flutter dependencies when manifests or SDK pins change"

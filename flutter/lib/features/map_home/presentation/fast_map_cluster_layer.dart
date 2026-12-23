@@ -197,7 +197,6 @@ class FastMapClusterLayer extends ConsumerStatefulWidget {
     return camera.rotatePoint(
           camera.nonRotatedSize.center(Offset.zero),
           viewportPoint,
-          counterRotation: true,
         ) +
         offset;
   }

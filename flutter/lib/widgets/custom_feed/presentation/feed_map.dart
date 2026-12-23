@@ -133,7 +133,7 @@ class FeedMapState extends ConsumerState<FeedMap> {
                 ),
               ),
               children: [
-                CustomTileLayer(),
+                const CustomTileLayer(),
                 MarkerLayer(markers: [CustomMarkerWidget(pinDto: widget.item)]),
               ],
             ),

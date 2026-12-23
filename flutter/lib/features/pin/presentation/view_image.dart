@@ -1,13 +1,13 @@
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/map_home/presentation/selected_pin_card.dart';
-import 'package:buff_lisa/features/pin/presentation/pin_location_map.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
 import 'package:buff_lisa/features/pin/platform/pin_photo_saver.dart';
+import 'package:buff_lisa/features/pin/presentation/pin_location_map.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_history.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image.dart';
@@ -16,12 +16,12 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/pop_up_menu_feed.dart';
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 class ViewImage extends ConsumerStatefulWidget {
@@ -319,7 +319,7 @@ class _ViewImageState extends ConsumerState<ViewImage> {
                     ),
                   ),
                 if (currentPin.isGone)
-                  _DetailRow(
+                  const _DetailRow(
                     icon: Icons.info_outline_rounded,
                     label: 'Status',
                     value: 'Marked as gone',

@@ -35,7 +35,7 @@ class FeedCardThumbnail extends ConsumerWidget {
                 'viewImage',
                 pathParameters: {'id': item.pinId},
                 queryParameters: {
-                  if (item.photoId != null) 'photo': item.photoId!,
+                  if (item.photoId != null) 'photo': item.photoId,
                 },
               ),
               child: RemotePinImage(

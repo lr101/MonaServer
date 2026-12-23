@@ -1,3 +1,4 @@
+// ignore_for_file: avoid_catching_errors, connectivity_plus throws UnsupportedError on platforms it lacks
 import 'dart:async';
 
 import 'package:buff_lisa/core/sync/network_connectivity.dart';

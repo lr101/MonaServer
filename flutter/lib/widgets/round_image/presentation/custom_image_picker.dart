@@ -58,7 +58,7 @@ class CustomImagePicker {
   static Future<Uint8List?> autoCrop({required XFile? res}) async {
     if (res == null) return null;
     final Uint8List bytes = await res.readAsBytes();
-    return compute(_normalizePinImage, bytes);
+    return await compute(_normalizePinImage, bytes);
   }
 
   /// opens the input picker for selecting an image from the gallery

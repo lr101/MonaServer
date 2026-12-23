@@ -1,5 +1,5 @@
-import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/app/lifecycle/sync_lifecycle.dart';
+import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_scaffold.dart';
@@ -216,7 +216,7 @@ class _UserGroupsState extends ConsumerState<UserGroups> {
     _pagingController.cancel();
     _pagingController.value = PagingState(
       pages: [groups],
-      keys: [0],
+      keys: const [0],
       hasNextPage: false,
     );
   }
