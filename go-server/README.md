@@ -193,15 +193,7 @@ no longer exist. Their database tables are still present but unused, except
 ## API
 
 The source of truth is the OpenAPI spec at `../api/openapi.yaml`. Regenerate the
-Go API types and the runtime controller/model package with:
-
-```bash
-mise exec -- make gen-api
-OPENAPI_GENERATOR_JAR=/path/to/openapi-generator-cli-7.19.0.jar make gen-server
-```
-
-The second command also requires Java. Normal build, test, and run workflows
-need only the Go tools pinned in the repository `mise.toml`.
+code generated from it with `mise run generate`, which needs Java.
 
 The running server exposes the bundled specification at these paths:
 
@@ -224,7 +216,7 @@ Fine-grained guards cover group administrators, group members, and pin creators.
 ## Build
 
 ```bash
-make build                      # local binary -> bin/server
+mise run build                  # local binary -> bin/server
 docker build -t stick-it-go .   # multi-stage -> distroless static image
 ```
 

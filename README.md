@@ -59,12 +59,8 @@ JavaScript fallback into the same `build/web` directory, and the generated
 image copies that directory as a whole, so the server does not need brittle
 user-agent routing.
 
-The app uses the generated Dart client in `flutter/api/`. Regenerate it from the shared contract with:
-
-```bash
-cd flutter
-openapi-generator generate -i ../api/openapi.yaml -g dart -o ./api
-```
+`mise run generate` regenerates the Go API code, the SQL queries and the Dart
+client. It needs Java. CI fails when generated code does not match its source.
 
 The Codemagic Android workflow writes the app's `config`, restores the Firebase
 Android configuration, prepares release signing, builds an Android App Bundle,

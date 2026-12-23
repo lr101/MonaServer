@@ -6,9 +6,17 @@ oapi-codegen = "2.9.0"
 sqlc = "1.31.1"
 
 [tasks.test]
-description = "Run the Go server test suite"
+description = "Vet and test the Go server; database tests need TEST_DATABASE_URL"
 dir = "go-server"
-run = "go test ./..."
+run = ["go vet ./...", "go test -p 1 ./..."]
+
+[tasks.generate]
+description = "Regenerate API code, queries, the Dart client and Dart providers"
+run = "bash scripts/generate.sh"
+
+[tasks.check-generated]
+description = "Fail when generated code does not match its source"
+run = "bash scripts/checks/generated.sh"
 
 [tasks.run]
 description = "Run Go directly with the configured local database and object store"

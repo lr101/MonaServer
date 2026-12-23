@@ -38,14 +38,7 @@ Run these commands from the monorepo root:
 mise run flutter-setup
 ```
 
-3) Generate code (Drift, Riverpod)
-```
-# Generates all code
-cd flutter
-dart run build_runner build
-```
-
-4) Run the app
+3) Run the app
 ```
 # Android
 mise run flutter-run -- -d android
@@ -92,18 +85,6 @@ smoke-tests the image, and publishes the same image without rebuilding it.
 `mise run e2e` builds the web app, starts a disposable server and runs the
 Playwright tests. See [the local stack guide](../docs/AGENT_LOCAL_STACK.md).
 
-### Optional: API generator setup
-The shared OpenAPI contract lives at `../api/openapi.yaml` when these commands run from `flutter/`.
-```
-# Install the OpenAPI generator
-pip install openapi-generator-cli
-
-# Generate OpenAPI client
-flutter pub global activate openapi_generator_cli
-export PATH="$PATH":"$HOME/.pub-cache/bin"
-openapi-generator generate -i ../api/openapi.yaml -g dart -o ./api
-```
-
 ## Developer references
 
 ### Build Android APK
@@ -116,9 +97,9 @@ workflow. A Codemagic push webhook starts `flutter-android` for updates merged
 into `main`. Configure the Android keystore, Firebase, Google Play, and app
 configuration variables before enabling the webhook.
 
-### Generate API (summary)
-1. Activate openapi-generator: `flutter pub global activate openapi_generator_cli`
-2. Run from `flutter/`: `openapi-generator generate -i ../api/openapi.yaml -g dart -o ./api`
+### Generated code
+The Dart API client in `api/` and the `.g.dart` files come from `mise run generate`.
+CI fails when they do not match their sources.
 
 ## Troubleshooting
 
@@ -127,7 +108,7 @@ configuration variables before enabling the webhook.
   - Fix: In `ios/Podfile`, set `platform :ios, '15.0'` and ensure the `post_install` hook sets `IPHONEOS_DEPLOYMENT_TARGET` to `15.0` for all pods. Then run on macOS: `flutter clean && flutter pub get && cd ios && pod repo update && pod install`.
 
 - Code generation errors (Drift/Riverpod):
-  - Run: `dart run build_runner build`.
+  - Run: `mise run generate`.
 
 - Android build issues:
   - Run: `flutter clean && flutter pub get`.

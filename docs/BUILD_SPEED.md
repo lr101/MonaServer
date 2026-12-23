@@ -38,9 +38,8 @@ that tested image as a short-lived artifact. Publishing loads and pushes that
 same image, then the existing promotion job updates the channel tag. The
 standalone `flutter/docker/Dockerfile` still builds from source locally.
 
-The Dart regeneration check runs when API sources, the generated client, or its
-workflow change (and on manual dispatch). It uses checksum-verified OpenAPI
-Generator 7.9.0, matching `flutter/api/.openapi-generator/VERSION`.
+Both validation workflows regenerate their code and fail when the result differs
+from the commit.
 
 Go host tests cache modules and build output, keyed by `mise.toml` and `go.sum`.
 Docker has a separate compiled-package cache at `/root/.cache/go-build`; the composite cache action injects/extracts it because

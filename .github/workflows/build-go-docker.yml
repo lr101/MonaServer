@@ -8,6 +8,7 @@ on:
       - 'mise.toml'
       - '.github/actions/go-docker-cache/**'
       - '.github/scripts/**'
+      - 'scripts/**'
       - '.github/workflows/build-go-docker.yml'
       - '.github/workflows/publish-go-docker.yml'
   workflow_dispatch:
@@ -40,10 +41,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Go from mise.toml
+      - name: Install Go tools from mise.toml
         uses: jdx/mise-action@v5
         with:
-          install_args: go
+          install_args: go oapi-codegen sqlc
 
       - name: Cache Go modules and build output
         uses: actions/cache@v6
@@ -53,15 +54,25 @@ jobs:
             ~/.cache/go-build
           key: go-${{ runner.os }}-${{ hashFiles('mise.toml', 'go-server/go.sum') }}
 
-      - name: Go vet
-        working-directory: go-server
-        run: go vet ./...
+      - name: Set up Java for API generation
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
 
-      - name: Go test (unit + integration)
-        working-directory: go-server
+      - name: Cache pinned OpenAPI generator
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/openapi-generator
+          key: openapi-generator-${{ hashFiles('scripts/generate.sh') }}
+
+      - name: Check generated Go code
+        run: mise run check-generated go
+
+      - name: Vet and test
         env:
           TEST_DATABASE_URL: postgres://test:testpw@localhost:5432/monatest?sslmode=disable
-        run: go test -p 1 ./...
+        run: mise run test
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
