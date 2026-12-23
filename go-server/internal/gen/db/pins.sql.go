@@ -294,7 +294,11 @@ func (q *Queries) FindUsersWithNewPinsSinceLastActive(ctx context.Context) ([]Fi
 }
 
 const galleryPhotos = `-- name: GalleryPhotos :many
-SELECT pp.id, pp.pin_id, pp.contributor_id, pp.contributor_username, pp.image_key, pp.idempotency_key, pp.request_hash, pp.caption, pp.observed_at, pp.created_at, pp.is_original, pp.image_blurhash, p.id, p.creation_date, p.latitude, p.longitude, p.update_date, p.image, p.is_deleted, p.creator_id, p.group_id, p.state_province_id, p.description, p.is_gone, p.title, p.image_blurhash
+SELECT pp.id AS photo_id, pp.contributor_id, pp.contributor_username, pp.image_key,
+       pp.caption, pp.observed_at, pp.is_original, pp.image_blurhash AS photo_blurhash,
+       p.id AS pin_id, p.creation_date, p.latitude, p.longitude, p.update_date,
+       p.creator_id, p.group_id, p.description, p.is_gone, p.title,
+       p.image_blurhash AS pin_blurhash
 FROM pin_photos pp
 JOIN pins p ON p.id = pp.pin_id
 JOIN groups g ON g.id = p.group_id
@@ -322,10 +326,29 @@ type GalleryPhotosParams struct {
 }
 
 type GalleryPhotosRow struct {
-	PinPhoto PinPhoto `json:"pin_photo"`
-	Pin      Pin      `json:"pin"`
+	PhotoID             pgtype.UUID        `json:"photo_id"`
+	ContributorID       pgtype.UUID        `json:"contributor_id"`
+	ContributorUsername string             `json:"contributor_username"`
+	ImageKey            string             `json:"image_key"`
+	Caption             pgtype.Text        `json:"caption"`
+	ObservedAt          pgtype.Timestamptz `json:"observed_at"`
+	IsOriginal          bool               `json:"is_original"`
+	PhotoBlurhash       pgtype.Text        `json:"photo_blurhash"`
+	PinID               pgtype.UUID        `json:"pin_id"`
+	CreationDate        pgtype.Timestamptz `json:"creation_date"`
+	Latitude            pgtype.Float8      `json:"latitude"`
+	Longitude           pgtype.Float8      `json:"longitude"`
+	UpdateDate          pgtype.Timestamptz `json:"update_date"`
+	CreatorID           pgtype.UUID        `json:"creator_id"`
+	GroupID             pgtype.UUID        `json:"group_id"`
+	Description         pgtype.Text        `json:"description"`
+	IsGone              bool               `json:"is_gone"`
+	Title               pgtype.Text        `json:"title"`
+	PinBlurhash         pgtype.Text        `json:"pin_blurhash"`
 }
 
+// List the needed columns: databases from the former Spring server can lack
+// unused legacy columns such as pins.image.
 func (q *Queries) GalleryPhotos(ctx context.Context, arg GalleryPhotosParams) ([]GalleryPhotosRow, error) {
 	rows, err := q.db.Query(ctx, galleryPhotos,
 		arg.CallerID,
@@ -344,32 +367,25 @@ func (q *Queries) GalleryPhotos(ctx context.Context, arg GalleryPhotosParams) ([
 	for rows.Next() {
 		var i GalleryPhotosRow
 		if err := rows.Scan(
-			&i.PinPhoto.ID,
-			&i.PinPhoto.PinID,
-			&i.PinPhoto.ContributorID,
-			&i.PinPhoto.ContributorUsername,
-			&i.PinPhoto.ImageKey,
-			&i.PinPhoto.IdempotencyKey,
-			&i.PinPhoto.RequestHash,
-			&i.PinPhoto.Caption,
-			&i.PinPhoto.ObservedAt,
-			&i.PinPhoto.CreatedAt,
-			&i.PinPhoto.IsOriginal,
-			&i.PinPhoto.ImageBlurhash,
-			&i.Pin.ID,
-			&i.Pin.CreationDate,
-			&i.Pin.Latitude,
-			&i.Pin.Longitude,
-			&i.Pin.UpdateDate,
-			&i.Pin.Image,
-			&i.Pin.IsDeleted,
-			&i.Pin.CreatorID,
-			&i.Pin.GroupID,
-			&i.Pin.StateProvinceID,
-			&i.Pin.Description,
-			&i.Pin.IsGone,
-			&i.Pin.Title,
-			&i.Pin.ImageBlurhash,
+			&i.PhotoID,
+			&i.ContributorID,
+			&i.ContributorUsername,
+			&i.ImageKey,
+			&i.Caption,
+			&i.ObservedAt,
+			&i.IsOriginal,
+			&i.PhotoBlurhash,
+			&i.PinID,
+			&i.CreationDate,
+			&i.Latitude,
+			&i.Longitude,
+			&i.UpdateDate,
+			&i.CreatorID,
+			&i.GroupID,
+			&i.Description,
+			&i.IsGone,
+			&i.Title,
+			&i.PinBlurhash,
 		); err != nil {
 			return nil, err
 		}
