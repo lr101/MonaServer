@@ -6,7 +6,7 @@ Future<Widget> bootstrapApplication<T>({
   required Future<Widget> Function(AppConfiguration) initialize,
   Future<Widget> Function(AppConfiguration, T?)? initializeWithLaunchData,
   Future<T?> Function()? captureLaunchData,
-  String apiHostOverride = '',
+  required String apiHostOverride,
 }) async {
   T? launchData;
   try {

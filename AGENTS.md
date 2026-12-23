@@ -34,6 +34,7 @@ disposable database.
 | The Dart analyzer reports nothing | `flutter-analyze` |
 | App layers import only in the allowed direction | `flutter/test/architecture_test.dart` |
 | Constructors take every dependency; none is optional | `go-server/internal/architecture/constructors_test.go` |
+| Browser tests reach only local servers | `proxy` in `flutter/e2e/playwright.config.ts` |
 | Tests use the same router as the live server | `newPublicRouter` in `go-server/cmd/server/app.go` |
 | Queries work on the live database, which lacks some columns | `go-server/internal/db/production_schema_test.go` |
 

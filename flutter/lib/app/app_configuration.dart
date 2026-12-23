@@ -10,7 +10,7 @@ class AppConfiguration {
 
   factory AppConfiguration.fromEnvironment(
     Map<String, String> environment, {
-    String apiHostOverride = '',
+    required String apiHostOverride,
   }) {
     final host =
         (apiHostOverride.isNotEmpty

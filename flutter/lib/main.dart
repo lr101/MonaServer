@@ -11,6 +11,7 @@ Future<void> main() async {
       captureLaunchData: captureProductionAppLaunch,
       initializeWithLaunchData: (configuration, launchData) =>
           initializeApplication(configuration, launchData: launchData),
+      apiHostOverride: const String.fromEnvironment('API_HOST'),
     ),
   );
 }
