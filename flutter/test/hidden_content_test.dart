@@ -3,8 +3,8 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
@@ -46,7 +46,9 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           sharedPreferencesProvider.overrideWithValue(prefs),
           globalDataServiceProvider.overrideWithValue(
             const GlobalDataDto(
@@ -129,7 +131,9 @@ void main() {
         final artwork = pin('artwork', 'artist');
         final container = ProviderContainer(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             sharedPreferencesProvider.overrideWithValue(prefs),
             defaultErrorImageProvider.overrideWithValue(kTransparentImage),
             globalDataServiceProvider.overrideWithValue(
@@ -239,7 +243,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           globalDataServiceProvider.overrideWithValue(
             const GlobalDataDto(
               userId: 'viewer',

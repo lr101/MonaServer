@@ -694,19 +694,14 @@ class _ViewImageState extends ConsumerState<ViewImage> {
       }
     }
 
+    final sources = ref.read(remoteImageSourcesProvider);
     final imageUrl =
         photoToDownload?.image ??
         (isOriginal
-            ? (await ref
-                      .read(remoteImageSourcesProvider)
-                      .resolve(
-                        RemoteImageReference(
-                          kind: RemoteImageKind.pin,
-                          id: pinId,
-                        ),
-                        attempt: 3,
-                      ))
-                  ?.url
+            ? (await sources.resolve(
+                RemoteImageReference(kind: RemoteImageKind.pin, id: pinId),
+                attempt: 3,
+              ))?.url
             : null);
     if (imageUrl == null || imageUrl.isEmpty) {
       throw const _PinPhotoDownloadException();
@@ -724,9 +719,12 @@ class _ViewImageState extends ConsumerState<ViewImage> {
         throw const _PinPhotoDownloadException();
       }
       return response.bodyBytes;
-    } on _PinPhotoDownloadException {
-      rethrow;
     } catch (_) {
+      sources.invalidate(
+        RemoteImageReference(kind: RemoteImageKind.pin, id: pinId),
+        3,
+        imageUrl,
+      );
       throw const _PinPhotoDownloadException();
     }
   }

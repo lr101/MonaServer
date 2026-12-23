@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/pin_image_placeholder.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
@@ -17,7 +16,7 @@ import 'support/pin_image_test_cache.dart';
 
 void main() {
   late PinImageTestCache cache;
-  late PinImageSources pins;
+  late RemoteImageSources pins;
   setUp(() {
     PaintingBinding.instance.imageCache.clear();
     cache = PinImageTestCache()..install();
@@ -37,7 +36,7 @@ void main() {
   Future<void> mount(WidgetTester tester, {bool reduceMotion = false}) =>
       tester.pumpWidget(
         ProviderScope(
-          overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+          overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
           child: MaterialApp(
             home: MediaQuery(
               data: MediaQueryData(disableAnimations: reduceMotion),
@@ -86,7 +85,7 @@ void main() {
       }
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+          overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
           child: MaterialApp(
             home: Row(
               children: [
@@ -141,7 +140,7 @@ void main() {
       (tester) async {
         var shown = true;
         Widget view() => ProviderScope(
-          overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+          overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
           child: MaterialApp(
             home: Center(
               child: SizedBox.square(
@@ -180,7 +179,7 @@ void main() {
   ) async {
     var signature = 'old';
     Widget view() => ProviderScope(
-      overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+      overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
       child: MaterialApp(
         home: Center(
           child: SizedBox.square(
@@ -226,7 +225,7 @@ void main() {
           final replacement = Completer<void>();
           cache.gates['https://test/online'] = replacement;
           Widget view() => ProviderScope(
-            overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+            overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
             child: MaterialApp(
               home: Center(
                 child: SizedBox.square(
@@ -310,7 +309,7 @@ void main() {
         pins.registry.register(batchKind, 'resource', 'https://test/offline');
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+            overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
             child: MaterialApp(
               home: Center(
                 child: SizedBox.square(
@@ -388,7 +387,7 @@ void main() {
       var path = 'offline';
       cache.statuses['https://test/expired'] = 403;
       Widget view() => ProviderScope(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
         child: MaterialApp(
           home: Center(
             child: SizedBox.square(
@@ -442,7 +441,7 @@ void main() {
       cache.statuses['https://test/expired'] = 403;
       cache.gates['https://test/expired'] = expired;
       Widget view() => ProviderScope(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
         child: MaterialApp(
           home: Center(
             child: SizedBox.square(
@@ -621,27 +620,125 @@ void main() {
     },
   );
 
+  testWidgets('failing variants stop after one independent renewal each', (
+    tester,
+  ) async {
+    var renewals = 0;
+    for (final name in ['thumb', 'full', 'renewed-thumb', 'renewed-full']) {
+      cache.statuses['https://test/$name'] = 403;
+    }
+    pins = RemoteImageSources(
+      registry: pins.registry,
+      batch: pins.batch,
+      namespace: pins.namespace,
+      renewPhoto: (id) async {
+        renewals++;
+        return PinPhotoDto(
+          id: id,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          isOriginal: false,
+          image: 'https://test/renewed-full',
+          imageThumbnail: 'https://test/renewed-thumb',
+        );
+      },
+    );
+    await mount(tester);
+    await frames(tester);
+    await tester.pump(const Duration(seconds: 30));
+    expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+    expect(cache.urls, hasLength(4));
+    expect(cache.urls.toSet(), {
+      'https://test/thumb',
+      'https://test/full',
+      'https://test/renewed-thumb',
+      'https://test/renewed-full',
+    });
+    expect(renewals, 2);
+    await finish(tester);
+  });
+
+  testWidgets('a display recovers from a batch URL marked as renewed', (
+    tester,
+  ) async {
+    const bad = 'https://test/batch.png?signature=bad';
+    const good = 'https://test/batch.png?signature=good';
+    cache.statuses[bad] = 403;
+    final registry = SuppliedImageUrlRegistry();
+    final batch = BatchReadCoalescer(
+      window: Duration.zero,
+      read: (items) async => [
+        for (final item in items)
+          BatchReadResult(
+            kind: batchResultKind(item.kind),
+            id: item.id,
+            status: 200,
+            imageUrl: bad,
+          ),
+      ],
+      onRequest: registry.expectBatchResult,
+    );
+    addTearDown(registry.dispose);
+    addTearDown(batch.dispose);
+    var renewals = 0;
+    pins = RemoteImageSources(
+      registry: registry,
+      batch: batch,
+      namespace: 'login',
+      renewPhoto: (id) async {
+        if (++renewals < 3) return null;
+        return PinPhotoDto(
+          id: id,
+          pinId: id,
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          isOriginal: true,
+          image: good,
+          imageThumbnail: good,
+        );
+      },
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
+        child: const MaterialApp(
+          home: SizedBox.square(
+            dimension: 100,
+            child: RemoteImage(
+              image: RemoteImageReference(kind: RemoteImageKind.pin, id: 'pin'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await frames(tester);
+    expect(cache.urls, [bad, bad, good]);
+    expect(renewals, 3);
+    expect(find.byIcon(Icons.image_not_supported_outlined), findsNothing);
+    expect(find.byType(RawImage), findsOneWidget);
+    await finish(tester);
+  });
+
   testWidgets('renews the full photo while leaving its preview visible', (
     tester,
   ) async {
     cache.statuses['https://test/full'] = 403;
     final renewed = Completer<void>();
     cache.gates['https://test/renewed'] = renewed;
-    pins = PinImageSources(
+    pins = RemoteImageSources(
       registry: pins.registry,
       batch: pins.batch,
       namespace: pins.namespace,
-      getPhotos: (id) async => [
-        PinPhotoDto(
-          id: 'photo',
-          pinId: id,
-          contributorUsername: 'a',
-          observedAt: DateTime(2026),
-          isOriginal: false,
-          image: 'https://test/renewed',
-          imageThumbnail: 'https://test/thumb',
-        ),
-      ],
+      renewPhoto: (id) async => PinPhotoDto(
+        id: id,
+        pinId: 'pin',
+        contributorUsername: 'a',
+        observedAt: DateTime(2026),
+        isOriginal: false,
+        image: 'https://test/renewed',
+        imageThumbnail: 'https://test/thumb',
+      ),
     );
     await mount(tester);
     await frames(tester);
@@ -663,7 +760,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
         child: const MaterialApp(
           home: SizedBox.square(
             dimension: 100,
@@ -695,7 +792,7 @@ void main() {
     (tester) async {
       var suffix = 'missing';
       Widget view() => ProviderScope(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
         child: MaterialApp(
           home: SizedBox.square(
             dimension: 100,
@@ -731,7 +828,7 @@ void main() {
     (tester) async {
       var signature = 'old';
       Widget view() => ProviderScope(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
         child: MaterialApp(
           home: SizedBox.square(
             dimension: 100,
@@ -769,7 +866,7 @@ void main() {
     'an avatar replacement reloads pixels at an unchanged object URL',
     (tester) async {
       final container = ProviderContainer(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
       );
       addTearDown(container.dispose);
       await tester.pumpWidget(
@@ -887,7 +984,7 @@ void main() {
       clearPinnedRemoteImages();
       addTearDown(clearPinnedRemoteImages);
       final widget = ProviderScope(
-        overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+        overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
         child: const MaterialApp(
           home: SizedBox(
             width: 200,
@@ -941,11 +1038,10 @@ void main() {
         const renewedFull = 'https://test/pin.png?X-Amz-Signature=new';
         cache.statuses[expiredThumb] = 403;
         cache.statuses[expiredFull] = 403;
-        pins = PinImageSources(
+        pins = RemoteImageSources(
           registry: pins.registry,
           batch: pins.batch,
           namespace: pins.namespace,
-          getPhotos: (_) async => const [],
           renewPhoto: (id) async => PinPhotoDto(
             id: id,
             pinId: 'pin-same-path',
@@ -958,7 +1054,7 @@ void main() {
         );
         await tester.pumpWidget(
           ProviderScope(
-            overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+            overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
             child: MaterialApp(
               home: SizedBox.square(
                 dimension: 120,
@@ -996,11 +1092,10 @@ void main() {
       const fullPhoto = 'https://test/legacy.png?sig=1';
       cache.statuses[missingThumb] = 404;
       var renewCalls = 0;
-      pins = PinImageSources(
+      pins = RemoteImageSources(
         registry: pins.registry,
         batch: pins.batch,
         namespace: pins.namespace,
-        getPhotos: (_) async => const [],
         renewPhoto: (id) async {
           renewCalls++;
           final photo = PinPhotoDto(
@@ -1031,7 +1126,7 @@ void main() {
       );
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [pinImageSourcesProvider.overrideWithValue(pins)],
+          overrides: [remoteImageSourcesProvider.overrideWithValue(pins)],
           child: const MaterialApp(
             home: Row(
               children: [
@@ -1073,8 +1168,8 @@ void main() {
       var offline = true;
       final container = ProviderContainer(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(
-            PinImageSources(
+          remoteImageSourcesProvider.overrideWithValue(
+            RemoteImageSources(
               registry: pins.registry,
               batch: BatchReadCoalescer(
                 window: Duration.zero,
@@ -1092,7 +1187,7 @@ void main() {
                 },
               ),
               namespace: pins.namespace,
-              getPhotos: (_) async => const [],
+              renewPhoto: (_) async => null,
             ),
           ),
         ],

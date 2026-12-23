@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:buff_lisa/data/entity/pin_entity.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_thumbnail.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,7 +39,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              pinImageSourcesProvider.overrideWithValue(
+              remoteImageSourcesProvider.overrideWithValue(
                 createTestImageSources(),
               ),
             ],

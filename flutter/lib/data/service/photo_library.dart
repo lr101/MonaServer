@@ -81,7 +81,7 @@ class PhotoLibrary {
     required this.fetchHistory,
     required this.resolvePhotos,
     required this.publish,
-    this.publishRenewed,
+    required this.publishRenewed,
     this.revokePinUrls,
     DateTime Function()? clock,
     this.galleryRetryDelays = defaultGalleryRetryDelays,
@@ -101,7 +101,7 @@ class PhotoLibrary {
   final Future<List<PinPhotoDto>> Function(String) fetchHistory;
   final Future<Map<String, PinPhotoDto?>> Function(List<String>) resolvePhotos;
   final void Function(String, List<PinPhotoDto>) publish;
-  final void Function(String, List<PinPhotoDto>)? publishRenewed;
+  final void Function(String, List<PinPhotoDto>) publishRenewed;
   final void Function(Iterable<String>)? revokePinUrls;
   final DateTime Function() _now;
   final _changes = StreamController<void>.broadcast(sync: true);
@@ -123,7 +123,8 @@ class PhotoLibrary {
   final Map<PhotoScope, Future<bool>> _moreRequests = {};
   final Set<PhotoScope> _failedMore = {};
   final Map<String, Future<List<PinPhotoDto>>> _historyRequests = {};
-  final Map<String, Completer<PinPhotoDto?>> _urlRequests = {};
+  final Map<String, ({Completer<PinPhotoDto?> completer, int started})>
+  _urlRequests = {};
   final Map<String, StreamController<void>> _pinEvents = {};
   final Map<PhotoScope, StreamController<void>> _scopeEvents = {};
   final Map<String, int> _mutations = {};
@@ -921,27 +922,32 @@ class PhotoLibrary {
     if (_closed) return Future.value();
     final pinId = _photos[photoId]?.pinId;
     final historyRequest = _historyRequests[pinId];
-    if (historyRequest != null) {
-      return historyRequest.then(
-        (photos) => photos.where((p) => p.id == photoId).firstOrNull,
-      );
+    if (pinId != null && historyRequest != null) {
+      return _renewFromHistory(photoId, historyRequest);
     }
     final existing = _urlRequests[photoId];
-    if (existing != null) return existing.future;
-    final pending = _urlRequests.putIfAbsent(
-      photoId,
-      Completer<PinPhotoDto?>.new,
-    );
+    if (existing != null) return existing.completer.future;
+    final completer = Completer<PinPhotoDto?>();
+    _urlRequests[photoId] = (completer: completer, started: _revision);
     if (!_urlScheduled) {
       _urlScheduled = true;
       scheduleMicrotask(_flushUrls);
     }
-    return pending.future;
+    return completer.future;
+  }
+
+  Future<PinPhotoDto?> _renewFromHistory(
+    String photoId,
+    Future<List<PinPhotoDto>> request,
+  ) async {
+    await request;
+    final current = _photos[photoId];
+    if (current != null) publishRenewed(current.pinId, [current]);
+    return current;
   }
 
   Future<void> _flushUrls() async {
     _urlScheduled = false;
-    final started = _revision;
     final requests = Map.fromEntries(
       _urlRequests.entries.where((e) => !_urlsInFlight.contains(e.key)),
     );
@@ -953,7 +959,8 @@ class PhotoLibrary {
         final results = await resolvePhotos(batch);
         if (_closed) {
           for (final id in batch) {
-            if (!requests[id]!.isCompleted) requests[id]!.complete();
+            final completer = requests[id]!.completer;
+            if (!completer.isCompleted) completer.complete();
           }
           return;
         }
@@ -961,10 +968,9 @@ class PhotoLibrary {
         final resolvedByPin = <String, List<PinPhotoDto>>{};
         final changedPhotos = <PinPhotoDto>[];
         for (final id in batch) {
+          final (:completer, :started) = requests[id]!;
           if (!results.containsKey(id)) {
-            requests[id]!.completeError(
-              StateError('Photo resolution unavailable'),
-            );
+            completer.completeError(StateError('Photo resolution unavailable'));
             _urlRequests.remove(id);
             _urlsInFlight.remove(id);
             continue;
@@ -977,7 +983,11 @@ class PhotoLibrary {
           }
           if ((_mutations[id] ?? 0) > started ||
               (photo != null && (_deletedPins[photo.pinId] ?? 0) > started)) {
-            requests[id]!.complete(_photos[id]);
+            final current = _photos[id];
+            if (current != null) {
+              (resolvedByPin[current.pinId] ??= []).add(current);
+            }
+            completer.complete(current);
             _urlRequests.remove(id);
             _urlsInFlight.remove(id);
             continue;
@@ -991,19 +1001,19 @@ class PhotoLibrary {
             (resolvedByPin[photo.pinId] ??= []).add(photo);
             changedPhotos.add(photo);
           }
-          requests[id]!.complete(photo);
+          completer.complete(photo);
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }
-        final publisher = publishRenewed ?? publish;
         for (final entry in resolvedByPin.entries) {
-          publisher(entry.key, entry.value);
+          publishRenewed(entry.key, entry.value);
         }
         _notify(pinIds: affected, scopes: _scopesMatching(changedPhotos));
         await _persist({for (final id in affected) id: history(id)});
       } catch (e, s) {
         for (final id in batch) {
-          if (!requests[id]!.isCompleted) requests[id]!.completeError(e, s);
+          final completer = requests[id]!.completer;
+          if (!completer.isCompleted) completer.completeError(e, s);
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }
@@ -1045,8 +1055,8 @@ class PhotoLibrary {
     for (final events in [..._pinEvents.values, ..._scopeEvents.values]) {
       unawaited(events.close());
     }
-    for (final c in _urlRequests.values) {
-      if (!c.isCompleted) c.complete();
+    for (final (:completer, started: _) in _urlRequests.values) {
+      if (!completer.isCompleted) completer.complete();
     }
     unawaited(_changes.close());
   }

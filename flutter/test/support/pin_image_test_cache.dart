@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,7 +51,7 @@ class PinImageTestCache extends FileService {
   }
 }
 
-PinImageSources createTestImageSources() {
+RemoteImageSources createTestImageSources() {
   final registry = SuppliedImageUrlRegistry();
   final batch = BatchReadCoalescer(
     window: Duration.zero,
@@ -66,11 +66,11 @@ PinImageSources createTestImageSources() {
   );
   addTearDown(registry.dispose);
   addTearDown(batch.dispose);
-  return PinImageSources(
+  return RemoteImageSources(
     registry: registry,
     batch: batch,
     namespace: 'widget-test',
-    getPhotos: (_) async => [],
+    renewPhoto: (_) async => null,
   );
 }
 
