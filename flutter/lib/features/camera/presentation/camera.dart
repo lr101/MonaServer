@@ -628,6 +628,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
   }
 
   void handleZoom(ScaleUpdateDetails scale, CameraState state) {
+    if (state.minZoom == state.maxZoom) return;
     if (scale.scale * basScaleFactor <= state.maxZoom &&
         scale.scale * basScaleFactor >= state.minZoom) {
       scaleFactor = basScaleFactor * scale.scale;

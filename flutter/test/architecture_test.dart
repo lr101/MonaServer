@@ -49,19 +49,23 @@ void main() {
       "import 'model.dart' if (dart.library.io) 'package:openapi/api.dart';",
     ]) {
       const path = 'lib/widgets/report_issue/report_issue_submission.dart';
+      final exported = [
+        if (directive.startsWith('export')) contains('exports package:openapi'),
+      ];
       expect(generatedApiViolations({path: directive}, legacyPaths: const {}), [
+        ...exported,
         allOf(contains(path), contains('data folder')),
       ]);
       expect(
         generatedApiViolations({path: directive}, legacyPaths: const {path}),
-        isEmpty,
+        exported,
       );
       expect(
         generatedApiViolations({
           'lib/data/service/a.dart': directive,
           'lib/widgets/report_issue/data/a.dart': directive,
         }, legacyPaths: const {}),
-        hasLength(directive.startsWith('export') ? 2 : 0),
+        [...exported, ...exported],
       );
     }
     for (final sources in [
@@ -87,6 +91,7 @@ void main() {
     ('empty catch', 'try { a(); } catch (_) {}'),
     ('continuing catch', 'for (;;) { try { a(); } catch (_) { continue; } }'),
     ('breaking catch', 'for (;;) { try { a(); } catch (_) { break; } }'),
+    ('ignored future', 'save().ignore();'),
     ('zone handler', 'runZonedGuarded(a, (_, _) {});'),
     ('typed catch', 'try { a(); } on StateError catch (error) {}'),
     ('catch without a variable', 'try { a(); } on StateError {}'),
@@ -148,6 +153,8 @@ void main() {
     "import 'a.dart' if (dart.library.io) 'dart:developer';",
     'void t() { stderr.writeln(error); }',
     'void t() { console.log(error); }',
+    'void t() { FlutterError.presentError(details); }',
+    'void t() { FlutterError.dumpErrorToConsole(details); }',
   ]) {
     test('guard rejects console output: $source', () {
       expect(consoleOutputViolations('lib/a.dart', source), [

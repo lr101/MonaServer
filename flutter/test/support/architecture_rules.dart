@@ -52,15 +52,18 @@ List<String> generatedApiViolations(
   Map<String, String> sources, {
   required Set<String> legacyPaths,
 }) {
+  bool usesApi(String source, {bool exportsOnly = false}) => _directiveTargets(
+    source,
+    exportsOnly: exportsOnly,
+  ).any((target) => target.startsWith('package:openapi/'));
   final using = {
     for (final MapEntry(key: path, value: source) in sources.entries)
-      if (_directiveTargets(
-        source,
-        exportsOnly: path.split('/').contains('data'),
-      ).any((target) => target.startsWith('package:openapi/')))
-        path,
+      if (!path.split('/').contains('data') && usesApi(source)) path,
   };
   return [
+    for (final MapEntry(key: path, value: source) in sources.entries)
+      if (usesApi(source, exportsOnly: true))
+        '$path exports package:openapi. Export app models instead.',
     for (final path in using.difference(legacyPaths))
       '$path uses package:openapi. Convert generated types to app models in a data folder.',
     for (final path in legacyPaths.difference(using))
@@ -116,6 +119,8 @@ class _ConsoleOutputVisitor extends RecursiveAstVisitor<void> {
       'debugPrintStack',
       'debugPrintSynchronously',
       'debugPrintThrottled',
+      'dumpErrorToConsole',
+      'presentError',
       'stderr',
       'stdout',
     }.contains(node.name)) {
@@ -134,8 +139,8 @@ List<String> silentCatchViolations(String path, String source) {
       'lib/core/diagnostics/failure_reporter.dart, or state inside the block why '
       'silence is right: // ignore: silent_catch, <reason>';
   return [
-    for (final body in visitor.silentBodies)
-      '$path:${result.lineInfo.getLocation(body.offset).lineNumber} $advice',
+    for (final node in visitor.silentNodes)
+      '$path:${result.lineInfo.getLocation(node.offset).lineNumber} $advice',
   ];
 }
 
@@ -145,7 +150,7 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
   static final _reasonedException = RegExp(r'// ignore: silent_catch, \S');
 
   final String _source;
-  final silentBodies = <AstNode>[];
+  final silentNodes = <AstNode>[];
 
   void _check(Block block) {
     final isSilent = block.statements.every(
@@ -157,7 +162,7 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
               (it.expression == null || it.expression is NullLiteral),
     );
     final text = _source.substring(block.offset, block.end);
-    if (isSilent && !_reasonedException.hasMatch(text)) silentBodies.add(block);
+    if (isSilent && !_reasonedException.hasMatch(text)) silentNodes.add(block);
   }
 
   void _checkHandler(Expression handler) {
@@ -166,7 +171,7 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
       case BlockFunctionBody(:final block):
         _check(block);
       case ExpressionFunctionBody(expression: NullLiteral()) && final body:
-        silentBodies.add(body);
+        silentNodes.add(body);
       default:
     }
   }
@@ -194,6 +199,11 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
       if (node.argumentList.arguments.firstOrNull case final Expression first) {
         _checkHandler(first);
       }
+    }
+    if (node.methodName.name == 'ignore' &&
+        node.realTarget != null &&
+        node.argumentList.arguments.isEmpty) {
+      silentNodes.add(node);
     }
     if (node.methodName.name == 'runZonedGuarded') {
       if (node.argumentList.arguments.elementAtOrNull(1)

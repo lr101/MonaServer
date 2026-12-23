@@ -26,13 +26,11 @@ const (
 )
 
 var allowedLogStrings = map[string]string{
-	"cmd/server.main addr":                   "the configured port",
-	"cmd/server.serveAdmin addr":             "the configured admin address",
-	"cmd/server.ensureObjectBucket bucket":   "the configured bucket name",
-	"internal/config.Load variable.Name()":   "the name of an environment variable, not its value",
-	"internal/jobs.Run job.Kind":             "the worker claims only kinds that the server registered",
-	"cmd/server.main os.Stdout":              "destination of the slog handler",
-	"cmd/backfill-thumbnails.main os.Stderr": "destination of the slog handler",
+	"cmd/server.main addr":                 "the configured port",
+	"cmd/server.serveAdmin addr":           "the configured admin address",
+	"cmd/server.ensureObjectBucket bucket": "the configured bucket name",
+	"internal/config.Load variable.Name()": "the name of an environment variable, not its value",
+	"internal/jobs.Run job.Kind":           "the worker claims only kinds that the server registered",
 }
 
 type listedPackage struct {
@@ -105,6 +103,8 @@ func TestUnsafeLogValuesAreFound(t *testing.T) {
 		{`fmt.Printf("failed: %v", err)`, false},
 		{`fmt.Fprintln(os.Stderr, err)`, false},
 		{`output := os.Stdout; fmt.Fprint(output, err)`, false},
+		{`slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil))); fmt.Fprintln(os.Stdout, err)`, false},
+		{`slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))`, true},
 		{`println(err.Error())`, false},
 		{`debug.PrintStack()`, false},
 		{`type text = safelog.Message; _ = text(err.Error())`, false},
@@ -185,11 +185,12 @@ func unprovenLogValues(t *testing.T, files *token.FileSet, packages map[string]l
 				found[scope+" "+types.ExprString(expression)] = expression.Pos()
 			}
 			called := map[ast.Expr]bool{}
+			destination := map[ast.Expr]bool{}
 			ast.Inspect(declaration, func(node ast.Node) bool {
 				switch node := node.(type) {
 				case *ast.SelectorExpr:
 					called[node.Sel] = true
-					if isCompetingSink(info.Uses[node.Sel]) || (!called[node] && !info.Types[node].IsType() && takesLogValues(info, node)) {
+					if (!destination[node] && isCompetingSink(info.Uses[node.Sel])) || (!called[node] && !info.Types[node].IsType() && takesLogValues(info, node)) {
 						report(node)
 					}
 				case *ast.Ident:
@@ -198,6 +199,9 @@ func unprovenLogValues(t *testing.T, files *token.FileSet, packages map[string]l
 					}
 				case *ast.CallExpr:
 					called[node.Fun] = true
+					if opensHandler(info, node.Fun) {
+						destination[node.Args[0]] = true
+					}
 					if name, ok := node.Fun.(*ast.Ident); ok && isCompetingSink(info.Uses[name]) {
 						report(node)
 					}
@@ -257,6 +261,11 @@ func takesLogValues(info *types.Info, function ast.Expr) bool {
 		return false
 	}
 	return true
+}
+
+func opensHandler(info *types.Info, function ast.Expr) bool {
+	name := calledName(function)
+	return name != nil && packagePath(info, name) == "log/slog" && (name.Name == "NewJSONHandler" || name.Name == "NewTextHandler")
 }
 
 func isSafeMessage(value types.Type) bool {
