@@ -26,10 +26,6 @@ type SecurityLookup interface {
 	IsAdmin(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
-// PrincipalLookup is an alias retained for callers that describe the same
-// dependency in terms of principal loading.
-type PrincipalLookup = SecurityLookup
-
 // JWT parses Bearer token, loads user, and injects UserID + Role into context.
 // Missing or invalid tokens return 401.
 func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {

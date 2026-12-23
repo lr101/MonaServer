@@ -8,14 +8,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 class CustomImagePicker {
-  static Future<XFile?> pick({
-    required BuildContext context,
-    ImageSource source = ImageSource.gallery,
-  }) async {
+  static Future<XFile?> pick({required BuildContext context}) async {
     try {
       final picker = ImagePicker();
       XFile? pickedFile = await picker.pickImage(
-        source: source,
+        source: ImageSource.gallery,
         imageQuality: 25,
       );
       // Lost-data recovery is only implemented on native Android.

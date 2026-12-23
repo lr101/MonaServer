@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/user_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/data/service/view_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
@@ -65,8 +64,6 @@ void main() {
             onlySession: false,
           ),
         ),
-        getUserProfileSmallProvider('alice')
-            .overrideWith((ref) => Stream.value(_avatarBytes)),
         defaultErrorImageProvider.overrideWithValue(_avatarBytes),
         userXpProvider('alice').overrideWith((ref) => xp),
         achievementsProvider.overrideWith(

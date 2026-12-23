@@ -16,14 +16,6 @@ import (
 	"time"
 )
 
-// AdminAPIRouter defines the required methods for binding the api requests to a responses for the AdminAPI
-// The AdminAPIRouter implementation should parse necessary information from the http request,
-// pass the data to a AdminAPIServicer to perform the required actions, then write the service results to the http response.
-type AdminAPIRouter interface {
-	SendAdminMail(http.ResponseWriter, *http.Request)
-	SendNotification(http.ResponseWriter, *http.Request)
-}
-
 // AuthAPIRouter defines the required methods for binding the api requests to a responses for the AuthAPI
 // The AuthAPIRouter implementation should parse necessary information from the http request,
 // pass the data to a AuthAPIServicer to perform the required actions, then write the service results to the http response.
@@ -33,7 +25,6 @@ type AuthAPIRouter interface {
 	UserLogin(http.ResponseWriter, *http.Request)
 	CreateUser(http.ResponseWriter, *http.Request)
 	RefreshToken(http.ResponseWriter, *http.Request)
-	GetStatus(http.ResponseWriter, *http.Request)
 }
 
 // BatchAPIRouter defines the HTTP binding for authenticated batch reads.
@@ -52,20 +43,12 @@ type GroupsAPIRouter interface {
 	ClaimGroupAchievement(http.ResponseWriter, *http.Request)
 	UpdateGroup(http.ResponseWriter, *http.Request)
 	DeleteGroup(http.ResponseWriter, *http.Request)
-	GetGroupProfileImage(http.ResponseWriter, *http.Request)
-	GetGroupProfileImageSmall(http.ResponseWriter, *http.Request)
-	GetGroupPinImage(http.ResponseWriter, *http.Request)
-	GetGroupDescription(http.ResponseWriter, *http.Request)
-	GetGroupLink(http.ResponseWriter, *http.Request)
-	GetGroupAdmin(http.ResponseWriter, *http.Request)
-	GetGroupInviteUrl(http.ResponseWriter, *http.Request)
 }
 
 // LikesAPIRouter defines the required methods for binding the api requests to a responses for the LikesAPI
 // The LikesAPIRouter implementation should parse necessary information from the http request,
 // pass the data to a LikesAPIServicer to perform the required actions, then write the service results to the http response.
 type LikesAPIRouter interface {
-	GetPinLikes(http.ResponseWriter, *http.Request)
 	CreateOrUpdateLike(http.ResponseWriter, *http.Request)
 	GetUserLikes(http.ResponseWriter, *http.Request)
 }
@@ -90,15 +73,7 @@ type PinsAPIRouter interface {
 	GetPinPhotos(http.ResponseWriter, *http.Request)
 	AddPinPhoto(http.ResponseWriter, *http.Request)
 	DeletePin(http.ResponseWriter, *http.Request)
-	GetPinImage(http.ResponseWriter, *http.Request)
 	Sync(http.ResponseWriter, *http.Request)
-}
-
-// PublicAPIRouter defines the required methods for binding the api requests to a responses for the PublicAPI
-// The PublicAPIRouter implementation should parse necessary information from the http request,
-// pass the data to a PublicAPIServicer to perform the required actions, then write the service results to the http response.
-type PublicAPIRouter interface {
-	GetServerInfo(http.ResponseWriter, *http.Request)
 }
 
 // RankingAPIRouter defines the required methods for binding the api requests to a responses for the RankingAPI
@@ -109,7 +84,6 @@ type RankingAPIRouter interface {
 	UserRanking(http.ResponseWriter, *http.Request)
 	SearchRanking(http.ResponseWriter, *http.Request)
 	GetMapInfo(http.ResponseWriter, *http.Request)
-	GetGeoJson(http.ResponseWriter, *http.Request)
 }
 
 // ReportAPIRouter defines the required methods for binding the api requests to a responses for the ReportAPI
@@ -126,20 +100,9 @@ type UsersAPIRouter interface {
 	GetUser(http.ResponseWriter, *http.Request)
 	UpdateUser(http.ResponseWriter, *http.Request)
 	DeleteUser(http.ResponseWriter, *http.Request)
-	GetUserProfileImageSmall(http.ResponseWriter, *http.Request)
-	GetUserProfileImage(http.ResponseWriter, *http.Request)
 	GetUserXp(http.ResponseWriter, *http.Request)
 	GetUserAchievements(http.ResponseWriter, *http.Request)
 	ClaimUserAchievement(http.ResponseWriter, *http.Request)
-}
-
-// AdminAPIServicer defines the api actions for the AdminAPI service
-// This interface intended to stay up to date with the openapi yaml used to generate it,
-// while the service implementation can be ignored with the .openapi-generator-ignore file
-// and updated with the logic required for the API.
-type AdminAPIServicer interface {
-	SendAdminMail(context.Context, AdminMailDto) (ImplResponse, error)
-	SendNotification(context.Context, NotificationDto) (ImplResponse, error)
 }
 
 // AuthAPIServicer defines the api actions for the AuthAPI service
@@ -152,7 +115,6 @@ type AuthAPIServicer interface {
 	UserLogin(context.Context, UserLoginRequest) (ImplResponse, error)
 	CreateUser(context.Context, UserRequestDto) (ImplResponse, error)
 	RefreshToken(context.Context, RefreshTokenRequestDto) (ImplResponse, error)
-	GetStatus(context.Context) (ImplResponse, error)
 }
 
 // BatchAPIServicer defines the bounded authenticated batch read operation.
@@ -173,13 +135,6 @@ type GroupsAPIServicer interface {
 	ClaimGroupAchievement(context.Context, string, int32) (ImplResponse, error)
 	UpdateGroup(context.Context, string, UpdateGroupDto) (ImplResponse, error)
 	DeleteGroup(context.Context, string) (ImplResponse, error)
-	GetGroupProfileImage(context.Context, string, bool) (ImplResponse, error)
-	GetGroupProfileImageSmall(context.Context, string, bool) (ImplResponse, error)
-	GetGroupPinImage(context.Context, string, bool) (ImplResponse, error)
-	GetGroupDescription(context.Context, string) (ImplResponse, error)
-	GetGroupLink(context.Context, string) (ImplResponse, error)
-	GetGroupAdmin(context.Context, string) (ImplResponse, error)
-	GetGroupInviteUrl(context.Context, string) (ImplResponse, error)
 }
 
 // LikesAPIServicer defines the api actions for the LikesAPI service
@@ -187,7 +142,6 @@ type GroupsAPIServicer interface {
 // while the service implementation can be ignored with the .openapi-generator-ignore file
 // and updated with the logic required for the API.
 type LikesAPIServicer interface {
-	GetPinLikes(context.Context, string) (ImplResponse, error)
 	CreateOrUpdateLike(context.Context, string, CreateLikeDto) (ImplResponse, error)
 	GetUserLikes(context.Context, string) (ImplResponse, error)
 }
@@ -208,23 +162,13 @@ type MembersAPIServicer interface {
 // and updated with the logic required for the API.
 type PinsAPIServicer interface {
 	GetPinImagesByIds(context.Context, []string, string, string, bool, int32, int32, int32, int32, time.Time, time.Time, string) (ImplResponse, error)
-	GetNearbyPins(context.Context, float64, float64, int32) (ImplResponse, error)
 	CreatePin(context.Context, PinRequestDto) (ImplResponse, error)
 	GetPin(context.Context, string, bool) (ImplResponse, error)
 	SetPinPresence(context.Context, string, PinPresenceRequestDto) (ImplResponse, error)
 	GetPinPhotos(context.Context, string) (ImplResponse, error)
 	AddPinPhoto(context.Context, string, PinPhotoRequestDto) (ImplResponse, error)
 	DeletePin(context.Context, string) (ImplResponse, error)
-	GetPinImage(context.Context, string, bool) (ImplResponse, error)
 	Sync(context.Context, time.Time) (ImplResponse, error)
-}
-
-// PublicAPIServicer defines the api actions for the PublicAPI service
-// This interface intended to stay up to date with the openapi yaml used to generate it,
-// while the service implementation can be ignored with the .openapi-generator-ignore file
-// and updated with the logic required for the API.
-type PublicAPIServicer interface {
-	GetServerInfo(context.Context) (ImplResponse, error)
 }
 
 // RankingAPIServicer defines the api actions for the RankingAPI service
@@ -236,7 +180,6 @@ type RankingAPIServicer interface {
 	UserRanking(context.Context, string, string, string, time.Time, bool, int32, int32) (ImplResponse, error)
 	SearchRanking(context.Context, string, int32, int32) (ImplResponse, error)
 	GetMapInfo(context.Context, float32, float32) (ImplResponse, error)
-	GetGeoJson(context.Context, string, string, string) (ImplResponse, error)
 }
 
 // ReportAPIServicer defines the api actions for the ReportAPI service
@@ -255,8 +198,6 @@ type UsersAPIServicer interface {
 	GetUser(context.Context, string) (ImplResponse, error)
 	UpdateUser(context.Context, string, UserUpdateDto) (ImplResponse, error)
 	DeleteUser(context.Context, string, int32) (ImplResponse, error)
-	GetUserProfileImageSmall(context.Context, string, bool) (ImplResponse, error)
-	GetUserProfileImage(context.Context, string, bool) (ImplResponse, error)
 	GetUserXp(context.Context, string) (ImplResponse, error)
 	GetUserAchievements(context.Context, string) (ImplResponse, error)
 	ClaimUserAchievement(context.Context, string, int32) (ImplResponse, error)

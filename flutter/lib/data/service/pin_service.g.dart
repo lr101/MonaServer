@@ -216,7 +216,7 @@ final class PinGroupServiceUnfilteredProvider
 }
 
 String _$pinGroupServiceUnfilteredHash() =>
-    r'3c2d022d35cbb76fdbcca3cfa922bfedc836d0b9';
+    r'9d1a1c1dbcfdce86aa0800b364ef2751a9cc1596';
 
 final class PinGroupServiceUnfilteredFamily extends $Family
     with
@@ -513,7 +513,7 @@ final class PinGroupLocalPinsProvider
   }
 }
 
-String _$pinGroupLocalPinsHash() => r'4706c2983fb20a1b127461e5f54a4e553ae40c62';
+String _$pinGroupLocalPinsHash() => r'5b1fb0d5ed29ce252d25e2a259e15a3c93457a41';
 
 /// Locally known group pins, including unsent drafts, for live displays such
 /// as the map and feed. A failed server refresh must not hide them: the
@@ -674,78 +674,3 @@ final class SortedActivatedPinsProvider
 
 String _$sortedActivatedPinsHash() =>
     r'8ece6c04f815327d617e61aa3a22279e85832ff6';
-
-@ProviderFor(sortedGroupPins)
-final sortedGroupPinsProvider = SortedGroupPinsFamily._();
-
-final class SortedGroupPinsProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<List<PinEntity>?>,
-          List<PinEntity>?,
-          FutureOr<List<PinEntity>?>
-        >
-    with $FutureModifier<List<PinEntity>?>, $FutureProvider<List<PinEntity>?> {
-  SortedGroupPinsProvider._({
-    required SortedGroupPinsFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'sortedGroupPinsProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$sortedGroupPinsHash();
-
-  @override
-  String toString() {
-    return r'sortedGroupPinsProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $FutureProviderElement<List<PinEntity>?> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<List<PinEntity>?> create(Ref ref) {
-    final argument = this.argument as String;
-    return sortedGroupPins(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is SortedGroupPinsProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$sortedGroupPinsHash() => r'b50b036f312a2b0383c9e505a14257fd8cdecfbf';
-
-final class SortedGroupPinsFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<List<PinEntity>?>, String> {
-  SortedGroupPinsFamily._()
-    : super(
-        retry: null,
-        name: r'sortedGroupPinsProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  SortedGroupPinsProvider call(String groupId) =>
-      SortedGroupPinsProvider._(argument: groupId, from: this);
-
-  @override
-  String toString() => r'sortedGroupPinsProvider';
-}

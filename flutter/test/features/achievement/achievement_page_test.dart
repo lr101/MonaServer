@@ -292,7 +292,6 @@ class _ProfilePinImageRepository implements IImageRepository {
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) async => Uint8List.fromList(kTransparentImage);
 

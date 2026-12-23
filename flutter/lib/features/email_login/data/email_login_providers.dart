@@ -1,7 +1,6 @@
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_api_adapter.dart';
-import 'package:buff_lisa/features/email_login/data/email_login_launch_adapter.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_session_adapter.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
@@ -19,10 +18,6 @@ final emailLinkLaunchDataProvider = Provider<EmailLinkLaunchData?>(
 /// running. The initial-link provider above remains the cold-start payload.
 final runtimeEmailLinkLaunchDataProvider = StateProvider<EmailLinkLaunchData?>(
   (ref) => null,
-);
-
-final emailLinkLaunchPortProvider = Provider<EmailLinkLaunchPort>(
-  (ref) => createEmailLinkLaunchPort(),
 );
 
 final publicAuthEmailLoginAdapterProvider =

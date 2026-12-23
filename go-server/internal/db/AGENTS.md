@@ -6,11 +6,11 @@ The schema source is `migrations/*.up.sql`. The application embeds these files a
 
 SQL used by sqlc lives in `queries/*.sql`. `sqlc.yaml` writes generated pgx code to `../gen/db/`. Do not edit `internal/gen/db/` by hand.
 
-`queries.go` is the hand-written facade over sqlc. It converts pgx values to the types used by services. `achievements.go` and a few compatibility helpers contain deliberate raw SQL. For normal CRUD work, add a named sqlc query and expose it through the facade instead of adding another SQL string to a service.
+`queries.go` is the hand-written facade over sqlc. It converts pgx values to the types used by services. The other files in this directory hold the facade for one area each; some contain deliberate raw SQL. For normal CRUD work, add a named sqlc query and expose it through the facade instead of adding another SQL string to a service.
 
 ## Migrations
 
-- Add the next zero-padded migration number. The current sequence ends at `000023`.
+- Add the next zero-padded migration number.
 - Add a new migration for every deployed schema change. Never change an existing migration to repair a later state.
 - Keep migrations safe for startup. The HTTP server does not listen until every pending migration succeeds.
 - This repository currently stores forward migrations only. Do not invent a down migration unless the project adopts that policy.

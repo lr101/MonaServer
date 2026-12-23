@@ -178,19 +178,17 @@ async function ensureUser(apiUrl, user, password) {
 }
 
 async function ensureUserProfileImage(apiUrl, user) {
-  const existing = await request(
-    apiUrl,
-    `/api/v2/users/${user.userId}/profile_picture_small`,
-    {
-      token: user.accessToken,
-    },
-  );
-  const profileImageUrl = requireStatus(
+  const existing = await request(apiUrl, '/api/v3/batch', {
+    method: 'POST',
+    token: user.accessToken,
+    body: { requests: [{ kind: 'userImageSmall', id: user.userId }] },
+  });
+  const { results } = requireStatus(
     existing,
     200,
     `get profile image for ${user.username}`,
   );
-  if (typeof profileImageUrl === 'string' && profileImageUrl.length > 0) return;
+  if (results[0]?.imageUrl) return;
 
   const updated = await request(apiUrl, `/api/v2/users/${user.userId}`, {
     method: 'PUT',
@@ -241,10 +239,10 @@ export function memberJoinPath(groupId, userId, inviteUrl) {
 }
 
 async function getGroupInviteUrl(apiUrl, owner, group) {
-  const result = await request(apiUrl, `/api/v2/groups/${group.id}/invite_url`, {
+  const result = await request(apiUrl, `/api/v2/groups/${group.id}`, {
     token: owner.accessToken,
   });
-  return requireStatus(result, 200, `get invite URL for ${group.name}`);
+  return requireStatus(result, 200, `get invite URL for ${group.name}`).invite_url;
 }
 
 async function ensureMember(apiUrl, owner, group, userId) {

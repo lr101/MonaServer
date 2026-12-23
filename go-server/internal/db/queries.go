@@ -65,10 +65,6 @@ func New(pool *pgxpool.Pool) *Queries {
 	return &Queries{pool: pool, runner: pool, g: dbgen.New(pool)}
 }
 
-// Gen returns the underlying sqlc-generated Queries for callers that want to
-// work with pgtype directly (e.g. PostGIS queries).
-func (q *Queries) Gen() *dbgen.Queries { return q.g }
-
 // Pool returns the root connection pool.  A transaction facade deliberately
 // has no pool so callbacks cannot escape their caller-owned transaction.
 func (q *Queries) Pool() *pgxpool.Pool {
@@ -273,42 +269,6 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (*User
 	}, nil
 }
 
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	r, err := q.g.GetUserByEmail(ctx, email)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return &User{
-		ID:                      goUUID(r.ID),
-		Username:                r.Username.String,
-		Email:                   goText(r.Email),
-		Password:                r.Password.String,
-		XP:                      int64(r.Xp),
-		Description:             goText(r.Description),
-		ProfilePictureExists:    r.ProfilePictureExists,
-		EmailConfirmed:          r.EmailConfirmed,
-		AccountActivated:        r.AccountActivated,
-		FailedLoginAttempts:     int(r.FailedLoginAttempts),
-		FirebaseToken:           goText(r.FirebaseToken),
-		Code:                    goText(r.Code),
-		CodeExpiration:          goTZ(r.CodeExpiration),
-		ResetPasswordUrl:        goText(r.ResetPasswordUrl),
-		ResetPasswordExpiration: goTZ(r.ResetPasswordExpiration),
-		DeletionUrl:             goText(r.DeletionUrl),
-		EmailConfirmationUrl:    goText(r.EmailConfirmationUrl),
-		LastUsernameUpdate:      goTZ(r.LastUsernameUpdate),
-		SelectedBatchColor:      r.SelectedBatchColor,
-		AuthGeneration:          r.AuthGeneration,
-		SecurityState:           r.SecurityState,
-		PasswordDisabled:        r.PasswordDisabled,
-		PasswordResetRequired:   r.PasswordResetRequired,
-		CompromisedAt:           goTZ(r.CompromisedAt),
-	}, nil
-}
-
 func (q *Queries) GetUsernameByID(ctx context.Context, id uuid.UUID) (string, error) {
 	t, err := q.g.GetUsernameByID(ctx, pgUUID(id))
 	if err != nil {
@@ -372,9 +332,6 @@ func (q *Queries) UpdateUserUsername(ctx context.Context, id uuid.UUID, username
 }
 func (q *Queries) UpdateUserPassword(ctx context.Context, id uuid.UUID, hash string) error {
 	return q.g.UpdateUserPassword(ctx, dbgen.UpdateUserPasswordParams{ID: pgUUID(id), Password: pgTextS(hash)})
-}
-func (q *Queries) UpdateUserEmail(ctx context.Context, id uuid.UUID, email, confirmationUrl *string) error {
-	return q.ChangeUserEmail(ctx, id, email, confirmationUrl)
 }
 func (q *Queries) CanResendSignupConfirmation(ctx context.Context, id uuid.UUID) (bool, error) {
 	allowed, err := q.g.CanResendSignupConfirmation(ctx, pgUUID(id))
@@ -465,20 +422,6 @@ func (q *Queries) ConfirmUserEmail(ctx context.Context, id uuid.UUID) error {
 		return ErrEmailClaimUnavailable
 	}
 	return nil
-}
-
-func (q *Queries) ListAllUserEmails(ctx context.Context) ([]string, error) {
-	rs, err := q.g.ListAllUserEmails(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(rs))
-	for _, r := range rs {
-		if r.Valid {
-			out = append(out, r.String)
-		}
-	}
-	return out, nil
 }
 
 // ---- Refresh tokens ----
@@ -667,10 +610,6 @@ func (q *Queries) UpdateGroup(ctx context.Context, id uuid.UUID, u GroupUpdate) 
 	return q.g.UpdateGroup(ctx, p)
 }
 
-func (q *Queries) SoftDeleteGroup(ctx context.Context, id uuid.UUID) error {
-	return q.g.SoftDeleteGroup(ctx, pgUUID(id))
-}
-
 func (q *Queries) HardDeleteGroup(ctx context.Context, id uuid.UUID) error {
 	return q.g.HardDeleteGroup(ctx, pgUUID(id))
 }
@@ -806,30 +745,12 @@ func (q *Queries) LogDeletion(ctx context.Context, entityType int16, id uuid.UUI
 
 // ---- Members ----
 
-type GroupMember struct {
-	UserID   uuid.UUID
-	Username string
-	IsAdmin  bool
-}
-
 func (q *Queries) AddMember(ctx context.Context, groupID, userID uuid.UUID) error {
 	return q.g.AddMember(ctx, dbgen.AddMemberParams{GroupID: pgUUID(groupID), UserID: pgUUID(userID)})
 }
 
 func (q *Queries) RemoveMember(ctx context.Context, groupID, userID uuid.UUID) error {
 	return q.g.RemoveMember(ctx, dbgen.RemoveMemberParams{GroupID: pgUUID(groupID), UserID: pgUUID(userID)})
-}
-
-func (q *Queries) ListGroupMembers(ctx context.Context, groupID uuid.UUID) ([]GroupMember, error) {
-	rs, err := q.g.ListGroupMembers(ctx, pgUUID(groupID))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]GroupMember, 0, len(rs))
-	for _, r := range rs {
-		out = append(out, GroupMember{UserID: goUUID(r.UserID), Username: r.Username.String, IsAdmin: r.IsAdmin})
-	}
-	return out, nil
 }
 
 func (q *Queries) IsMember(ctx context.Context, groupID, userID uuid.UUID) (bool, error) {
@@ -1318,18 +1239,6 @@ func (q *Queries) HardDeletePin(ctx context.Context, id uuid.UUID) error {
 	return q.g.HardDeletePin(ctx, pgUUID(id))
 }
 
-func (q *Queries) ListUserPinIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
-	rs, err := q.g.ListUserPinIDs(ctx, pgUUID(userID))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]uuid.UUID, len(rs))
-	for i, r := range rs {
-		out[i] = goUUID(r)
-	}
-	return out, nil
-}
-
 func (q *Queries) ListGroupPinIDs(ctx context.Context, groupID uuid.UUID) ([]uuid.UUID, error) {
 	rs, err := q.g.ListGroupPinIDs(ctx, pgUUID(groupID))
 	if err != nil {
@@ -1428,12 +1337,6 @@ type PinSearch struct {
 	Offset             int32
 }
 
-type NearbyPin struct {
-	Pin            Pin
-	GroupName      string
-	DistanceMeters int32
-}
-
 func (q *Queries) SearchPins(ctx context.Context, s PinSearch) ([]Pin, error) {
 	ids := make([]pgtype.UUID, len(s.IDs))
 	for i, id := range s.IDs {
@@ -1471,38 +1374,6 @@ func (q *Queries) SearchPins(ctx context.Context, s PinSearch) ([]Pin, error) {
 			GroupID: goUUID(r.GroupID), StateProvinceID: boundary,
 			IsGone:        r.IsGone,
 			ImageBlurhash: goText(r.ImageBlurhash),
-		})
-	}
-	return out, nil
-}
-
-func (q *Queries) FindNearbyPins(ctx context.Context, callerID uuid.UUID, latitude, longitude float64, radiusMeters int32, limit int32) ([]NearbyPin, error) {
-	if limit <= 0 || limit > 10 {
-		limit = 10
-	}
-	rows, err := q.g.FindNearbyPins(ctx, dbgen.FindNearbyPinsParams{
-		Longitude: longitude, Latitude: latitude, RadiusMeters: float64(radiusMeters),
-		CallerID: pgUUID(callerID), Lim: limit,
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]NearbyPin, 0, len(rows))
-	for _, r := range rows {
-		var boundary *uuid.UUID
-		if r.StateProvinceID.Valid {
-			id := goUUID(r.StateProvinceID)
-			boundary = &id
-		}
-		out = append(out, NearbyPin{
-			Pin: Pin{
-				ID: goUUID(r.ID), Latitude: r.Latitude.Float64, Longitude: r.Longitude.Float64,
-				CreationDate: goTZ(r.CreationDate), UpdateDate: goTZ(r.UpdateDate),
-				Description: goText(r.Description), CreatorID: goUUID(r.CreatorID),
-				GroupID: goUUID(r.GroupID), StateProvinceID: boundary, IsGone: r.IsGone,
-				ImageBlurhash: goText(r.ImageBlurhash),
-			},
-			GroupName: r.GroupName, DistanceMeters: r.DistanceMeters,
 		})
 	}
 	return out, nil

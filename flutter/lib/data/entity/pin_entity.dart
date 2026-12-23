@@ -16,10 +16,7 @@ class PinEntity extends CacheEntity {
   final String? description;
   final String? imageBlurhash;
 
-  int get creatorFastId => fastHash(creator);
   final String creator; // Assuming this is a userId
-
-  int get groupFastId => fastHash(groupId);
 
   final String groupId; // Assuming this is a groupId
   final bool isHidden;

@@ -219,8 +219,6 @@ class AccessTokenManager {
 
 @Riverpod(keepAlive: true)
 class OpenApiConfig extends _$OpenApiConfig {
-  AccessTokenManager? _tokenManager;
-
   @override
   ApiClient build() {
     final session = ref.watch(
@@ -234,7 +232,8 @@ class OpenApiConfig extends _$OpenApiConfig {
     );
     // Each build captures one session, including the refresh transport.
     final global = ref.read(globalDataServiceProvider.notifier);
-    final initialAccessToken = ref.read(globalDataServiceProvider).accessToken ?? '';
+    final initialAccessToken =
+        ref.read(globalDataServiceProvider).accessToken ?? '';
     final generation = global.generation;
     ISecureStorage? storage;
     try {
@@ -259,7 +258,10 @@ class OpenApiConfig extends _$OpenApiConfig {
         if (storage != null && ref.mounted && global.generation == generation) {
           unawaited(
             storage
-                .write(key: GlobalDataRepository.accessTokenKey, value: accessToken)
+                .write(
+                  key: GlobalDataRepository.accessTokenKey,
+                  value: accessToken,
+                )
                 .catchError((Object _) {}),
           );
         }
@@ -276,7 +278,6 @@ class OpenApiConfig extends _$OpenApiConfig {
         return response?.accessToken;
       },
     );
-    _tokenManager = tokenManager;
     final authentication = HttpBearerAuth()
       ..accessToken = () => tokenManager.accessToken;
     final resources = OpenApiClientFactory().create(
@@ -294,10 +295,6 @@ class OpenApiConfig extends _$OpenApiConfig {
       refreshApiClient.client.close();
     });
     return resources.apiClient;
-  }
-
-  Future<void> provideAccessToken({bool force = false}) async {
-    await _tokenManager?.refresh(force: force);
   }
 }
 
@@ -359,11 +356,6 @@ final publicAuthApiProvider = Provider<PublicAuthApi>((ref) {
   ref.onDispose(client.client.close);
   return PublicAuthApi(client);
 });
-
-/// Session-auth calls use the established authenticated OpenAPI stack.
-final sessionAuthApiProvider = Provider<SessionAuthApi>(
-  (ref) => SessionAuthApi(ref.watch(openApiConfigProvider)),
-);
 
 http.Client createRetryingAuthClient({
   required http.Client inner,

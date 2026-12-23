@@ -650,11 +650,3 @@ AsyncValue<List<PinEntity>> sortedActivatedPins(Ref ref) {
 
   return AsyncData(pins);
 }
-
-@riverpod
-Future<List<PinEntity>?> sortedGroupPins(Ref ref, String groupId) async {
-  final pins = ref.watch(pinGroupServiceProvider(groupId)).value?.toList();
-  if (pins == null) return null;
-  pins.sort((a, b) => b.creationDate.compareTo(a.creationDate));
-  return pins;
-}

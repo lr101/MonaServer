@@ -14,9 +14,7 @@ import (
 type RecoveryReason string
 
 const (
-	RecoveryReasonCompromise     RecoveryReason = "compromise"
-	RecoveryReasonManualRecovery RecoveryReason = "manual_recovery"
-	RecoveryReasonRecoveryResend RecoveryReason = "recovery_resend"
+	RecoveryReasonCompromise RecoveryReason = "compromise"
 )
 
 // RecoveryEnqueueRequest is the complete input for one recovery delivery

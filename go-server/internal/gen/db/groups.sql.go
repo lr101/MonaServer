@@ -360,41 +360,6 @@ func (q *Queries) ListDeletedGroupsAfter(ctx context.Context, creationDate pgtyp
 	return items, nil
 }
 
-const listGroupMembers = `-- name: ListGroupMembers :many
-SELECT m.user_id, u.username, (g.admin_id = m.user_id) AS is_admin
-FROM members m
-JOIN users u ON u.id = m.user_id
-JOIN groups g ON g.id = m.group_id
-WHERE m.group_id = $1 AND g.is_deleted = FALSE
-ORDER BY u.username
-`
-
-type ListGroupMembersRow struct {
-	UserID   pgtype.UUID `json:"user_id"`
-	Username pgtype.Text `json:"username"`
-	IsAdmin  bool        `json:"is_admin"`
-}
-
-func (q *Queries) ListGroupMembers(ctx context.Context, groupID pgtype.UUID) ([]ListGroupMembersRow, error) {
-	rows, err := q.db.Query(ctx, listGroupMembers, groupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGroupMembersRow
-	for rows.Next() {
-		var i ListGroupMembersRow
-		if err := rows.Scan(&i.UserID, &i.Username, &i.IsAdmin); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const lockGroupForDelete = `-- name: LockGroupForDelete :one
 SELECT id FROM groups WHERE id = $1 FOR UPDATE
 `
@@ -656,29 +621,6 @@ func (q *Queries) SearchGroupsNotInUser(ctx context.Context, arg SearchGroupsNot
 		return nil, err
 	}
 	return items, nil
-}
-
-const setGroupInviteUrl = `-- name: SetGroupInviteUrl :exec
-UPDATE groups SET invite_url = $2, update_date = NOW() WHERE id = $1
-`
-
-type SetGroupInviteUrlParams struct {
-	ID        pgtype.UUID `json:"id"`
-	InviteUrl pgtype.Text `json:"invite_url"`
-}
-
-func (q *Queries) SetGroupInviteUrl(ctx context.Context, arg SetGroupInviteUrlParams) error {
-	_, err := q.db.Exec(ctx, setGroupInviteUrl, arg.ID, arg.InviteUrl)
-	return err
-}
-
-const softDeleteGroup = `-- name: SoftDeleteGroup :exec
-UPDATE groups SET is_deleted = TRUE, update_date = NOW() WHERE id = $1
-`
-
-func (q *Queries) SoftDeleteGroup(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, softDeleteGroup, id)
-	return err
 }
 
 const updateGroup = `-- name: UpdateGroup :exec

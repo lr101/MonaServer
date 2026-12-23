@@ -49,11 +49,6 @@ func WithSecurityState(ctx context.Context, state PrincipalSecurityState) contex
 	return context.WithValue(ctx, securityStateKey{}, state)
 }
 
-func SecurityState(ctx context.Context) (PrincipalSecurityState, bool) {
-	state, ok := ctx.Value(securityStateKey{}).(PrincipalSecurityState)
-	return state, ok
-}
-
 func UserID(ctx context.Context) (uuid.UUID, bool) {
 	v, ok := ctx.Value(keyUserID).(uuid.UUID)
 	return v, ok

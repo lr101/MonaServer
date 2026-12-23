@@ -52,21 +52,6 @@ func TestCompressPinJPEGUsesTaggedDimensions(t *testing.T) {
 	}
 }
 
-func TestResizePNG(t *testing.T) {
-	in := makeTestPNG(200, 200, color.RGBA{0, 255, 0, 255})
-	out, err := ResizePNG(in, 50, 50)
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := png.Decode(bytes.NewReader(out))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if img.Bounds().Dx() > 50 || img.Bounds().Dy() > 50 {
-		t.Fatalf("not resized: %v", img.Bounds())
-	}
-}
-
 func TestComposePin(t *testing.T) {
 	photoColor := color.RGBA{50, 100, 200, 255}
 	photo := makeTestPNG(256, 256, photoColor)
@@ -234,14 +219,14 @@ func TestCompressPinThumbnailJPEGAppliesEXIFOrientation(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := makeQuadrantJPEG(t, 960, 720, 6, tc.bigEndian, tc.prependXMP)
-			if !HasNonNormalEXIFOrientation(in) {
-				t.Fatal("expected HasNonNormalEXIFOrientation = true for orientation 6")
+			if !hasNonNormalEXIFOrientation(in) {
+				t.Fatal("expected hasNonNormalEXIFOrientation = true for orientation 6")
 			}
 			out, err := CompressPinThumbnailJPEG(in)
 			if err != nil {
 				t.Fatalf("CompressPinThumbnailJPEG: %v", err)
 			}
-			if HasNonNormalEXIFOrientation(out) {
+			if hasNonNormalEXIFOrientation(out) {
 				t.Fatal("re-encoded thumbnail should not retain EXIF orientation")
 			}
 			img, _, err := image.Decode(bytes.NewReader(out))
@@ -285,8 +270,8 @@ func TestDecodeImageEXIFOrientations(t *testing.T) {
 	}
 	for _, tc := range cases {
 		in := makeQuadrantJPEG(t, 120, 80, tc.orient, false, false)
-		if got := HasNonNormalEXIFOrientation(in); got != tc.wantNeedsAutoRotor {
-			t.Errorf("orient %d: HasNonNormalEXIFOrientation = %v, want %v", tc.orient, got, tc.wantNeedsAutoRotor)
+		if got := hasNonNormalEXIFOrientation(in); got != tc.wantNeedsAutoRotor {
+			t.Errorf("orient %d: hasNonNormalEXIFOrientation = %v, want %v", tc.orient, got, tc.wantNeedsAutoRotor)
 		}
 		img, err := decodeImage(in)
 		if err != nil {
@@ -309,4 +294,11 @@ func TestDecodeImageEXIFOrientations(t *testing.T) {
 			t.Errorf("orient %d BR = %s, want %s", tc.orient, got, tc.br)
 		}
 	}
+}
+
+// hasNonNormalEXIFOrientation reports whether raw carries an EXIF orientation
+// that transforms the stored pixels (values 2 through 8).
+func hasNonNormalEXIFOrientation(raw []byte) bool {
+	orient := readEXIFOrientation(raw)
+	return orient >= 2 && orient <= 8
 }

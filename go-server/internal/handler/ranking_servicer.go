@@ -104,11 +104,3 @@ func (s *RankingServicer) GetMapInfo(ctx context.Context, lat, lng float32) (gen
 	}
 	return genserver.Response(http.StatusOK, items), nil
 }
-
-func (s *RankingServicer) GetGeoJson(ctx context.Context, gid0, gid1, gid2 string) (genserver.ImplResponse, error) {
-	out, err := s.svc.GeoJson(ctx, optStr(gid0), optStr(gid1), optStr(gid2))
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	return genserver.Response(http.StatusOK, out), nil
-}

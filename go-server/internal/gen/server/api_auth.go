@@ -83,12 +83,6 @@ func (c *AuthAPIController) Routes() Routes {
 			"/api/v2/public/refresh",
 			c.RefreshToken,
 		},
-		"GetStatus": Route{
-			"GetStatus",
-			strings.ToUpper("Get"),
-			"/api/v2/status",
-			c.GetStatus,
-		},
 	}
 }
 
@@ -124,12 +118,6 @@ func (c *AuthAPIController) OrderedRoutes() []Route {
 			strings.ToUpper("Post"),
 			"/api/v2/public/refresh",
 			c.RefreshToken,
-		},
-		Route{
-			"GetStatus",
-			strings.ToUpper("Get"),
-			"/api/v2/status",
-			c.GetStatus,
 		},
 	}
 }
@@ -240,18 +228,6 @@ func (c *AuthAPIController) RefreshToken(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	result, err := c.service.RefreshToken(r.Context(), refreshTokenRequestDtoParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// GetStatus - Gets the status of the server and user specific information
-func (c *AuthAPIController) GetStatus(w http.ResponseWriter, r *http.Request) {
-	result, err := c.service.GetStatus(r.Context())
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

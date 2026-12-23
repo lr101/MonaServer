@@ -36,12 +36,7 @@ const (
 )
 
 var (
-	ErrReportNotFound      = apperrors.ErrNotFound
-	ErrReportUnauthorized  = apperrors.ErrUnauthorized
-	ErrReportForbidden     = apperrors.ErrForbidden
-	ErrReportConflict      = apperrors.ErrConflict
-	ErrReportRateLimited   = apperrors.New(http.StatusTooManyRequests, "too many reports")
-	ErrReportInvalidCursor = apperrors.ErrBadRequest
+	ErrReportRateLimited = apperrors.New(http.StatusTooManyRequests, "too many reports")
 )
 
 // ReportSubmission contains the server-owned fields of a legacy report. The
@@ -210,12 +205,6 @@ func NewReportService(q *db.Queries, configs ...ReportServiceConfig) *ReportServ
 		cfg.HMACKeyID = "report-v1"
 	}
 	return &ReportService{q: q, cfg: cfg, now: time.Now}
-}
-
-// NewReportReviewService is a descriptive constructor alias for composition
-// code that names this service after its administrative use.
-func NewReportReviewService(q *db.Queries, configs ...ReportServiceConfig) *ReportService {
-	return NewReportService(q, configs...)
 }
 
 func (s *ReportService) SetClock(now func() time.Time) {

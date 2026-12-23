@@ -108,19 +108,13 @@ Future<Widget> initializeApplication(
         await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
-    ISecureStorage storage;
-    if (kIsWeb) {
-      storage = WebSecureStorage();
-    } else {
-      storage = MobileSecureStorage();
-    }
+    const storage = SecureStorage();
 
     // Run independent cold-boot I/O (credentials, bundled fallback images, and
     // native Firebase init) in parallel instead of serially blocking first frame.
-    final (globalData, globalUserData, defaultGroupImageData, defaultErrorImageData, _) =
+    final (globalData, defaultGroupImageData, defaultErrorImageData, _) =
         await (
           GlobalDataRepository.get(sharedPreferences, storage),
-          GlobalDataRepository.getUser(sharedPreferences, storage),
           rootBundle.load('assets/image/pin_border.png'),
           rootBundle.load('assets/image/profile_blank.jpg'),
           kIsWeb
@@ -139,7 +133,6 @@ Future<Widget> initializeApplication(
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
         secureStorageProvider.overrideWithValue(storage),
         globalDataOnceProvider.overrideWithValue(globalData),
-        currentUserOnceProvider.overrideWithValue(globalUserData),
         defaultGroupPinImageProvider.overrideWithValue(defaultGroupImage),
         defaultErrorImageProvider.overrideWithValue(defaultErrorImage),
         driftRepoProvider.overrideWithValue(database),

@@ -405,20 +405,12 @@ class LastSeen extends _$LastSeen {
     return DateTime.fromMicrosecondsSinceEpoch(lastSeen, isUtc: true);
   }
 
-  void setLastSeenNow() {
-    setLastSeen(DateTime.now().toUtc());
-  }
-
   void setLastSeen(DateTime value) {
     final utc = value.toUtc();
     state = utc;
     ref
         .watch(sharedPreferencesProvider)
         .setInt(key, utc.microsecondsSinceEpoch);
-  }
-
-  void resetLastSeen() {
-    state = null;
   }
 }
 

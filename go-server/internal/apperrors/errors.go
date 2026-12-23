@@ -23,13 +23,12 @@ func New(code int, msg string) *AppError {
 }
 
 var (
-	ErrNotFound     = &AppError{Code: http.StatusNotFound, Message: "not found"}
-	ErrConflict     = &AppError{Code: http.StatusConflict, Message: "conflict"}
-	ErrForbidden    = &AppError{Code: http.StatusForbidden, Message: "forbidden"}
-	ErrBadRequest   = &AppError{Code: http.StatusBadRequest, Message: "bad request"}
-	ErrUnauthorized = &AppError{Code: http.StatusUnauthorized, Message: "unauthorized"}
-	ErrInternal     = &AppError{Code: http.StatusInternalServerError, Message: "internal server error"}
-	ErrUnavailable  = &AppError{Code: http.StatusServiceUnavailable, Message: "service unavailable"}
+	ErrNotFound    = &AppError{Code: http.StatusNotFound, Message: "not found"}
+	ErrConflict    = &AppError{Code: http.StatusConflict, Message: "conflict"}
+	ErrForbidden   = &AppError{Code: http.StatusForbidden, Message: "forbidden"}
+	ErrBadRequest  = &AppError{Code: http.StatusBadRequest, Message: "bad request"}
+	ErrInternal    = &AppError{Code: http.StatusInternalServerError, Message: "internal server error"}
+	ErrUnavailable = &AppError{Code: http.StatusServiceUnavailable, Message: "service unavailable"}
 )
 
 // HTTPStatus returns the HTTP status code for an error.

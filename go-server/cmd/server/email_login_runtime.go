@@ -63,7 +63,7 @@ func newEmailLoginRuntime(cfg *config.Config, q *db.Queries, security *service.A
 		DeliveryKeyRing:    ring,
 	}, nil)
 	attempts := service.NewValidatedDeliveryAttemptStore(q, q, ring, nil)
-	dispatcher := service.NewDeliveryDispatcher(attempts, ring, service.NewEmailDelivery(service.NewSMTPEmailProvider(mail)), nil, nil)
+	dispatcher := service.NewDeliveryDispatcher(attempts, ring, service.NewEmailDelivery(service.NewSMTPEmailProvider(mail)), nil)
 	worker := jobs.NewWorker(q, jobs.Config{Kinds: []string{service.KindEmailDelivery}})
 	if err := service.RegisterDeliveryHandlers(worker, dispatcher); err != nil {
 		return nil, nil, err

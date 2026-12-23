@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
+import 'support/batch_read.dart';
 import 'support/pin_image_test_cache.dart';
 
 void main() {

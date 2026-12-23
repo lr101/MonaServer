@@ -52,21 +52,6 @@ type DurableJobIdempotencyLookup interface {
 	GetDurableJobByIdempotencyKey(context.Context, string, string) (*db.DurableJob, error)
 }
 
-// OutboxRequest is the caller-owned transaction form of an outbox event.
-type OutboxRequest struct {
-	ID             uuid.UUID
-	Topic          string
-	AggregateID    *uuid.UUID
-	IdempotencyKey string
-	Payload        []byte
-	AvailableAt    time.Time
-}
-
-// OutboxEnqueuer is implemented by *db.Queries and transaction facades.
-type OutboxEnqueuer interface {
-	CreateOutboxEvent(context.Context, db.OutboxEventParams) error
-}
-
 // DeterministicJobID returns the stable UUID used when a command omits ID.
 // SHA-256 is only an idempotency namespace; it is not used as a secret or
 // credential and the resulting UUID is never exposed as an action token.
@@ -144,28 +129,6 @@ func EnqueueDurableJob(ctx context.Context, store DurableJobEnqueuer, request En
 		return uuid.Nil, ErrIdempotencyConflict
 	}
 	return existing.ID, nil
-}
-
-// EnqueueOutboxEvent appends an idempotent outbox event using the supplied
-// transaction-backed store.  The database unique idempotency key suppresses a
-// duplicate event; this function deliberately does not begin a second
-// transaction or publish the event synchronously.
-func EnqueueOutboxEvent(ctx context.Context, store OutboxEnqueuer, request OutboxRequest) error {
-	if store == nil || request.ID == uuid.Nil || strings.TrimSpace(request.Topic) == "" || strings.TrimSpace(request.IdempotencyKey) == "" || request.AvailableAt.IsZero() {
-		return ErrInvalidEnqueueRequest
-	}
-	payload, err := normalizedJSON(request.Payload)
-	if err != nil {
-		return err
-	}
-	return store.CreateOutboxEvent(ctx, db.OutboxEventParams{
-		ID:             request.ID,
-		Topic:          strings.TrimSpace(request.Topic),
-		AggregateID:    request.AggregateID,
-		IdempotencyKey: strings.TrimSpace(request.IdempotencyKey),
-		Payload:        payload,
-		AvailableAt:    request.AvailableAt,
-	})
 }
 
 func normalizedJSON(payload []byte) ([]byte, error) {

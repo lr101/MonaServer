@@ -1,6 +1,0 @@
-type: object
-required:
-  - likeCount
-properties:
-  likeCount:
-    type: integer

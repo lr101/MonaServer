@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -103,7 +102,6 @@ func main() {
 	likesServicer := handler.NewLikesServicer(likeSvc, guardSvc)
 	rankingServicer := handler.NewRankingServicer(rankSvc)
 	reportServicer := handler.NewReportServicer(mailSvc, q, reportConfig)
-	publicServicer := handler.NewPublicServicer()
 	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
 	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
 	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
@@ -118,7 +116,6 @@ func main() {
 	likesCtrl := genserver.NewLikesAPIController(likesServicer)
 	rankingCtrl := genserver.NewRankingAPIController(rankingServicer)
 	reportCtrl := genserver.NewReportAPIController(reportServicer)
-	publicCtrl := genserver.NewPublicAPIController(publicServicer)
 	usersCtrl := genserver.NewUsersAPIController(usersServicer)
 	bootstrapCtrl := genserver.NewBootstrapAPIController(bootstrapServicer)
 	batchCtrl := genserver.NewBatchAPIController(batchServicer, genserver.WithBatchAPIErrorHandler(handler.BatchAPIErrorHandler))
@@ -179,22 +176,17 @@ func main() {
 	r.Get("/public/agb", viewsH.Agb)
 	r.Get("/public/privacy-policy", viewsH.PrivacyPolicy)
 
-	// Public routes (no auth): login, signup, refresh, recover, delete-code + public info.
+	// Public routes (no auth): login, signup, refresh, recover, delete-code.
 	// Account entry and delete-code workflows are public routes.
 	r.Group(func(r chi.Router) {
 		registerRoutes(r, authCtrl, isPublicRoute)
 		registerRoutes(r, authCtrl, isDeleteCodeRoute)
-		registerRoutes(r, publicCtrl, alwaysTrue)
 	})
-
-	// Status endpoint — requires valid JWT to confirm token validity.
-	registerProtectedStatusRoutes(r, authCtrl, tok, authSvc)
 
 	// Authenticated routes: require JWT + USER role.
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.JWT(tok, authSvc))
 		r.Use(middleware.RequireRole(middleware.RoleUser))
-		r.Use(redirectImageResponses)
 		r.Use(requireCompatibilityJSONFields)
 		r.Use(validateCoupledQueryParameters)
 		r.Use(unpagedWhenPageMissing)
@@ -219,7 +211,7 @@ func main() {
 	registerV3Routes(r, cfg, tok, authSvc, emailLogin, authSvc.Security())
 
 	if cfg.WebAdminAPI {
-		go serveAdmin(log, cfg.AdminListenAddr, newAdminRouter(log, q, emailLogin, mailSvc, notifSvc))
+		go serveAdmin(log, cfg.AdminListenAddr, newAdminRouter(log, q, emailLogin, mailSvc))
 	}
 
 	addr := ":" + cfg.Port
@@ -396,18 +388,6 @@ func isPublicRoute(pattern string) bool {
 	return false
 }
 
-func isStatusRoute(pattern string) bool {
-	return pattern == "/api/v2/status"
-}
-
-func registerProtectedStatusRoutes(r chi.Router, ctrl genserver.Router, tok *token.Helper, auth *service.Auth) {
-	r.Group(func(r chi.Router) {
-		r.Use(middleware.JWT(tok, auth))
-		r.Use(middleware.RequireRole(middleware.RoleUser))
-		registerRoutes(r, ctrl, isStatusRoute)
-	})
-}
-
 func isDeleteCodeRoute(pattern string) bool {
 	return strings.HasPrefix(pattern, "/api/v2/public/delete-code/")
 }
@@ -428,75 +408,6 @@ func validateBatchReadJSON(next http.Handler) http.Handler {
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		next.ServeHTTP(w, r)
 	})
-}
-
-// redirectImageResponses translates the generated controllers' URL response
-// into the 301 response documented by the image endpoints.
-func redirectImageResponses(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		redirect, err := strconv.ParseBool(r.URL.Query().Get("redirect"))
-		if err != nil || !redirect || !isImageRoute(r.URL.Path) {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		buffered := newBufferedResponse()
-		next.ServeHTTP(buffered, r)
-		if buffered.status != http.StatusOK {
-			buffered.writeTo(w)
-			return
-		}
-		var target string
-		if err := json.Unmarshal(buffered.body.Bytes(), &target); err != nil || target == "" {
-			buffered.writeTo(w)
-			return
-		}
-		w.Header().Set("Location", target)
-		w.WriteHeader(http.StatusMovedPermanently)
-	})
-}
-
-func isImageRoute(path string) bool {
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if len(parts) != 5 || parts[0] != "api" || parts[1] != "v2" {
-		return false
-	}
-	switch parts[2] {
-	case "groups":
-		return parts[4] == "profile_image" || parts[4] == "profile_image_small" || parts[4] == "pin_image"
-	case "pins":
-		return parts[4] == "image"
-	case "users":
-		return parts[4] == "profile_picture" || parts[4] == "profile_picture_small"
-	default:
-		return false
-	}
-}
-
-type bufferedResponse struct {
-	header http.Header
-	body   bytes.Buffer
-	status int
-}
-
-func newBufferedResponse() *bufferedResponse {
-	return &bufferedResponse{header: make(http.Header), status: http.StatusOK}
-}
-
-func (w *bufferedResponse) Header() http.Header { return w.header }
-
-func (w *bufferedResponse) WriteHeader(status int) { w.status = status }
-
-func (w *bufferedResponse) Write(p []byte) (int, error) { return w.body.Write(p) }
-
-func (w *bufferedResponse) writeTo(target http.ResponseWriter) {
-	for key, values := range w.header {
-		for _, value := range values {
-			target.Header().Add(key, value)
-		}
-	}
-	target.WriteHeader(w.status)
-	_, _ = target.Write(w.body.Bytes())
 }
 
 func unpagedWhenPageMissing(next http.Handler) http.Handler {

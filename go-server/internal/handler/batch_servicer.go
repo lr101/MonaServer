@@ -227,13 +227,13 @@ func (s *BatchServicer) readOne(ctx context.Context, item genserver.BatchReadIte
 
 	switch item.Kind {
 	case "pinImage":
-		response, err = s.pins.GetPinImage(ctx, item.Id, false)
+		response, err = s.pins.GetPinImage(ctx, item.Id)
 	case "pinImageThumbnail":
 		response, err = s.pins.GetPinImageThumbnail(ctx, item.Id)
 	case "userImageSmall":
-		response, err = s.users.GetUserProfileImageSmall(ctx, item.Id, false)
+		response, err = s.users.GetUserProfileImageSmall(ctx, item.Id)
 	case "userImage":
-		response, err = s.users.GetUserProfileImage(ctx, item.Id, false)
+		response, err = s.users.GetUserProfileImage(ctx, item.Id)
 	case "groupImageSmall", "groupImage", "groupPinImage":
 		response = s.readGroupImage(ctx, item)
 	case "user":
@@ -282,19 +282,19 @@ func (s *BatchServicer) readGroupImage(ctx context.Context, item genserver.Batch
 
 	switch item.Kind {
 	case "groupImageSmall":
-		response, err := s.groups.GetGroupProfileImageSmall(ctx, item.Id, false)
+		response, err := s.groups.GetGroupProfileImageSmall(ctx, item.Id)
 		if err != nil {
 			return serviceErrResp(ctx, err)
 		}
 		return response
 	case "groupImage":
-		response, err := s.groups.GetGroupProfileImage(ctx, item.Id, false)
+		response, err := s.groups.GetGroupProfileImage(ctx, item.Id)
 		if err != nil {
 			return serviceErrResp(ctx, err)
 		}
 		return response
 	case "groupPinImage":
-		response, err := s.groups.GetGroupPinImage(ctx, item.Id, false)
+		response, err := s.groups.GetGroupPinImage(ctx, item.Id)
 		if err != nil {
 			return serviceErrResp(ctx, err)
 		}

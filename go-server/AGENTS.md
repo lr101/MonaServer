@@ -78,7 +78,7 @@ api/openapi.yaml
 - `internal/handler/` implements generated servicer interfaces. Keep request parsing, response conversion, and HTTP status mapping here.
 - `internal/service/` owns business rules and cross-resource operations. Return typed application errors from `internal/apperrors/` when a handler must map an error to an HTTP response.
 - `internal/db/` wraps pgx and sqlc types with application types. Read its nested guide before changing SQL or migrations.
-- `internal/middleware/` handles JWT identity, roles, and resource guards. Authentication alone is not enough for group and pin operations; preserve the matching guard checks.
+- `internal/middleware/` handles JWT identity and roles. Authentication alone is not enough for group and pin operations; handlers check resource access through `service.Guard`, so preserve the matching guard checks.
 - `internal/image/`, `internal/handler/templates/`, and `internal/handler/static/` contain assets embedded into the binary with `go:embed`.
 - `internal/scheduler/` registers the weekly notification and monthly season jobs.
 - `internal/token/` and `internal/password/` isolate JWT and bcrypt details.
@@ -87,7 +87,7 @@ api/openapi.yaml
 
 `api/openapi.yaml` is the contract. Generated controllers parse parameters, but `cmd/server/main.go` decides which middleware protects each route. When adding or moving an endpoint:
 
-1. Update the API sources under `../api/`.
+1. Update `../api/openapi.yaml`.
 2. Regenerate both API outputs described in `../api/AGENTS.md`.
 3. Implement or update the matching servicer in `internal/handler/`.
 4. Put the generated route in the correct public, user, or admin group in `cmd/server/main.go`.

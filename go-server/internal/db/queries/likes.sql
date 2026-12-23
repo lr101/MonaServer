@@ -18,12 +18,6 @@ SELECT COUNT(*)::bigint AS n
 FROM likes
 WHERE photo_id = $1 AND like_all = TRUE;
 
--- name: ListPinLikes :many
-SELECT l.id, l.user_id, u.username, l.like_all
-FROM likes l JOIN users u ON u.id = l.user_id
-WHERE l.photo_id = $1 AND l.like_all = TRUE
-ORDER BY l.creation_date DESC;
-
 -- name: CountLikesForCreator :one
 SELECT COUNT(*)::bigint AS n
 FROM likes l

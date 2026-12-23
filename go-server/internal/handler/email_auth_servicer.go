@@ -23,12 +23,6 @@ func NewPublicAuthServicer(login *service.EmailLogin, recovery *service.AccountR
 	return &PublicAuthServicer{login: login, recovery: recovery}
 }
 
-// NewEmailAuthServicer is an alias that makes the feature boundary explicit
-// for composition code.
-func NewEmailAuthServicer(login *service.EmailLogin, recovery *service.AccountRecovery) *PublicAuthServicer {
-	return NewPublicAuthServicer(login, recovery)
-}
-
 func (s *PublicAuthServicer) RequestEmailLink(ctx context.Context, request genserver.EmailLinkRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.login == nil {
 		return publicAuthErrorResponse(service.ErrEmailDeliveryUnavailable)
@@ -171,9 +165,5 @@ func PublicAuthV3ErrorHandler(w http.ResponseWriter, r *http.Request, err error,
 	code, message := v3ErrorMetadata(status)
 	WriteV3Error(w, status, code, message)
 }
-
-// EmailAuthV3ErrorHandler is kept as a descriptive alias for composition
-// code that names the feature boundary rather than the generated API.
-var EmailAuthV3ErrorHandler = PublicAuthV3ErrorHandler
 
 var _ genserver.PublicAuthAPIServicer = (*PublicAuthServicer)(nil)

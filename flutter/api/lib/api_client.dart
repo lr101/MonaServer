@@ -251,8 +251,6 @@ class ApiClient {
           return AdminCampaignUpdateRequestDto.fromJson(value);
         case 'AdminLoginLinkCampaignRequestDto':
           return AdminLoginLinkCampaignRequestDto.fromJson(value);
-        case 'AdminMailDto':
-          return AdminMailDto.fromJson(value);
         case 'AdminMetricsDayDto':
           return AdminMetricsDayDto.fromJson(value);
         case 'AdminMetricsDto':
@@ -333,18 +331,10 @@ class ApiClient {
           return GroupRankingDtoInner.fromJson(value);
         case 'GroupsSyncDto':
           return GroupsSyncDto.fromJson(value);
-        case 'InfoDto':
-          return InfoDto.fromJson(value);
         case 'MapInfoDto':
           return MapInfoDto.fromJson(value);
         case 'MemberResponseDto':
           return MemberResponseDto.fromJson(value);
-        case 'NearbyPinDto':
-          return NearbyPinDto.fromJson(value);
-        case 'NearbyPinsDto':
-          return NearbyPinsDto.fromJson(value);
-        case 'NotificationDto':
-          return NotificationDto.fromJson(value);
         case 'PhotoResolveItemDto':
           return PhotoResolveItemDto.fromJson(value);
         case 'PhotoResolveRequestDto':
@@ -381,8 +371,6 @@ class ApiClient {
           return SeasonItemDto.fromJson(value);
         case 'SessionRevokeRequestDto':
           return SessionRevokeRequestDto.fromJson(value);
-        case 'Status':
-          return Status.fromJson(value);
         case 'SyncDto':
           return SyncDto.fromJson(value);
         case 'SyncDtoGroupUpdatesInner':

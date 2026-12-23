@@ -22,7 +22,7 @@ import (
 // CrossOriginProtection stops other websites from sending mutations through an
 // administrator's browser. No CORS headers are set, so they cannot read
 // responses either.
-func newAdminRouter(log *slog.Logger, q *db.Queries, emailLogin *service.EmailLogin, mail *service.Email, notifications *service.Notification) http.Handler {
+func newAdminRouter(log *slog.Logger, q *db.Queries, emailLogin *service.EmailLogin, mail *service.Email) http.Handler {
 	store := service.NewProductionAdminStore(q, mail)
 	onError := handler.V3ErrorHandler
 
@@ -33,7 +33,6 @@ func newAdminRouter(log *slog.Logger, q *db.Queries, emailLogin *service.EmailLo
 	r.Use(requestLogger(log))
 	r.Use(http.NewCrossOriginProtection().Handler)
 
-	registerRoutes(r, genserver.NewAdminAPIController(handler.NewAdminServicer(q, mail, notifications)), alwaysTrue)
 	registerRoutes(r, genserver.NewAdminMetricsAPIController(
 		handler.NewAdminMetricsServicer(q), genserver.WithAdminMetricsAPIErrorHandler(onError)), alwaysTrue)
 	registerRoutes(r.With(handler.CaptureAdminUsersQuery), genserver.NewAdminUsersAPIController(

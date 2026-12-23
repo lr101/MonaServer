@@ -29,18 +29,6 @@ WHERE username = $1 AND is_deleted = FALSE;
 -- name: GetUsernameByID :one
 SELECT username FROM users WHERE id = $1 AND is_deleted = FALSE;
 
--- name: GetUserByEmail :one
-SELECT id, username, email, password, xp, description, profile_picture_exists,
-       email_confirmed, failed_login_attempts, firebase_token,
-       code, code_expiration, reset_password_url, reset_password_expiration,
-       deletion_url, email_confirmation_url, last_username_update, selected_batch,
-       selected_batch_color, auth_generation, security_state, password_disabled, password_reset_required,
-       compromised_at, account_activated
-FROM users
-WHERE lower(btrim(email)) = lower(btrim($1)) AND is_deleted = FALSE
-ORDER BY id
-LIMIT 1;
-
 -- name: CreateUser :one
 INSERT INTO users (
     id, username, password, email, email_confirmation_url,
@@ -191,6 +179,3 @@ DELETE FROM refresh_token WHERE token = $1;
 
 -- name: InvalidateUserTokens :exec
 DELETE FROM refresh_token WHERE user_id = $1;
-
--- name: ListAllUserEmails :many
-SELECT email FROM users WHERE is_deleted = FALSE AND email IS NOT NULL AND email_confirmed = TRUE;

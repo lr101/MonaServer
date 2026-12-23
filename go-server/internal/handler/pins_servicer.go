@@ -3,7 +3,6 @@ package handler
 import (
 	"context"
 	"encoding/base64"
-	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -136,40 +135,6 @@ func (s *PinsServicer) GetPinImagesByIds(ctx context.Context, ids []string, grou
 		Items:      items,
 		Deleted:    deleted,
 	}), nil
-}
-
-func (s *PinsServicer) GetNearbyPins(ctx context.Context, latitude, longitude float64, radiusMeters int32) (genserver.ImplResponse, error) {
-	caller, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil), nil
-	}
-	if math.IsNaN(latitude) || math.IsInf(latitude, 0) || latitude < -90 || latitude > 90 ||
-		math.IsNaN(longitude) || math.IsInf(longitude, 0) || longitude < -180 || longitude > 180 ||
-		radiusMeters < 1 || radiusMeters > 1000 {
-		return genserver.Response(http.StatusBadRequest, nil), nil
-	}
-
-	pins, err := s.q.FindNearbyPins(ctx, caller, latitude, longitude, radiusMeters, 10)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	items := make([]genserver.NearbyPinDto, 0, len(pins))
-	for _, nearby := range pins {
-		pin := pinToDto(nearby.Pin)
-		if imageURL, blurhash, err := s.pin.LatestImageAndBlurhash(ctx, nearby.Pin.ID); err == nil {
-			pin.ImageBlurhash = ""
-			if blurhash != nil {
-				pin.ImageBlurhash = *blurhash
-			}
-			if imageURL != nil {
-				pin.Image = *imageURL
-			}
-		}
-		items = append(items, genserver.NearbyPinDto{
-			Pin: pin, DistanceMeters: nearby.DistanceMeters, GroupName: nearby.GroupName,
-		})
-	}
-	return genserver.Response(http.StatusOK, genserver.NearbyPinsDto{Items: items}), nil
 }
 
 func (s *PinsServicer) CreatePin(ctx context.Context, dto genserver.PinRequestDto) (genserver.ImplResponse, error) {
@@ -374,15 +339,15 @@ func (s *PinsServicer) DeletePin(ctx context.Context, pinID string) (genserver.I
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-func (s *PinsServicer) GetPinImage(ctx context.Context, pinID string, redirect bool) (genserver.ImplResponse, error) {
-	return s.pinImageResponse(ctx, pinID, redirect, false)
+func (s *PinsServicer) GetPinImage(ctx context.Context, pinID string) (genserver.ImplResponse, error) {
+	return s.pinImageResponse(ctx, pinID, false)
 }
 
 func (s *PinsServicer) GetPinImageThumbnail(ctx context.Context, pinID string) (genserver.ImplResponse, error) {
-	return s.pinImageResponse(ctx, pinID, false, true)
+	return s.pinImageResponse(ctx, pinID, true)
 }
 
-func (s *PinsServicer) pinImageResponse(ctx context.Context, pinID string, redirect, thumbnail bool) (genserver.ImplResponse, error) {
+func (s *PinsServicer) pinImageResponse(ctx context.Context, pinID string, thumbnail bool) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(pinID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -405,9 +370,6 @@ func (s *PinsServicer) pinImageResponse(ctx context.Context, pinID string, redir
 	}
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
-	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
 	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }

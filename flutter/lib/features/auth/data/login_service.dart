@@ -1,8 +1,5 @@
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_login/flutter_login.dart';
-import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:string_validator/string_validator.dart';
 
@@ -12,11 +9,6 @@ class LoginService {
   Ref ref;
 
   LoginService({required this.ref});
-
-  /// Navigates to the NavBar Widget when authentication was successful
-  void handleLoginComplete(BuildContext context) {
-    context.goNamed('home');
-  }
 
   /// This method is called when the user tries to login with a username and password to an existing account
   /// return returns null when login was successful and an error message on errors

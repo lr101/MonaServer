@@ -137,5 +137,3 @@ class PublicAuthEmailLoginAdapter
       credentials.refreshToken.isNotEmpty &&
       credentials.userId.isNotEmpty;
 }
-
-typedef EmailLoginApiAdapter = PublicAuthEmailLoginAdapter;

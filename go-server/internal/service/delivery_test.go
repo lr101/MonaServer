@@ -159,35 +159,6 @@ func (f *fakeEmailProvider) SendEmail(_ context.Context, message RenderedEmail) 
 	return f.result
 }
 
-type fakePushProvider struct {
-	mu       sync.Mutex
-	result   ProviderResult
-	received []PushMessage
-}
-
-func (f *fakePushProvider) SendPush(_ context.Context, message PushMessage) ProviderResult {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.received = append(f.received, message)
-	return f.result
-}
-
-func TestEmailDeliveryUsesExplicitTestRecipientAndStructuredProviderOutcome(t *testing.T) {
-	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted, Reference: "smtp-1"}}
-	delivery := NewEmailDelivery(provider)
-	result := delivery.SendTest(context.Background(), "test@example.test", EmailContent{Subject: "Test", Body: "Hello"})
-	if result.Outcome != ProviderAccepted || result.Reference != "smtp-1" {
-		t.Fatalf("provider result = %#v", result)
-	}
-	if len(provider.received) != 1 || provider.received[0].To != "test@example.test" {
-		t.Fatalf("received = %#v, want explicit test recipient", provider.received)
-	}
-	missing := delivery.SendTest(context.Background(), "", EmailContent{Subject: "Test", Body: "Hello"})
-	if missing.Outcome != ProviderPermanentFailure || missing.ErrorCode != "test_recipient_required" {
-		t.Fatalf("missing recipient result = %#v", missing)
-	}
-}
-
 func TestProviderOutcomesMapToRetryFailureDisabledAndUnknownResults(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -209,49 +180,6 @@ func TestProviderOutcomesMapToRetryFailureDisabledAndUnknownResults(t *testing.T
 				t.Fatalf("job result = %#v, want retry=%v status=%q outcome=%q", got, tc.wantRetry, tc.wantStatus, tc.wantOutcome)
 			}
 		})
-	}
-}
-
-func TestClassifyFCMUnknownErrorIsRetryableUncertain(t *testing.T) {
-	result := classifyFCMError(context.Background(), errors.New("firebase changed its response envelope"))
-	if result.Outcome != ProviderUnknownDelivery {
-		t.Fatalf("unknown FCM outcome = %q, want unknown delivery", result.Outcome)
-	}
-	if result.ErrorCode != "provider_unknown" {
-		t.Fatalf("unknown FCM error code = %q, want bounded provider_unknown", result.ErrorCode)
-	}
-	if !result.JobResult().Retry || result.JobResult().Outcome != jobs.OutcomeUnknownDelivery {
-		t.Fatalf("unknown FCM job result = %#v, want retryable unknown delivery", result.JobResult())
-	}
-}
-
-func TestClassifyFCMKnownPermanentRequestErrorRemainsTerminal(t *testing.T) {
-	result := classifyFCMError(context.Background(), errors.New("firebase invalid argument: malformed message"))
-	if result.Outcome != ProviderPermanentFailure || result.ErrorCode != "provider_rejected" {
-		t.Fatalf("known permanent FCM result = %#v, want terminal provider rejection", result)
-	}
-}
-
-func TestPushEligibilitySeparatesPreferenceFromRegisteredDevices(t *testing.T) {
-	userID := uuid.New()
-	devices := []db.DeviceRegistration{
-		{ID: uuid.New(), UserID: userID, Provider: "firebase", DeviceToken: "one", Enabled: true},
-		{ID: uuid.New(), UserID: userID, Provider: "firebase", DeviceToken: "two", Enabled: false},
-	}
-	prefs := &db.CommunicationPreferences{UserID: userID, PushEnabled: true}
-	eligible := EligiblePushDevices(prefs, devices)
-	if len(eligible) != 1 || eligible[0].DeviceToken != "one" {
-		t.Fatalf("eligible devices = %#v, want enabled device only", eligible)
-	}
-	prefs.PushEnabled = false
-	if got := EligiblePushDevices(prefs, devices); len(got) != 0 {
-		t.Fatalf("opted-out devices = %#v, want none", got)
-	}
-	if !EligibleForEmail(nil, EmailCategoryGeneral) || !EligibleForEmail(nil, EmailCategorySecurity) {
-		t.Fatal("missing preferences should use enabled defaults")
-	}
-	if !EligibleForEmail(&db.CommunicationPreferences{SecurityEmailEnabled: true, GeneralEmailEnabled: false}, EmailCategorySecurity) {
-		t.Fatal("general opt-out must not disable security mail")
 	}
 }
 
@@ -324,18 +252,11 @@ func (f *fakeAttemptStore) ClearDeliveryAttemptPayload(_ context.Context, id uui
 	return clear, nil
 }
 
-func (f *fakeAttemptStore) DisableDeviceRegistration(_ context.Context, id, userID uuid.UUID) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.disabled = append(f.disabled, struct{ id, userID uuid.UUID }{id: id, userID: userID})
-	return nil
-}
-
 func TestDeliveryDispatcherPersistsAcceptedEmailOutcomeWithoutExposingPayload(t *testing.T) {
 	ring := testKeyRing(t)
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted, Reference: "smtp-accepted"}}
 	store := &fakeAttemptStore{attempts: make(map[uuid.UUID]*db.DeliveryAttempt)}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return time.Unix(100, 0) })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return time.Unix(100, 0) })
 	attemptID := uuid.New()
 	accountID := uuid.New()
 	payload, err := json.Marshal(DeliveryPayload{Email: &EmailContent{To: "person@example.test", Subject: "Notice", Body: "Hello"}})
@@ -376,7 +297,7 @@ func TestDeliveryDispatcherRetainsUnexpiredRetryPayload(t *testing.T) {
 	ring := testKeyRing(t)
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderUnknownDelivery, ErrorCode: "provider_unknown"}}
 	store := &fakeAttemptStore{attempts: make(map[uuid.UUID]*db.DeliveryAttempt)}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return now })
 	attemptID := uuid.New()
 	payload, err := json.Marshal(DeliveryPayload{Email: &EmailContent{To: "person@example.test", Subject: "Notice", Body: "Hello"}})
 	if err != nil {
@@ -412,7 +333,7 @@ func TestDeliveryDispatcherClearsExpiredPayloadWithoutProviderCall(t *testing.T)
 	ring := testKeyRing(t)
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
 	store := &fakeAttemptStore{attempts: make(map[uuid.UUID]*db.DeliveryAttempt)}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return now })
 	attemptID := uuid.New()
 	payload, err := json.Marshal(DeliveryPayload{Email: &EmailContent{To: "person@example.test", Subject: "Notice", Body: "Hello"}})
 	if err != nil {
@@ -446,41 +367,6 @@ func TestDeliveryDispatcherClearsExpiredPayloadWithoutProviderCall(t *testing.T)
 	}
 }
 
-func TestDeliveryDispatcherRemovesOnlyPermanentlyInvalidPushTokens(t *testing.T) {
-	ring := testKeyRing(t)
-	provider := &fakePushProvider{result: ProviderResult{Outcome: ProviderPermanentFailure, ErrorCode: "invalid_registration_token"}}
-	store := &fakeAttemptStore{attempts: make(map[uuid.UUID]*db.DeliveryAttempt)}
-	dispatcher := NewDeliveryDispatcher(store, ring, nil, NewPushDelivery(provider), time.Now)
-	attemptID := uuid.New()
-	accountID := uuid.New()
-	deviceID := uuid.New()
-	payload, _ := json.Marshal(DeliveryPayload{Push: &PushMessage{Token: "token", Title: "Title", Body: "Body"}})
-	envelope, _ := ring.EncryptPayload(payload, time.Now(), time.Minute)
-	keyID := envelope.KeyID
-	expiresAt := envelope.ExpiresAt
-	store.attempts[attemptID] = &db.DeliveryAttempt{ID: attemptID, Channel: "push", AccountID: &accountID, DeviceID: &deviceID, EncryptedPayload: envelope.Ciphertext, DeliveryKeyID: &keyID, PayloadExpiresAt: &expiresAt}
-	w := jobs.NewWorker(&fakeJobStore{}, jobs.Config{WorkerID: "worker-a", Clock: time.Now})
-	if err := RegisterDeliveryHandlers(w, dispatcher); err != nil {
-		t.Fatalf("register delivery handlers: %v", err)
-	}
-	if err := w.Process(context.Background(), deliveryJobOf(KindPushDelivery, attemptID)); err != nil {
-		t.Fatalf("process permanent push: %v", err)
-	}
-	if len(store.disabled) != 1 || store.disabled[0].id != deviceID || store.disabled[0].userID != accountID {
-		t.Fatalf("disabled devices = %#v, want permanent invalid token removal", store.disabled)
-	}
-	provider.result = ProviderResult{Outcome: ProviderDisabled}
-	secondID := uuid.New()
-	store.attempts[secondID] = store.attempts[attemptID]
-	store.attempts[secondID].ID = secondID
-	if err := w.Process(context.Background(), deliveryJobOf(KindPushDelivery, secondID)); err != nil {
-		t.Fatalf("process disabled push: %v", err)
-	}
-	if len(store.disabled) != 1 {
-		t.Fatalf("disabled provider removed a token: %#v", store.disabled)
-	}
-}
-
 func TestDeliveryDispatcherFailsClosedWhenPayloadKeyIsUnavailable(t *testing.T) {
 	ring := testKeyRing(t)
 	other, err := NewDeliveryKeyRing(map[string][]byte{"other": bytes.Repeat([]byte{0x44}, 32)}, "other", time.Minute)
@@ -493,7 +379,7 @@ func TestDeliveryDispatcherFailsClosedWhenPayloadKeyIsUnavailable(t *testing.T) 
 	expiresAt := envelope.ExpiresAt
 	attemptID := uuid.New()
 	store := &fakeAttemptStore{attempts: map[uuid.UUID]*db.DeliveryAttempt{attemptID: {ID: attemptID, Channel: "email", EncryptedPayload: envelope.Ciphertext, DeliveryKeyID: &keyID, PayloadExpiresAt: &expiresAt}}}
-	dispatcher := NewDeliveryDispatcher(store, other, nil, nil, func() time.Time { return time.Unix(100, 0) })
+	dispatcher := NewDeliveryDispatcher(store, other, nil, func() time.Time { return time.Unix(100, 0) })
 	w := jobs.NewWorker(&fakeJobStore{}, jobs.Config{WorkerID: "worker-a", Clock: time.Now})
 	if err := RegisterDeliveryHandlers(w, dispatcher); err != nil {
 		t.Fatalf("register delivery handlers: %v", err)

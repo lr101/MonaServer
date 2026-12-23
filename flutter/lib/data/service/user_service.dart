@@ -123,7 +123,6 @@ class UserService extends _$UserService {
     final operationRef = ref;
     final isCurrent = accountOperation(ref);
     final images = ref.read(userImageRepoProvider);
-    final smallImages = ref.read(userImageSmallRepoProvider);
     try {
       final userApi = ref.watch(userApiProvider);
       final result = await userApi.updateUser(
@@ -159,7 +158,6 @@ class UserService extends _$UserService {
           );
           if (!operationRef.mounted || !isCurrent()) return null;
           images.overrideUrl(this.userId, result.profileImage!, true);
-          smallImages.overrideUrl(this.userId, result.profileImageSmall!, true);
         }
       }
       return null;

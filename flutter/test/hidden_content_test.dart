@@ -3,7 +3,6 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
-import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
@@ -145,8 +144,6 @@ void main() {
             pinGroupServiceUnfilteredProvider('group').overrideWith(_Pins.new),
             userByIdUsernameProvider('artist')
                 .overrideWith((ref) => Future.value('Artist')),
-            getUserProfileSmallProvider('artist')
-                .overrideWith((ref) => Stream.value(null)),
           ],
         );
         addTearDown(container.dispose);

@@ -43,15 +43,6 @@ type BoundaryItem struct {
 	Name  string `json:"name"`
 }
 
-// MapInfoItem mirrors MapInfoDto.
-type MapInfoItem struct {
-	Gid0, Gid1, Gid2    *string `json:"-"`
-	Name0, Name1, Name2 *string `json:"-"`
-	// Flattened for JSON
-	Gid  *string `json:"gid,omitempty"`
-	Name *string `json:"name,omitempty"`
-}
-
 func (s *Ranking) UserRanking(ctx context.Context, gid0, gid1, gid2 *string, since *time.Time, season bool, page, size int32) ([]UserRankingItem, error) {
 	f := db.RankingFilter{
 		Gid0: gid0, Gid1: gid1, Gid2: gid2,
