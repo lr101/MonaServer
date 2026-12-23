@@ -1,6 +1,5 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
-import 'package:logger/logger.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -14,7 +13,6 @@ class DistrictService extends _$DistrictService {
   double? _latitudeNew;
   double? _longitudeNew;
   late RankingApi rankingApi;
-  final Logger _logger = Logger();
 
   bool _isFetching = false;
   bool _hasPendingRequest = false;
@@ -78,7 +76,6 @@ class DistrictService extends _$DistrictService {
           latitude: targetLat,
           longitude: targetLong,
         );
-        _logger.i("Fetched map info: $mapInfo");
 
         if (mapInfo != null && mapInfo.isNotEmpty) {
           _lat = targetLat;
@@ -87,8 +84,8 @@ class DistrictService extends _$DistrictService {
             state = mapInfo.first;
           }
         }
-      } catch (e) {
-        debugPrint(e.toString());
+      } catch (error, stack) {
+        reportFailure(FailureSite.districtRanking, error, stack);
       }
     }
   }

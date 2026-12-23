@@ -60,6 +60,49 @@ List<String> generatedApiViolations(
   ];
 }
 
+const failureOutputPath = 'lib/app/failure_reporting.dart';
+
+List<String> consoleOutputViolations(String path, String source) {
+  if (path == failureOutputPath) return const [];
+  final result = parseString(content: source, throwIfDiagnostics: false);
+  final visitor = _ConsoleOutputVisitor();
+  result.unit.accept(visitor);
+  const advice =
+      'writes to the console. Report a failure with reportFailure from '
+      'lib/core/diagnostics/failure_reporter.dart and delete other output.';
+  return [
+    for (final offset in visitor.offsets)
+      '$path:${result.lineInfo.getLocation(offset).lineNumber} $advice',
+  ];
+}
+
+class _ConsoleOutputVisitor extends RecursiveAstVisitor<void> {
+  final offsets = <int>[];
+
+  @override
+  void visitImportDirective(ImportDirective node) {
+    final target = node.uri.stringValue ?? '';
+    if (target == 'dart:developer' || target.startsWith('package:logger/')) {
+      offsets.add(node.offset);
+    }
+    super.visitImportDirective(node);
+  }
+
+  @override
+  void visitSimpleIdentifier(SimpleIdentifier node) {
+    if (const {
+      'print',
+      'debugPrint',
+      'debugPrintStack',
+      'debugPrintSynchronously',
+      'debugPrintThrottled',
+    }.contains(node.name)) {
+      offsets.add(node.offset);
+    }
+    super.visitSimpleIdentifier(node);
+  }
+}
+
 List<String> silentCatchViolations(String path, String source) {
   final result = parseString(content: source, throwIfDiagnostics: false);
   final visitor = _SilentCatchVisitor(source);
@@ -69,8 +112,8 @@ List<String> silentCatchViolations(String path, String source) {
       'lib/core/diagnostics/failure_reporter.dart, or state inside the block why '
       'silence is right: // ignore: silent_catch, <reason>';
   return [
-    for (final block in visitor.silentBlocks)
-      '$path:${result.lineInfo.getLocation(block.offset).lineNumber} $advice',
+    for (final body in visitor.silentBodies)
+      '$path:${result.lineInfo.getLocation(body.offset).lineNumber} $advice',
   ];
 }
 
@@ -80,19 +123,27 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
   static final _reasonedException = RegExp(r'// ignore: silent_catch, \S');
 
   final String _source;
-  final silentBlocks = <Block>[];
+  final silentBodies = <AstNode>[];
 
   void _check(Block block) {
-    final isEmpty = block.statements.every((it) => it is EmptyStatement);
+    final isSilent = block.statements.every(
+      (it) =>
+          it is EmptyStatement ||
+          it is ReturnStatement &&
+              (it.expression == null || it.expression is NullLiteral),
+    );
     final text = _source.substring(block.offset, block.end);
-    if (isEmpty && !_reasonedException.hasMatch(text)) silentBlocks.add(block);
+    if (isSilent && !_reasonedException.hasMatch(text)) silentBodies.add(block);
   }
 
   void _checkHandler(Expression handler) {
-    if (handler case FunctionExpression(
-      body: BlockFunctionBody(:final block),
-    )) {
-      _check(block);
+    if (handler is! FunctionExpression) return;
+    switch (handler.body) {
+      case BlockFunctionBody(:final block):
+        _check(block);
+      case ExpressionFunctionBody(expression: NullLiteral()) && final body:
+        silentBodies.add(body);
+      default:
     }
   }
 
@@ -111,7 +162,11 @@ class _SilentCatchVisitor extends RecursiveAstVisitor<void> {
 
   @override
   void visitMethodInvocation(MethodInvocation node) {
-    if (const {'catchError', 'handleError'}.contains(node.methodName.name)) {
+    if (const {
+      'catchError',
+      'handleError',
+      'onError',
+    }.contains(node.methodName.name)) {
       if (node.argumentList.arguments.firstOrNull case final Expression first) {
         _checkHandler(first);
       }

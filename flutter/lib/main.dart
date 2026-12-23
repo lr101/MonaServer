@@ -2,9 +2,8 @@ import 'package:buff_lisa/app/bootstrap.dart';
 import 'package:buff_lisa/app/production_bootstrap.dart';
 import 'package:flutter/widgets.dart';
 
-Future<void> main() async {
+void main() => launchWithFailureReporting(() async {
   WidgetsFlutterBinding.ensureInitialized();
-  installFailureReporting();
   runApp(
     await bootstrapApplication(
       loadConfiguration: loadAppEnvironment,
@@ -15,4 +14,4 @@ Future<void> main() async {
       apiHostOverride: const String.fromEnvironment('API_HOST'),
     ),
   );
-}
+});

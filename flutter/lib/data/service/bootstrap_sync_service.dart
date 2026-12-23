@@ -196,7 +196,7 @@ class BootstrapSeedCache {
         payload.achievements,
       );
       _achievements = list;
-      persistAchievements(userId, list);
+      unawaited(persistAchievements(userId, list));
     } else {
       _achievements ??= _readPersistedAchievements(userId);
     }
@@ -208,17 +208,19 @@ class BootstrapSeedCache {
       ..addAll(payload.groupPinDesigns);
   }
 
-  void persistAchievements(
+  Future<void> persistAchievements(
     String userId,
     List<UserAchievementsDtoInner> items,
-  ) {
+  ) async {
     final prefs = _sharedPreferences;
     if (prefs == null) return;
     try {
       final encoded = jsonEncode(
         items.map((item) => item.toJson()).toList(growable: false),
       );
-      unawaited(prefs.setString(_achievementsStorageKey(userId), encoded));
+      if (!await prefs.setString(_achievementsStorageKey(userId), encoded)) {
+        throw StateError('Preferences rejected the achievements');
+      }
     } catch (error, stack) {
       reportFailure(FailureSite.achievementCache, error, stack);
     }
@@ -234,7 +236,8 @@ class BootstrapSeedCache {
       if (decoded is! List) return null;
       final list = UserAchievementsDtoInner.listFromJson(decoded);
       return List<UserAchievementsDtoInner>.unmodifiable(list);
-    } catch (_) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.achievementCache, error, stack);
       return null;
     }
   }

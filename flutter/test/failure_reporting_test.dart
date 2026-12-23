@@ -8,13 +8,17 @@ import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/core/sync/sync_coordinator.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/diagnostics/failure_classifier.dart';
+import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:openapi/api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/failure_reports.dart';
 
@@ -27,6 +31,19 @@ class _SecretException implements Exception {
 class _BrokenException implements Exception {
   @override
   String toString() => throw StateError('no text');
+}
+
+class _Preferences implements SharedPreferences {
+  _Preferences(this.save);
+
+  final Future<bool> Function() save;
+
+  @override
+  Future<bool> setString(String key, String value) => save();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
 }
 
 void main() {
@@ -97,6 +114,9 @@ void main() {
       const BatchReadFailure(key, 502),
       const BatchReadFailure(key, 404),
       const BatchReadDisposedException(),
+      const ImageDownloadException(404),
+      const PermissionDeniedException('no'),
+      const LocationServiceDisabledException(),
       const InvalidRefreshCredentialsException(),
       NetworkImageLoadException(statusCode: 404, uri: Uri()),
     ]) {
@@ -110,6 +130,8 @@ void main() {
       (ApiException(400, null), FailureCategory.rejected),
       (ApiException(500, null), FailureCategory.server),
       (const BatchReadFailure(key, 403), FailureCategory.rejected),
+      (const BatchReadMissingResult(key), FailureCategory.malformedData),
+      (const ImageDownloadException(403), FailureCategory.rejected),
       (const FileSystemException('full'), FailureCategory.storage),
       (const FormatException('bad'), FailureCategory.malformedData),
       (PlatformException(code: 'x'), FailureCategory.platform),
@@ -159,6 +181,25 @@ void main() {
       });
     }
 
+    for (final releaseMode in [true, false]) {
+      test('guard unawaited futures once, release $releaseMode', () async {
+        final reports = captureFailureReports();
+        installFailureHooks(releaseMode: releaseMode);
+        final presentError = FlutterError.presentError;
+        addTearDown(() => FlutterError.presentError = presentError);
+        FlutterError.presentError = presented.add;
+        final launched = Completer<void>();
+        guardUncaughtFailures(() async {
+          await Future<void>.delayed(Duration.zero);
+          unawaited(Future<void>.error(StateError('dropped')));
+          Timer.run(launched.complete);
+        }, releaseMode: releaseMode);
+        await launched.future;
+        expect(reports.single.site, FailureSite.uncaughtAsync);
+        expect(presented, hasLength(releaseMode ? 0 : 1));
+      });
+    }
+
     test('skip errors Flutter marks as silent', () {
       final reports = captureFailureReports();
       installFailureHooks(releaseMode: true);
@@ -203,6 +244,19 @@ void main() {
     );
     expect(reports.single.site, FailureSite.sessionExpiry);
   });
+
+  for (final (name, save) in [
+    ('fails later', () => Future<bool>.error(StateError('disk'))),
+    ('returns false', () => Future.value(false)),
+  ]) {
+    test('achievements are reported when saving $name', () async {
+      final reports = captureFailureReports();
+      final cache = BootstrapSeedCache(sharedPreferences: _Preferences(save));
+      addTearDown(cache.dispose);
+      await cache.persistAchievements('user', const []);
+      expect(reports.single.site, FailureSite.achievementCache);
+    });
+  }
 
   testWidgets('automatic sync retries stay quiet offline and report bugs', (
     tester,

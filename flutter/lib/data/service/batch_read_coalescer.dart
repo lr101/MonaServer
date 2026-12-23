@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +86,10 @@ class BatchReadFailure implements Exception {
   @override
   String toString() =>
       'Batch read failed for ${key.kind.name}:${key.id} ($status)';
+}
+
+class BatchReadMissingResult extends BatchReadFailure {
+  const BatchReadMissingResult(BatchReadKey key) : super(key, 502);
 }
 
 class BatchReadDisposedException implements Exception {
@@ -201,7 +206,7 @@ class BatchReadCoalescer {
       for (final entry in chunk) {
         final result = resultByKey[entry.key];
         if (result == null) {
-          entry.value.completeError(BatchReadFailure(entry.key, 502));
+          entry.value.completeError(BatchReadMissingResult(entry.key));
         } else if (result.status >= 200 && result.status < 300) {
           onResult?.call(entry.key, result);
           entry.value.complete(result);
@@ -652,11 +657,16 @@ void registerUserImageSmallUrl(Object reader, String userId, String? url) {
 SuppliedImageUrlRegistry? _readSuppliedImageUrlRegistry(Object reader) {
   try {
     return switch (reader) {
-      Ref ref => ref.read(suppliedImageUrlRegistryProvider),
-      WidgetRef ref => ref.read(suppliedImageUrlRegistryProvider),
+      Ref(mounted: true) && final ref => ref.read(
+        suppliedImageUrlRegistryProvider,
+      ),
+      WidgetRef(:final context) && final ref when context.mounted => ref.read(
+        suppliedImageUrlRegistryProvider,
+      ),
       _ => null,
     };
-  } catch (_) {
+  } catch (error, stack) {
+    reportFailure(FailureSite.imageUrls, error, stack);
     return null;
   }
 }

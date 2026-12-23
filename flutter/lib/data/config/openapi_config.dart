@@ -40,6 +40,7 @@ DateTime? jwtExpiresAt(String token) {
       }
     }
   } catch (_) {
+    // ignore: silent_catch, an opaque or malformed token only means its expiry is unknown
     return null;
   }
   return null;

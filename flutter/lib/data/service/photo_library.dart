@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import 'package:buff_lisa/core/async/settled.dart';
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
@@ -434,8 +433,8 @@ class PhotoLibrary {
     }
     try {
       await hydrate();
-    } catch (error) {
-      _reportGalleryCacheFailure(error);
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
     }
     await _moreRequests[scope];
     if (_closed) return;
@@ -625,13 +624,6 @@ class PhotoLibrary {
     );
   }
 
-  void _reportGalleryCacheFailure(Object error) {
-    developer.log(
-      'Gallery cache unavailable (${error.runtimeType})',
-      name: 'PhotoLibrary',
-    );
-  }
-
   Future<void> _saveGalleryPins(Set<String> ids) async {
     if (_closed || ids.isEmpty) return;
     try {
@@ -641,8 +633,8 @@ class PhotoLibrary {
       ]);
       if (_closed) return;
       await _persist({for (final id in ids) id: history(id)});
-    } catch (error) {
-      _reportGalleryCacheFailure(error);
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
     }
   }
 
@@ -858,8 +850,8 @@ class PhotoLibrary {
     var savedPins = <PinEntity>[];
     try {
       savedPins = await pins.getAll();
-    } catch (error) {
-      _reportGalleryCacheFailure(error);
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
     }
     if (_closed) return;
     _removedGroups[groupId] = ++_revision;

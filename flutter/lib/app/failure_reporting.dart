@@ -1,8 +1,10 @@
+import 'dart:async';
+
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/diagnostics/failure_classifier.dart';
 import 'package:flutter/foundation.dart';
 
-void installFailureReporting() {
+void launchWithFailureReporting(Future<void> Function() launch) {
   installFailureReporter(
     FailureReporter(
       classify: classifyFailure,
@@ -12,6 +14,12 @@ void installFailureReporting() {
     ),
   );
   installFailureHooks(releaseMode: kReleaseMode);
+  if (kIsWeb) {
+    // External: the web engine stores PlatformDispatcher.onError but never calls it.
+    guardUncaughtFailures(launch, releaseMode: kReleaseMode);
+  } else {
+    unawaited(launch());
+  }
 }
 
 @visibleForTesting
@@ -30,6 +38,23 @@ void installFailureHooks({required bool releaseMode}) {
     reportFailure(FailureSite.uncaughtAsync, error, stack);
     return releaseMode;
   };
+}
+
+@visibleForTesting
+void guardUncaughtFailures(
+  Future<void> Function() launch, {
+  required bool releaseMode,
+}) {
+  unawaited(
+    runZonedGuarded(launch, (error, stack) {
+      if (!releaseMode) {
+        FlutterError.presentError(
+          FlutterErrorDetails(exception: error, stack: stack),
+        );
+      }
+      reportFailure(FailureSite.uncaughtAsync, error, stack);
+    }),
+  );
 }
 
 @visibleForTesting

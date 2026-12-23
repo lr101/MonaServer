@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
@@ -138,8 +139,8 @@ class CameraValues extends _$CameraValues {
     } on CameraException catch (e) {
       if (e.code != 'zoomLevelNotSupported') rethrow;
       minZoom = maxZoom = 1;
-    } on PlatformException catch (e) {
-      debugPrint("Zoom not supported on this camera: ${e.message}");
+    } on PlatformException catch (error, stack) {
+      reportFailure(FailureSite.cameraZoom, error, stack);
     }
     return CameraState(
       ratio: controller.value.aspectRatio,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
@@ -12,6 +13,7 @@ import 'package:http/testing.dart';
 import 'package:openapi/api.dart';
 
 import 'support/batch_read.dart';
+import 'support/failure_reports.dart';
 
 void main() {
   test(
@@ -250,6 +252,30 @@ void main() {
     await expectLater(first, completes);
     await expectLater(second, completes);
     expect(calls, 1);
+  });
+
+  test('an item missing from a successful batch is malformed data', () async {
+    final reports = captureFailureReports();
+    final loader = BatchReadCoalescer(
+      window: Duration.zero,
+      read: (_) async => const [],
+    );
+    addTearDown(loader.dispose);
+
+    await loader
+        .readKey(const BatchReadKey(BatchReadKind.pinLikes, 'pin-1'))
+        .then<void>(
+          (_) => fail('A missing result must not succeed'),
+          onError: (Object error, StackTrace stack) {
+            expect(
+              error,
+              isA<BatchReadFailure>().having((e) => e.status, 'status', 502),
+            );
+            reportFailure(FailureSite.imageDownload, error, stack);
+          },
+        );
+
+    expect(reports.single.category, FailureCategory.malformedData);
   });
 
   test('propagates an item failure and allows a later retry', () async {

@@ -62,6 +62,12 @@ class ImageRequestCancellation {
   }
 }
 
+class ImageDownloadException implements Exception {
+  const ImageDownloadException(this.statusCode);
+
+  final int statusCode;
+}
+
 class _ImageRequestCancelled implements Exception {
   const _ImageRequestCancelled();
 }
@@ -276,9 +282,11 @@ class ImageRepository extends CacheImpl<ImageEntity>
     try {
       if (attempt.isCancelled) throw const _ImageRequestCancelled();
       final response = await _httpGet(uri, attempt);
-      if (timedOut) throw TimeoutException('Image download timed out.');
       if (attempt.isCancelled) throw const _ImageRequestCancelled();
       return response;
+    } catch (_) {
+      if (timedOut) throw TimeoutException('Image download timed out.');
+      rethrow;
     } finally {
       timer.cancel();
       cancellation?.removeListener(cancelAttempt);
@@ -872,13 +880,10 @@ class ImageRepository extends CacheImpl<ImageEntity>
         );
       }
       _invalidateSuppliedImageUrl(id, imageUrl);
-      debugPrint(
-        'HTTP error fetching image $id from supplied URL: ${response.statusCode}',
-      );
-    } catch (_) {
+    } catch (error, stack) {
       if (!_canContinue(requestState)) return null;
       _invalidateSuppliedImageUrl(id, imageUrl);
-      debugPrint('Network exception fetching image $id from supplied URL.');
+      reportFailure(FailureSite.imageDownload, error, stack);
     }
     return null;
   }
@@ -955,9 +960,13 @@ class ImageRepository extends CacheImpl<ImageEntity>
           cancellation: requestState.abort,
         );
       }
-      debugPrint('HTTP error fetching image $id: ${response.statusCode}');
+      reportFailure(
+        FailureSite.imageDownload,
+        ImageDownloadException(response.statusCode),
+        StackTrace.current,
+      );
       return _disposed ? null : fallback;
-    } catch (error) {
+    } catch (error, stack) {
       if (!_canContinue(requestState)) return null;
       if (error is BatchReadFailure &&
           error.status == 404 &&
@@ -972,7 +981,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
         );
         return null;
       }
-      debugPrint('Network exception fetching image $id.');
+      reportFailure(FailureSite.imageDownload, error, stack);
       return _disposed ? null : fallback;
     }
   }
@@ -991,22 +1000,14 @@ class ImageRepository extends CacheImpl<ImageEntity>
     final cacheKey = _cacheKey(id);
     final replacementVersion = _issueReplacementVersion(cacheKey);
     try {
-      final http.Response response;
-      try {
-        final scheduled = await _downloadScheduler.run<http.Response?>(
-          () => _canFetchRemote
-              ? _getHttpResponse(Uri.parse(url), null)
-              : Future<http.Response?>.value(),
-        );
-        if (scheduled == null) return Uint8List(0);
-        response = scheduled;
-      } catch (_) {
-        throw Exception('Failed to override image.');
-      }
+      final response = await _downloadScheduler.run<http.Response?>(
+        () => _canFetchRemote
+            ? _getHttpResponse(Uri.parse(url), null)
+            : Future<http.Response?>.value(),
+      );
+      if (response == null) return Uint8List(0);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw Exception(
-          'Failed to override image. Status: ${response.statusCode}',
-        );
+        throw ImageDownloadException(response.statusCode);
       }
       return await _saveAndPrecacheImage(
         id,
@@ -1128,7 +1129,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     _pruneQueue = next.then<void>(
       (_) {},
       onError: (Object error, StackTrace stack) {
-        debugPrint('Image cache pruning failed: $error');
+        reportFailure(FailureSite.imageCache, error, stack);
       },
     );
     return next;

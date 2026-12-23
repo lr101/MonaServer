@@ -634,9 +634,9 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
       unawaited(
         _zoomUpdates.update(scaleFactor).catchError((
           Object error,
-          StackTrace stackTrace,
+          StackTrace stack,
         ) {
-          debugPrint('Could not update camera zoom: $error');
+          reportFailure(FailureSite.cameraZoom, error, stack);
         }),
       );
     }
@@ -748,19 +748,21 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
 
       LatLng? coords;
       if (fromGallery) {
-        try {
-          final exif = await Exif.fromPath(file.path);
-          final coord = await exif.getLatLong();
-          if (coord != null) coords = LatLng(coord.latitude, coord.longitude);
-        } catch (e) {
-          debugPrint("Exif error: $e");
+        if (!kIsWeb) {
+          try {
+            final exif = await Exif.fromPath(file.path);
+            final coord = await exif.getLatLong();
+            if (coord != null) coords = LatLng(coord.latitude, coord.longitude);
+          } catch (error, stack) {
+            reportFailure(FailureSite.photoLocation, error, stack);
+          }
         }
       } else {
         try {
           final position = await Geolocator.getCurrentPosition();
           coords = LatLng(position.latitude, position.longitude);
-        } catch (e) {
-          debugPrint("Location error: $e");
+        } catch (error, stack) {
+          reportFailure(FailureSite.photoLocation, error, stack);
         }
       }
 
@@ -792,9 +794,9 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
         );
       }
       openedReview = true;
-    } catch (e) {
+    } catch (error, stack) {
       CustomErrorSnackBar.message(message: "Could not load or crop image");
-      debugPrint(e.toString());
+      reportFailure(FailureSite.cameraCapture, error, stack);
     } finally {
       if (!openedReview &&
           mounted &&

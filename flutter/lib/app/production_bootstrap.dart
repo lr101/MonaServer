@@ -29,7 +29,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:buff_lisa/app/failure_reporting.dart'
-    show installFailureReporting;
+    show launchWithFailureReporting;
 
 Future<Map<String, String>> loadAppEnvironment() async {
   const isProduction = bool.fromEnvironment('dart.vm.product');
@@ -78,8 +78,6 @@ Future<Widget> initializeApplication(
   final database = AppDatabase();
 
   try {
-    await cacheMigrator.migrate();
-
     try {
       if (!kIsWeb) {
         await FMTCObjectBoxBackend().initialise();

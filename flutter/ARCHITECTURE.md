@@ -85,7 +85,10 @@ The combined deployment enables `API_HOST_FROM_PAGE` so its browser client
 uses the current page origin; standalone Flutter web builds retain the
 configured API host.
 
-`main.dart` also installs failure reporting before bootstrap.
+`main.dart` starts the app through `launchWithFailureReporting`. On the web it
+runs binding initialization and `runApp` in one guarded zone, because the web
+engine never calls `PlatformDispatcher.onError`; elsewhere only the hook runs, so
+no failure is reported twice.
 `app/failure_reporting.dart` sets `FlutterError.onError` and
 `PlatformDispatcher.instance.onError` and owns the single output function.
 Release output holds only the site, the category and the error's runtime type;
@@ -97,10 +100,11 @@ errors, cancellation, session expiry), which are therefore not reported. There i
 no external reporting provider.
 
 `test/architecture_test.dart` rejects empty `catch`, `catchError`, `handleError`
-and `onError` blocks in `lib/`. Handle, propagate or report the failure. Use
+and `onError` handlers in `lib/`, also when they only return null. Handle, propagate or report the failure. Use
 `settled` from `core/async/settled.dart` for queue continuations whose failure the
 original caller receives. A block that must stay silent states why inside it:
-`// ignore: silent_catch, <reason>`.
+`// ignore: silent_catch, <reason>`. The same test bans `print`, `debugPrint`,
+`dart:developer` and `package:logger` outside `app/failure_reporting.dart`.
 
 Web release builds run `tool/generate_offline_web.dart` after Flutter compiles.
 It versions a service worker from the complete static build so a previously
@@ -244,7 +248,7 @@ Token expiry/transient refresh failure should pause future outbox processing,
 not delete its payloads. No production analytics or third-party crash reporting;
 keep operational diagnostics minimal and redact credentials, headers, payloads,
 images, precise coordinates and personal data. Sync no longer logs raw errors,
-account identifiers or pin payloads. Other legacy diagnostics still need review.
+account identifiers or pin payloads.
 
 [`AppSyncLifecycle`](lib/app/lifecycle/sync_lifecycle.dart), mounted at the app
 root, owns session and Flutter lifecycle subscriptions. It triggers sync when a
@@ -336,8 +340,7 @@ account changes, and interruption between each local write and remote result.
    an owned reactive router and serialized session/resume sync lifecycle are now
    implemented too. Remaining: a unified session
    repository/observable restoring state, shared typed failures and platform
-   ports. Failure reporting is redacted; older direct `debugPrint` calls still
-   need review. Native startup adapters remain in their
+   ports. Failure reporting is redacted. Native startup adapters remain in their
    existing structure; connectivity, scheduled retry and worker sync triggers
    await the durable upload work.
 2. **Auth and groups:** move login/signup/recovery/logout and group queries,
@@ -461,7 +464,7 @@ work; Android frame timing and the reported gallery failure still need device
 evidence.
 
 Gallery loads now treat local cache reads/writes as best effort: cache errors
-are logged by type only and do not prevent remote pagination. Completed pages
+are reported and do not prevent remote pagination. Completed pages
 are persisted before requesting the next page so a later-page failure retains
 usable metadata across restart. Transport failures (including generated-client
 wrapped I/O failures), HTTP 408, 429 and 5xx receive one immediate retry, then

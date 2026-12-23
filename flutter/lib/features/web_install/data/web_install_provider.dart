@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/web_install/data/web_install_bridge.dart';
 import 'package:buff_lisa/features/web_install/domain/web_install_models.dart';
@@ -23,7 +24,8 @@ final webInstallClockProvider = Provider<DateTime Function()>(
 final webInstallPreferencesProvider = Provider<SharedPreferences?>((ref) {
   try {
     return ref.watch(sharedPreferencesProvider);
-  } catch (_) {
+  } catch (error, stack) {
+    reportFailure(FailureSite.preferences, error, stack);
     return null;
   }
 });
@@ -97,7 +99,8 @@ class WebInstallController extends Notifier<WebInstallState> {
         await dismissPopup();
       }
       return outcome;
-    } catch (_) {
+    } catch (error, stack) {
+      reportFailure(FailureSite.preferences, error, stack);
       state = state.copyWith(
         isPrompting: false,
         isInstalled: bridge.isStandalone,

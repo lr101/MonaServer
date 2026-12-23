@@ -1,4 +1,5 @@
 import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/core/session/session_status.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
@@ -9,7 +10,6 @@ import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/camera/platform/camera_access.dart';
-import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -277,8 +277,8 @@ class AuthService extends _$AuthService {
     try {
       await authApi.requestPasswordRecovery(name!);
       return true;
-    } catch (e) {
-      if (kDebugMode) print('Error during password recovery: $e');
+    } catch (error, stack) {
+      reportFailure(FailureSite.passwordRecovery, error, stack);
       return false;
     }
   }
@@ -345,7 +345,6 @@ class AuthService extends _$AuthService {
       if (global.generation == generation) await global.logout();
       return null;
     } on ApiException catch (e) {
-      if (kDebugMode) print('Error deleting account: $e');
       return e.message;
     }
   }

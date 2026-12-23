@@ -391,7 +391,7 @@ Future<void> _refreshGroupImagesInBackground(Ref ref, GroupDto groupDto) async {
           .then<void>(
             (_) {},
             onError: (Object error, StackTrace stack) {
-              reportFailure(FailureSite.groupImages, error, stack);
+              reportFailure(FailureSite.profileImages, error, stack);
             },
           ),
     );

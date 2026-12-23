@@ -109,6 +109,12 @@ void main() {
     ('listen onError', 's.listen(a, onError: (_) { /* later */ });'),
     ('constructor onError', 'ImageStreamListener(a, onError: (_, _) {});'),
     ('assigned onError', 'FlutterError.onError = (_) {};'),
+    ('typed onError extension', 'f.onError<Exception>((e, s) {});'),
+    ('return-only catch', 'try { a(); } catch (_) { return; }'),
+    ('null-returning catch', 'try { a(); } on StateError { return null; }'),
+    ('null-returning catchError', 'f.catchError((_) { return null; });'),
+    ('null expression', 'f.catchError((_) => null);'),
+    ('null onError expression', 'f.then(b, onError: (_, _) => null);'),
     ('nested catch', 'try { a(); } catch (_) { try { b(); } catch (_) {} }'),
     ('catch in a closure', 'f.then((_) { try { a(); } catch (_) {} });'),
   ]) {
@@ -116,6 +122,31 @@ void main() {
       expect(silentCatchViolations('lib/a.dart', 'void t() {\n$body\n}'), [
         allOf(startsWith('lib/a.dart:'), contains('reportFailure')),
       ]);
+    });
+  }
+
+  test('only the failure reporter writes to the console', () {
+    expect([
+      for (final MapEntry(key: path, value: source)
+          in _librarySources().entries)
+        ...consoleOutputViolations(path, source),
+    ], isEmpty);
+  });
+
+  for (final source in [
+    r"void t() { print('image $id'); }",
+    r"void t() { debugPrint('image $id'); }",
+    'void t() { if (kDebugMode) print(error); }',
+    'void t() { debugPrintStack(); }',
+    'final write = debugPrint;',
+    "import 'dart:developer' as developer;",
+    "import 'package:logger/logger.dart';",
+  ]) {
+    test('guard rejects console output: $source', () {
+      expect(consoleOutputViolations('lib/a.dart', source), [
+        allOf(startsWith('lib/a.dart:1 '), contains('reportFailure')),
+      ]);
+      expect(consoleOutputViolations(failureOutputPath, source), isEmpty);
     });
   }
 
@@ -129,7 +160,9 @@ void t() {
     // ignore: silent_catch, the caller already received it
   }
   f.then((_) {}, onError: (Object e, StackTrace s) => b(e));
-  f.catchError((_) => null);
+  f.catchError((_) => 0);
+  try { a(); } catch (_) { return false; }
+  try { a(); } catch (_) { failed = true; return null; }
   g(onDone: () {});
 }
 '''),
