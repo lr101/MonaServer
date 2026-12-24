@@ -245,14 +245,18 @@ func PinPhotoKey(pinID, photoID uuid.UUID) string {
 }
 
 func PinThumbnailKey(imageKey string) string {
+	return imageKey + ".v2.thumbnail.jpg"
+}
+
+func supersededPinThumbnailKey(imageKey string) string {
 	return imageKey + ".thumbnail.jpg"
 }
 
 func PinObjectKeysForCleanup(pinID uuid.UUID, photoKeys []string) []string {
 	imageKeys := append([]string{PinKey(pinID)}, photoKeys...)
-	objectKeys := make([]string, 0, len(imageKeys)*2)
+	objectKeys := make([]string, 0, len(imageKeys)*3)
 	for _, imageKey := range imageKeys {
-		objectKeys = append(objectKeys, imageKey, PinThumbnailKey(imageKey))
+		objectKeys = append(objectKeys, imageKey, PinThumbnailKey(imageKey), supersededPinThumbnailKey(imageKey))
 	}
 	return objectKeys
 }

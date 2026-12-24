@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"log/slog"
 	"net"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/lrprojects/monaserver/internal/config"
 	"github.com/lrprojects/monaserver/internal/db"
-	"github.com/lrprojects/monaserver/internal/image"
 	"github.com/lrprojects/monaserver/internal/safelog"
 	"github.com/lrprojects/monaserver/internal/service"
 )
@@ -22,25 +20,22 @@ import (
 const batchSize = 500
 
 type backfillStats struct {
-	scanned     int
-	created     int
-	regenerated int
-	existing    int
-	missing     int
-	failed      int
+	scanned  int
+	created  int
+	existing int
+	missing  int
+	failed   int
 }
 
 func main() {
-	force := flag.Bool("force", false, "regenerate thumbnails even when they already exist and refresh blurhashes")
-	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-	if err := run(*force); err != nil {
+	if err := run(); err != nil {
 		slog.Error("thumbnail backfill failed", safelog.Err(err))
 		os.Exit(1)
 	}
 }
 
-func run(force bool) error {
+func run() error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("%w: %w", safelog.Message("load config"), err)
@@ -102,15 +97,13 @@ func run(force bool) error {
 				return fmt.Errorf("%w: %w", safelog.Message("thumbnail backfill interrupted"), err)
 			}
 			stats.scanned++
-			created, regenerated, available, err := backfillPhoto(ctx, q, pins, photo, force)
+			created, available, err := pins.BackfillThumbnail(ctx, photo)
 			switch {
 			case err != nil:
 				stats.failed++
 				slog.Error("thumbnail backfill failed for an image", "image", stats.scanned, safelog.Err(err))
 			case created:
 				stats.created++
-			case regenerated:
-				stats.regenerated++
 			case available:
 				stats.existing++
 			default:
@@ -124,22 +117,6 @@ func run(force bool) error {
 		return safelog.Message("some images failed, the summary has their number")
 	}
 	return nil
-}
-
-func backfillPhoto(ctx context.Context, q *db.Queries, pins *service.Pin, photo db.ThumbnailBackfillPhoto, force bool) (created, regenerated, available bool, err error) {
-	if !force {
-		created, available, err = pins.BackfillThumbnail(ctx, photo.PinID, photo.ImageKey)
-		return created, false, available, err
-	}
-	thumbnail, created, regenerated, available, err := pins.RegenerateThumbnail(ctx, photo.PinID, photo.ImageKey)
-	if err != nil || !available || len(thumbnail) == 0 {
-		return created, regenerated, available, err
-	}
-	hash, err := image.PinImageBlurhash(thumbnail)
-	if err != nil {
-		return false, false, false, err
-	}
-	return created, regenerated, available, q.ReplaceImageBlurhash(ctx, photo, hash)
 }
 
 func databaseURL(configured string) (string, error) {
@@ -176,6 +153,6 @@ func databaseURL(configured string) (string, error) {
 }
 
 func logStats(stats backfillStats) {
-	slog.Info("thumbnail backfill summary", "scanned", stats.scanned, "created", stats.created, "regenerated", stats.regenerated,
+	slog.Info("thumbnail backfill summary", "scanned", stats.scanned, "created", stats.created,
 		"existing", stats.existing, "missing_original", stats.missing, "failed", stats.failed)
 }
