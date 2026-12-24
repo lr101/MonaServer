@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -189,10 +190,113 @@ func TestPresignedGetUsesExternalTLSWithoutChangingInternalClient(t *testing.T) 
 	}
 }
 
+func TestPresignedGetQuantizesImmutablePinsAndSetsCacheControl(t *testing.T) {
+	obj, err := NewObject(
+		"127.0.0.1:9100",
+		"storage.example.com",
+		"testkey",
+		"testsecret",
+		"testbucket",
+		false,
+		true,
+		time.Hour,
+	)
+	if err != nil {
+		t.Fatalf("NewObject: %v", err)
+	}
+	now := time.Date(2026, 12, 23, 14, 5, 10, 0, time.UTC)
+	obj.now = func() time.Time { return now }
+
+	pinURL1, err := obj.PresignedGet(context.Background(), "pins/sample.png.thumbnail.jpg")
+	if err != nil {
+		t.Fatalf("PresignedGet pin 1: %v", err)
+	}
+	now = time.Date(2026, 12, 23, 14, 29, 55, 0, time.UTC)
+	pinURL2, err := obj.PresignedGet(context.Background(), "pins/sample.png.thumbnail.jpg")
+	if err != nil {
+		t.Fatalf("PresignedGet pin 2: %v", err)
+	}
+	if pinURL1 != pinURL2 {
+		t.Fatalf("pin URLs within same 30m bucket differed:\n%s\n%s", pinURL1, pinURL2)
+	}
+	parsedPin, err := url.Parse(pinURL1)
+	if err != nil {
+		t.Fatalf("parse pin URL: %v", err)
+	}
+	if got := parsedPin.Query().Get("response-cache-control"); got != immutableObjectCacheControl {
+		t.Fatalf("pin response-cache-control = %q, want %q", got, immutableObjectCacheControl)
+	}
+	if got := parsedPin.Query().Get("X-Amz-Date"); got != "20261223T140000Z" {
+		t.Fatalf("pin X-Amz-Date = %q, want 20261223T140000Z", got)
+	}
+	if got := parsedPin.Query().Get("X-Amz-Expires"); got != "5400" {
+		t.Fatalf("pin X-Amz-Expires = %q, want 5400", got)
+	}
+
+	now = time.Date(2026, 12, 23, 14, 30, 0, 0, time.UTC)
+	pinURLNext, err := obj.PresignedGet(context.Background(), "pins/sample.png.thumbnail.jpg")
+	if err != nil {
+		t.Fatalf("PresignedGet pin next bucket: %v", err)
+	}
+	if pinURLNext == pinURL1 {
+		t.Fatal("pin URL did not rotate in the next 30m bucket")
+	}
+
+	userURL, err := obj.PresignedGet(context.Background(), "users/u1/profile.png")
+	if err != nil {
+		t.Fatalf("PresignedGet user: %v", err)
+	}
+	parsedUser, err := url.Parse(userURL)
+	if err != nil {
+		t.Fatalf("parse user URL: %v", err)
+	}
+	if got := parsedUser.Query().Get("response-cache-control"); got != mutableObjectCacheControl {
+		t.Fatalf("user response-cache-control = %q, want %q", got, mutableObjectCacheControl)
+	}
+}
+
+func TestGetIfExistsUsesSingleGetRequestAndPutSetsCacheControl(t *testing.T) {
+	store := &fakeObjectStore{objects: make(map[string][]byte), cacheControls: make(map[string]string)}
+	server := httptest.NewServer(store)
+	defer server.Close()
+
+	obj, err := NewObject(server.URL, server.URL, "testkey", "testsecret", "testbucket", false, false, time.Hour)
+	if err != nil {
+		t.Fatalf("NewObject: %v", err)
+	}
+	ctx := context.Background()
+	if err := obj.EnsureBucket(ctx); err != nil {
+		t.Fatalf("EnsureBucket: %v", err)
+	}
+	if err := obj.Put(ctx, "pins/one.png", []byte("img"), "image/jpeg"); err != nil {
+		t.Fatalf("Put pin: %v", err)
+	}
+	if got := store.cacheControl("pins/one.png"); got != immutableObjectCacheControl {
+		t.Fatalf("pin Put Cache-Control = %q, want %q", got, immutableObjectCacheControl)
+	}
+	if err := obj.Put(ctx, "users/u1/profile.png", []byte("av"), "image/jpeg"); err != nil {
+		t.Fatalf("Put user: %v", err)
+	}
+	if got := store.cacheControl("users/u1/profile.png"); got != mutableObjectCacheControl {
+		t.Fatalf("user Put Cache-Control = %q, want %q", got, mutableObjectCacheControl)
+	}
+
+	store.resetObjectHeads()
+	got, exists, err := obj.GetIfExists(ctx, "pins/one.png")
+	if err != nil || !exists || string(got) != "img" {
+		t.Fatalf("GetIfExists = (%q, %v, %v)", got, exists, err)
+	}
+	if heads := store.objectHeads(); heads != 0 {
+		t.Fatalf("GetIfExists made %d HeadObject requests, want 0", heads)
+	}
+}
+
 type fakeObjectStore struct {
-	mu      sync.Mutex
-	bucket  bool
-	objects map[string][]byte
+	mu            sync.Mutex
+	bucket        bool
+	objects       map[string][]byte
+	cacheControls map[string]string
+	objHeads      int
 }
 
 func (s *fakeObjectStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -223,8 +327,12 @@ func (s *fakeObjectStore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.objects[key] = data
+		if s.cacheControls != nil {
+			s.cacheControls[key] = r.Header.Get("Cache-Control")
+		}
 		w.WriteHeader(http.StatusOK)
 	case http.MethodHead:
+		s.objHeads++
 		if _, ok := s.objects[key]; !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -265,4 +373,22 @@ func (s *fakeObjectStore) bucketExists() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.bucket
+}
+
+func (s *fakeObjectStore) cacheControl(key string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cacheControls[key]
+}
+
+func (s *fakeObjectStore) resetObjectHeads() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.objHeads = 0
+}
+
+func (s *fakeObjectStore) objectHeads() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.objHeads
 }

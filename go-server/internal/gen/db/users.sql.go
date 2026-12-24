@@ -405,6 +405,38 @@ func (q *Queries) GetUsernameByID(ctx context.Context, id pgtype.UUID) (pgtype.T
 	return username, err
 }
 
+const getUsersProfilePictureByIDs = `-- name: GetUsersProfilePictureByIDs :many
+SELECT id, profile_picture_exists
+FROM users
+WHERE is_deleted = FALSE
+  AND id = ANY($1::uuid[])
+`
+
+type GetUsersProfilePictureByIDsRow struct {
+	ID                   pgtype.UUID `json:"id"`
+	ProfilePictureExists bool        `json:"profile_picture_exists"`
+}
+
+func (q *Queries) GetUsersProfilePictureByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUsersProfilePictureByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getUsersProfilePictureByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUsersProfilePictureByIDsRow
+	for rows.Next() {
+		var i GetUsersProfilePictureByIDsRow
+		if err := rows.Scan(&i.ID, &i.ProfilePictureExists); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hardDeleteUser = `-- name: HardDeleteUser :exec
 WITH cleared AS (
   UPDATE users SET selected_batch = NULL WHERE users.id = $1

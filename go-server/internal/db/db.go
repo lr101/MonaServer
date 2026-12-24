@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database"
@@ -24,6 +25,9 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
+	cfg.MinConns = 2
+	cfg.MinIdleConns = 2
+	cfg.HealthCheckPeriod = 30 * time.Second
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 

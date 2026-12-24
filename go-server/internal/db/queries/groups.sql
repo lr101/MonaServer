@@ -36,6 +36,19 @@ FROM groups g
 WHERE g.is_deleted = FALSE
   AND g.id = ANY(sqlc.arg('ids')::uuid[]);
 
+-- name: GetVisibleGroupsByIDs :many
+SELECT g.id,
+       (g.visibility = 0 OR EXISTS (
+           SELECT 1
+           FROM members m
+           WHERE m.group_id = g.id
+             AND m.user_id = sqlc.arg('viewer_id')
+             AND m.is_deleted = FALSE
+       )) AS visible
+FROM groups g
+WHERE g.is_deleted = FALSE
+  AND g.id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: LockGroupForDelete :one
 SELECT id FROM groups WHERE id = $1 FOR UPDATE;
 

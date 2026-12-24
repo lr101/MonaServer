@@ -220,6 +220,17 @@ func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*
 	if !u.ProfilePictureExists || s.obj == nil {
 		return nil, nil
 	}
+	return s.ProfileImageURLDirect(ctx, id, small)
+}
+
+func (s *User) ProfilePicturesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.q.GetUsersProfilePictureByIDs(ctx, ids)
+}
+
+func (s *User) ProfileImageURLDirect(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
+	if s.obj == nil {
+		return nil, nil
+	}
 	url, err := s.obj.PresignedGet(ctx, UserProfileKey(id, small))
 	if err != nil {
 		return nil, err

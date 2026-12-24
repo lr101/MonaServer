@@ -235,9 +235,13 @@ func TestBootstrapInitialLoad(t *testing.T) {
 		UserLikeCount int64             `json:"userLikeCount"`
 		Achievements  []json.RawMessage `json:"achievements"`
 		Groups        []json.RawMessage `json:"groups"`
-		Pins          []json.RawMessage `json:"pins"`
-		ProfilePinIds []string          `json:"profilePinIds"`
-		DeletedPins   []string          `json:"deletedPins"`
+		Pins          []struct {
+			Id             string `json:"id"`
+			Image          string `json:"image"`
+			ImageThumbnail string `json:"imageThumbnail"`
+		} `json:"pins"`
+		ProfilePinIds []string `json:"profilePinIds"`
+		DeletedPins   []string `json:"deletedPins"`
 	}
 	if err := json.NewDecoder(verifyResp.Body).Decode(&dto); err != nil {
 		t.Fatalf("decode bootstrap: %v", err)
@@ -253,6 +257,14 @@ func TestBootstrapInitialLoad(t *testing.T) {
 	}
 	if len(dto.Pins) != 500 {
 		t.Fatalf("pins = %d, want 500", len(dto.Pins))
+	}
+	for i := range 30 {
+		if dto.Pins[i].Image == "" || dto.Pins[i].ImageThumbnail == "" {
+			t.Fatalf("pin[%d] missing presigned image/thumbnail URLs: %+v", i, dto.Pins[i])
+		}
+	}
+	if dto.Pins[30].Image != "" || dto.Pins[30].ImageThumbnail != "" {
+		t.Fatalf("pin[30] should omit presigned URLs beyond bootstrap limit: %+v", dto.Pins[30])
 	}
 	if len(dto.ProfilePinIds) != 100 {
 		t.Fatalf("profilePinIds = %d, want 100", len(dto.ProfilePinIds))

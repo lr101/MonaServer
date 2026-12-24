@@ -110,6 +110,9 @@ type Querier interface {
 	GetUserSecurityState(ctx context.Context, id pgtype.UUID) (GetUserSecurityStateRow, error)
 	GetUserXPByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUserXPByIDsRow, error)
 	GetUsernameByID(ctx context.Context, id pgtype.UUID) (pgtype.Text, error)
+	GetUsersProfilePictureByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUsersProfilePictureByIDsRow, error)
+	GetVisibleGroupsByIDs(ctx context.Context, arg GetVisibleGroupsByIDsParams) ([]GetVisibleGroupsByIDsRow, error)
+	GetVisiblePinsForBatch(ctx context.Context, arg GetVisiblePinsForBatchParams) ([]GetVisiblePinsForBatchRow, error)
 	GroupExistsByName(ctx context.Context, name pgtype.Text) (bool, error)
 	HardDeleteGroup(ctx context.Context, id pgtype.UUID) error
 	HardDeletePin(ctx context.Context, id pgtype.UUID) error

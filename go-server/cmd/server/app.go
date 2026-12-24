@@ -51,8 +51,8 @@ func newPublicRouter(d publicRouterDeps) http.Handler {
 	rankingServicer := handler.NewRankingServicer(rankSvc)
 	reportServicer := handler.NewReportServicer(mailSvc, q, d.reportConfig)
 	usersServicer := handler.NewUsersServicer(userSvc, guardSvc, q)
-	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, likeSvc, groupPinDesignCatalog, q)
-	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer, guardSvc)
+	bootstrapServicer := handler.NewBootstrapServicer(userSvc, groupSvc, pinSvc, likeSvc, groupPinDesignCatalog, q)
+	batchServicer := handler.NewBatchServicer(pinsServicer, usersServicer, groupsServicer, likesServicer)
 
 	authCtrl := genserver.NewAuthAPIController(authServicer)
 	groupsCtrl := genserver.NewGroupsAPIController(groupsServicer)

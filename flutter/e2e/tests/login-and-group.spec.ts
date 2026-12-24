@@ -404,7 +404,7 @@ test('loads pins for a public group opened through group search', async ({ page 
   page.on('response', (response) => {
     const url = new URL(response.url());
     const objectMatch = url.pathname.match(
-      /^\/monaserver\/pins\/([^/]+)\.png(?:\.thumbnail\.jpg)?$/,
+      /^\/monaserver\/pins\/([^/]+)\.png(?:\.v2\.thumbnail\.jpg)?$/,
     );
     if (objectMatch && response.ok()) {
       loadedObjectImages.add(objectMatch[1]);

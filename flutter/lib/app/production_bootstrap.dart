@@ -10,11 +10,13 @@ import 'package:buff_lisa/data/config/api_host.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
+import 'package:buff_lisa/data/service/remote_image_cache.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_providers.dart';
 import 'package:buff_lisa/firebase_options.dart';
 import 'package:buff_lisa/util/core/cache_migrator.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -66,6 +68,8 @@ Future<Widget> initializeApplication(
   AppLaunchData? launchData,
 }) async {
   dotenv.env['API_HOST'] = configuration.apiHost;
+  CachedNetworkImageProvider.defaultCacheManager =
+      createRemoteImageCacheManager();
   final sharedPreferences = await SharedPreferences.getInstance();
   final cacheMigrator = CacheMigrator(
     prefs: sharedPreferences,

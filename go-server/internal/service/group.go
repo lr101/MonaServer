@@ -473,6 +473,21 @@ func (s *Group) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (
 	if _, err := s.Get(ctx, id); err != nil {
 		return nil, err
 	}
+	return s.ProfileImageURLDirect(ctx, id, small)
+}
+
+func (s *Group) PinImageURL(ctx context.Context, id uuid.UUID) (*string, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.PinImageURLDirect(ctx, id)
+}
+
+func (s *Group) VisibleGroupsByIDs(ctx context.Context, viewerID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.q.GetVisibleGroupsByIDs(ctx, viewerID, ids)
+}
+
+func (s *Group) ProfileImageURLDirect(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
 	if s.obj == nil {
 		return nil, nil
 	}
@@ -483,10 +498,7 @@ func (s *Group) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (
 	return &u, nil
 }
 
-func (s *Group) PinImageURL(ctx context.Context, id uuid.UUID) (*string, error) {
-	if _, err := s.Get(ctx, id); err != nil {
-		return nil, err
-	}
+func (s *Group) PinImageURLDirect(ctx context.Context, id uuid.UUID) (*string, error) {
 	if s.obj == nil {
 		return nil, nil
 	}

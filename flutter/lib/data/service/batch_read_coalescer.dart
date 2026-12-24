@@ -455,9 +455,7 @@ class SuppliedImageUrlRegistry {
         if (_urls[key]?.value == url) _urls.remove(key);
         return;
       }
-      if (effectiveExpiry.isBefore(expiresAt.toUtc())) {
-        expiresAt = effectiveExpiry;
-      }
+      expiresAt = effectiveExpiry;
     }
     final previous = _urls.remove(key);
     final effectiveRenewed =
@@ -630,12 +628,24 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
 String? captureSessionUserId(Ref ref) => captureSession(ref).userId;
 
 void registerPinImageUrl(Object reader, PinWithOptionalImageDto pin) {
-  if (pin.image == null || pin.image!.isEmpty) return;
+  final hasImage = pin.image != null && pin.image!.isNotEmpty;
+  final hasThumbnail =
+      pin.imageThumbnail != null && pin.imageThumbnail!.isNotEmpty;
+  if (!hasImage && !hasThumbnail) return;
   final registry = _readSuppliedImageUrlRegistry(reader);
   if (registry == null) {
     return;
   }
-  registry.register(BatchReadKind.pinImage, pin.id, pin.image);
+  if (hasImage) {
+    registry.register(BatchReadKind.pinImage, pin.id, pin.image);
+  }
+  if (hasThumbnail) {
+    registry.register(
+      BatchReadKind.pinImageThumbnail,
+      pin.id,
+      pin.imageThumbnail,
+    );
+  }
 }
 
 void registerOriginalPinPhotoImageUrls(

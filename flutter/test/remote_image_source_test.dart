@@ -178,6 +178,42 @@ void main() {
 
     now = DateTime.utc(2026, 6, 1, 12, 1, 31);
     expect(registry.lookup(BatchReadKind.pinImage, 'p1'), isNull);
+
+    const validLongSigV4 =
+        'https://s3.test/pins/2.png'
+        '?X-Amz-Date=20260601T120000Z&X-Amz-Expires=3600&X-Amz-Signature=long';
+    registry.register(BatchReadKind.pinImage, 'p2', validLongSigV4);
+    now = DateTime.utc(2026, 6, 1, 12, 45);
+    expect(registry.lookup(BatchReadKind.pinImage, 'p2'), validLongSigV4);
+    now = DateTime.utc(2026, 6, 1, 12, 59, 31);
+    expect(registry.lookup(BatchReadKind.pinImage, 'p2'), isNull);
+  });
+
+  test('registerPinImageUrl registers both full and thumbnail URLs', () {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final pin = PinWithOptionalImageDto(
+      id: 'pin-thumb-test',
+      creationDate: DateTime.utc(2026, 6),
+      latitude: 1,
+      longitude: 1,
+      creationUser: 'u1',
+      groupId: 'g1',
+      image: 'https://s3.test/pins/1.png',
+      imageThumbnail: 'https://s3.test/pins/1.png.thumbnail.jpg',
+    );
+    container.read(
+      Provider<void>((ref) => registerPinImageUrl(ref, pin)),
+    );
+    final registry = container.read(suppliedImageUrlRegistryProvider);
+    expect(
+      registry.lookup(BatchReadKind.pinImage, 'pin-thumb-test'),
+      'https://s3.test/pins/1.png',
+    );
+    expect(
+      registry.lookup(BatchReadKind.pinImageThumbnail, 'pin-thumb-test'),
+      'https://s3.test/pins/1.png.thumbnail.jpg',
+    );
   });
 
   group('source provider', () {

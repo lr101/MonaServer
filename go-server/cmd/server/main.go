@@ -124,7 +124,7 @@ func main() {
 
 	addr := ":" + cfg.Port
 	log.Info("server listening", "addr", addr)
-	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: r, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
 		log.Error("server", safelog.Err(err))
 		os.Exit(1)

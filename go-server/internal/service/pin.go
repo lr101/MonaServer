@@ -46,18 +46,19 @@ func NewPin(q *db.Queries, obj PinObjectStore) *Pin {
 }
 
 type PinDTO struct {
-	ID            uuid.UUID  `json:"id"`
-	Latitude      float64    `json:"latitude"`
-	Longitude     float64    `json:"longitude"`
-	CreationDate  *time.Time `json:"creationDate,omitempty"`
-	UpdateDate    *time.Time `json:"updateDate,omitempty"`
-	Title         *string    `json:"title,omitempty"`
-	Description   *string    `json:"description,omitempty"`
-	UserID        uuid.UUID  `json:"userId"`
-	GroupID       uuid.UUID  `json:"groupId"`
-	IsGone        bool       `json:"isGone"`
-	Image         *string    `json:"image,omitempty"`
-	ImageBlurhash *string    `json:"imageBlurhash,omitempty"`
+	ID             uuid.UUID  `json:"id"`
+	Latitude       float64    `json:"latitude"`
+	Longitude      float64    `json:"longitude"`
+	CreationDate   *time.Time `json:"creationDate,omitempty"`
+	UpdateDate     *time.Time `json:"updateDate,omitempty"`
+	Title          *string    `json:"title,omitempty"`
+	Description    *string    `json:"description,omitempty"`
+	UserID         uuid.UUID  `json:"userId"`
+	GroupID        uuid.UUID  `json:"groupId"`
+	IsGone         bool       `json:"isGone"`
+	Image          *string    `json:"image,omitempty"`
+	ImageThumbnail *string    `json:"imageThumbnail,omitempty"`
+	ImageBlurhash  *string    `json:"imageBlurhash,omitempty"`
 }
 
 func (s *Pin) toDTO(ctx context.Context, p *db.Pin, withImage bool) *PinDTO {
@@ -70,6 +71,11 @@ func (s *Pin) toDTO(ctx context.Context, p *db.Pin, withImage bool) *PinDTO {
 	if withImage && s.obj != nil {
 		if u, _ := s.obj.PresignedGet(ctx, PinKey(p.ID)); u != "" {
 			out.Image = &u
+		}
+		if p.ImageBlurhash != nil {
+			if u, _ := s.obj.PresignedGet(ctx, PinThumbnailKey(PinKey(p.ID))); u != "" {
+				out.ImageThumbnail = &u
+			}
 		}
 	}
 	return out
@@ -347,6 +353,11 @@ func (s *Pin) ThumbnailImageURL(ctx context.Context, id uuid.UUID) (*string, err
 	}
 	imageKey := PinKey(id)
 	thumbnailKey := PinThumbnailKey(imageKey)
+	if s.q != nil {
+		if p, err := s.q.GetPinByID(ctx, id); err == nil && p != nil && p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+			return s.imageURLForKey(ctx, thumbnailKey)
+		}
+	}
 	thumbnail, available, _, err := s.ensurePinThumbnail(ctx, id, imageKey, false)
 	if err != nil {
 		return nil, err
@@ -358,69 +369,33 @@ func (s *Pin) ThumbnailImageURL(ctx context.Context, id uuid.UUID) (*string, err
 	return s.imageURLForKey(ctx, thumbnailKey)
 }
 
-func (s *Pin) BackfillThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string) (created, available bool, err error) {
+func (s *Pin) ThumbnailImageURLFast(ctx context.Context, id uuid.UUID, hasBlurhash bool) (*string, error) {
+	if s.obj == nil {
+		return nil, nil
+	}
+	if hasBlurhash {
+		return s.imageURLForKey(ctx, PinThumbnailKey(PinKey(id)))
+	}
+	return s.ThumbnailImageURL(ctx, id)
+}
+
+func (s *Pin) BackfillThumbnail(ctx context.Context, photo db.ThumbnailBackfillPhoto) (created, available bool, err error) {
 	if s.obj == nil {
 		return false, false, nil
 	}
-	thumbnail, available, created, err := s.ensurePinThumbnail(ctx, pinID, imageKey, true)
+	thumbnail, available, created, err := s.ensurePinThumbnail(ctx, photo.PinID, photo.ImageKey, true)
+	if err != nil || !created {
+		return false, available, err
+	}
+	hash, err := image.PinImageBlurhash(thumbnail)
+	if err == nil {
+		err = s.q.ReplaceImageBlurhash(ctx, photo, hash)
+	}
 	if err != nil {
-		return false, false, err
+		removeErr := s.obj.Remove(context.WithoutCancel(ctx), PinThumbnailKey(photo.ImageKey))
+		return false, false, errors.Join(err, removeErr)
 	}
-	if available && imageKey == PinKey(pinID) {
-		s.ensureImageBlurhash(ctx, pinID, thumbnail)
-	}
-	return created, available, nil
-}
-
-func (s *Pin) RegenerateThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string) (thumbnail []byte, created, regenerated, available bool, err error) {
-	if s.obj == nil {
-		return nil, false, false, false, nil
-	}
-	thumbnailKey := PinThumbnailKey(imageKey)
-	_, existedBefore, err := s.obj.GetIfExists(ctx, thumbnailKey)
-	if err != nil {
-		return nil, false, false, false, err
-	}
-	if !existedBefore {
-		thumbnail, available, created, err = s.ensurePinThumbnail(ctx, pinID, imageKey, true)
-		if err != nil {
-			return nil, false, false, false, err
-		}
-		return thumbnail, created, false, available, nil
-	}
-	err = s.q.InTx(ctx, func(q *db.Queries) error {
-		locked, err := q.LockPinForDelete(ctx, pinID)
-		if err != nil {
-			return err
-		}
-		if !locked {
-			return apperrors.ErrNotFound
-		}
-		original, exists, err := s.obj.GetIfExists(ctx, imageKey)
-		if err != nil {
-			return err
-		}
-		if !exists {
-			return nil
-		}
-		thumbnail, err = image.CompressPinThumbnailJPEG(original)
-		if err != nil {
-			return err
-		}
-		if err := s.obj.Put(ctx, thumbnailKey, thumbnail, "image/jpeg"); err != nil {
-			return err
-		}
-		available = true
-		regenerated = true
-		return nil
-	})
-	if err != nil {
-		if errors.Is(err, apperrors.ErrNotFound) {
-			return nil, false, false, false, nil
-		}
-		return nil, false, false, false, err
-	}
-	return thumbnail, false, regenerated, available, nil
+	return true, true, nil
 }
 
 func (s *Pin) ensurePinThumbnail(ctx context.Context, pinID uuid.UUID, imageKey string, ignoreMissingPin bool) ([]byte, bool, bool, error) {
@@ -483,6 +458,9 @@ func (s *Pin) ensurePinThumbnail(ctx context.Context, pinID uuid.UUID, imageKey 
 			return err
 		}
 		if err := s.obj.Put(ctx, thumbnailKey, thumbnail, "image/jpeg"); err != nil {
+			return err
+		}
+		if err := q.EnqueueObjectCleanup(ctx, []string{supersededPinThumbnailKey(imageKey)}); err != nil {
 			return err
 		}
 		available = true
