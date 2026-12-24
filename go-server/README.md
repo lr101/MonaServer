@@ -172,30 +172,34 @@ The root `.env` supplies runtime settings to the app container. Set
 
 ### Backfill pin image thumbnails
 
-New pin images include a small preview when uploaded. Older pin images get one
-when first requested. To create previews for all active pin images in a batch,
-run the bundled command with the same `DATABASE_URL` and `RUSTFS_*` settings as
-the server:
+New pin images include a small preview when uploaded. The combined image runs
+this backfill in the background at every start, so older pin images get theirs
+after an upgrade; until then the app shows the full image. To run it by hand, use
+the same `DATABASE_URL` and `RUSTFS_*` settings as the server:
 
 ```bash
 # From the repository root
 docker compose exec app /app/backfill-thumbnails
 
-# Regenerate existing thumbnails too (for example, after EXIF orientation fixes)
-docker compose exec app /app/backfill-thumbnails --force
-
 # Or from go-server when running locally
 go run ./cmd/backfill-thumbnails
 ```
 
-The command scans legacy pin images and all pin photos. By default it skips
-thumbnails that already exist; pass `--force` to regenerate existing thumbnails
-from their originals and refresh blurhashes. It leaves original images
-unchanged and reports missing source images or failures in its final summary. A nonzero exit status indicates
-that at least one image failed to process. User and group profile images use
-separate small-image objects created by their upload flow, so they are outside
-this pin-photo backfill. When `DATABASE_URL` is unset, it builds the Compose
-connection from `POSTGRES_USER` and `POSTGRES_PASSWORD`.
+The command scans legacy pin images and all pin photos, skips thumbnails that
+already exist, and refreshes the blurhash of each one it creates. The server then
+deletes the thumbnail of the previous version. The command leaves
+original images unchanged and reports missing source images or failures in its
+final summary. A nonzero exit status indicates that at least one image failed to
+process.
+
+Browsers, nginx and the app cache everything under `pins/` as immutable. Never
+overwrite a thumbnail: when their content must change, raise the version in
+`PinThumbnailKey` and the next start creates the new ones.
+
+User and group profile images use separate small-image objects created by their
+upload flow, so they are outside this pin-photo backfill. When `DATABASE_URL` is
+unset, it builds the Compose connection from `POSTGRES_USER` and
+`POSTGRES_PASSWORD`.
 
 ### Admin API
 

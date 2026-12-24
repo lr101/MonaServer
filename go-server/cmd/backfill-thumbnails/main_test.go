@@ -41,6 +41,10 @@ func (s *objectServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.objects[key] = data
 		return
 	}
+	if r.Method == http.MethodDelete {
+		delete(s.objects, key)
+		return
+	}
 	data, exists := s.objects[key]
 	if key != "" && !exists {
 		w.WriteHeader(http.StatusNotFound)
@@ -130,20 +134,20 @@ func (f *backfillFixture) touched(pin uuid.UUID) bool {
 	return touched
 }
 
-func (f *backfillFixture) run(force bool) (string, error) {
+func (f *backfillFixture) run() (string, error) {
 	f.t.Helper()
 	var logs bytes.Buffer
 	original := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	err := run(force)
+	err := run()
 	slog.SetDefault(original)
 	_, summary, _ := strings.Cut(logs.String(), `msg="thumbnail backfill summary" `)
 	return strings.TrimSpace(summary), err
 }
 
-func summary(scanned, created, regenerated, existing, missing, failed int) string {
-	return fmt.Sprintf("scanned=%d created=%d regenerated=%d existing=%d missing_original=%d failed=%d",
-		scanned, created, regenerated, existing, missing, failed)
+func summary(scanned, created, existing, missing, failed int) string {
+	return fmt.Sprintf("scanned=%d created=%d existing=%d missing_original=%d failed=%d",
+		scanned, created, existing, missing, failed)
 }
 
 func jpegImage(t *testing.T, fill color.Color) []byte {
@@ -161,7 +165,65 @@ func jpegImage(t *testing.T, fill color.Color) []byte {
 	return encoded.Bytes()
 }
 
-func TestBackfillReplacesHashesOnlyWhenForced(t *testing.T) {
+func sidewaysPhoto(t *testing.T) []byte {
+	t.Helper()
+	picture := stdimage.NewRGBA(stdimage.Rect(0, 0, 80, 40))
+	for x := range 80 {
+		for y := range 40 {
+			fill := color.RGBA{R: 255, A: 255}
+			if x >= 40 {
+				fill = color.RGBA{B: 255, A: 255}
+			}
+			picture.Set(x, y, fill)
+		}
+	}
+	var encoded bytes.Buffer
+	if err := jpeg.Encode(&encoded, picture, nil); err != nil {
+		t.Fatal(err)
+	}
+	rotateClockwise := []byte("\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00")
+	photo := append([]byte{0xff, 0xd8}, rotateClockwise...)
+	return append(photo, encoded.Bytes()[2:]...)
+}
+
+func TestBackfillPublishesUprightThumbnailsUnderANewKey(t *testing.T) {
+	f := newBackfillFixture(t)
+	pin := f.pin(false)
+	photo := f.photo(pin, service.PinKey(pin), true)
+	f.store.objects[service.PinKey(pin)] = sidewaysPhoto(t)
+	oldKey := service.PinKey(pin) + ".thumbnail.jpg"
+
+	if got, err := f.run(); err != nil || got != summary(1, 1, 0, 0, 0) {
+		t.Fatalf("run = %q, %v", got, err)
+	}
+	if _, exists := f.store.objects[oldKey]; exists {
+		t.Error("an address that clients cache as immutable was written again")
+	}
+	var queued bool
+	if err := f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM object_cleanup_queue WHERE object_key = $1 AND NOT is_staged)`, oldKey).Scan(&queued); err != nil {
+		t.Fatal(err)
+	}
+	if !queued {
+		t.Error("the old thumbnail is not queued for deletion")
+	}
+	thumbnail, err := jpeg.Decode(bytes.NewReader(f.store.objects[service.PinThumbnailKey(service.PinKey(pin))]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size := thumbnail.Bounds(); size.Dx() != 40 || size.Dy() != 80 {
+		t.Fatalf("thumbnail = %v, want an upright 40x80 image", size)
+	}
+	topRed, _, topBlue, _ := thumbnail.At(20, 10).RGBA()
+	bottomRed, _, bottomBlue, _ := thumbnail.At(20, 70).RGBA()
+	if topRed < topBlue || bottomBlue < bottomRed {
+		t.Error("the thumbnail is not rotated like the full image")
+	}
+	if f.hash("pins", pin) == "stale" || f.hash("pin_photos", photo) != f.hash("pins", pin) || !f.touched(pin) {
+		t.Error("the blurhash of the sideways thumbnail was kept")
+	}
+}
+
+func TestBackfillReplacesOnlyWhatItCreates(t *testing.T) {
 	f := newBackfillFixture(t)
 	pin, deletedPin, emptyPin := f.pin(false), f.pin(true), f.pin(false)
 	updateKey := "pins/update.jpg"
@@ -170,30 +232,30 @@ func TestBackfillReplacesHashesOnlyWhenForced(t *testing.T) {
 	emptyPhoto := f.photo(emptyPin, service.PinKey(emptyPin), true)
 	f.store.objects[service.PinKey(pin)] = jpegImage(t, color.RGBA{R: 255, A: 255})
 	f.store.objects[updateKey] = jpegImage(t, color.RGBA{B: 255, A: 255})
-	f.store.objects[service.PinThumbnailKey(updateKey)] = []byte("stale")
+	f.store.objects[service.PinThumbnailKey(updateKey)] = []byte("existing")
 	f.store.objects[service.PinKey(deletedPin)] = jpegImage(t, color.White)
 
-	if got, err := f.run(false); err != nil || got != summary(3, 1, 0, 1, 1, 0) {
+	if got, err := f.run(); err != nil || got != summary(3, 1, 1, 1, 0) {
 		t.Fatalf("run = %q, %v", got, err)
 	}
-	if f.hash("pin_photos", original) != "stale" || f.hash("pin_photos", update) != "stale" || f.touched(pin) {
-		t.Fatal("a normal run replaced an existing hash")
+	if f.hash("pin_photos", update) != "stale" || string(f.store.objects[service.PinThumbnailKey(updateKey)]) != "existing" {
+		t.Fatal("an existing thumbnail or its hash was replaced")
 	}
-
-	delete(f.store.objects, service.PinThumbnailKey(service.PinKey(pin)))
-	if got, err := f.run(true); err != nil || got != summary(3, 1, 1, 0, 1, 0) {
-		t.Fatalf("forced run = %q, %v", got, err)
-	}
-	originalHash, updateHash := f.hash("pin_photos", original), f.hash("pin_photos", update)
-	if originalHash == "stale" || updateHash == "stale" || originalHash == updateHash {
-		t.Fatalf("photo hashes = %q and %q, want two new hashes", originalHash, updateHash)
-	}
-	if got := f.hash("pins", pin); got != originalHash || !f.touched(pin) {
-		t.Fatalf("pin hash = %q, touched = %t, want the original photo's hash %q", got, f.touched(pin), originalHash)
+	if got := f.hash("pins", pin); got == "stale" || got != f.hash("pin_photos", original) || !f.touched(pin) {
+		t.Fatalf("pin hash = %q, touched = %t, want the new hash of the original photo", got, f.touched(pin))
 	}
 	if f.hash("pin_photos", deletedPhoto) != "stale" || f.hash("pins", deletedPin) != "stale" ||
 		f.hash("pin_photos", emptyPhoto) != "stale" || f.touched(emptyPin) {
 		t.Fatal("a deleted pin or a missing original changed")
+	}
+
+	delete(f.store.objects, service.PinThumbnailKey(service.PinKey(pin)))
+	f.exec(`UPDATE pins SET update_date = '2000-01-01'`)
+	if got, err := f.run(); err != nil || got != summary(3, 1, 1, 1, 0) {
+		t.Fatalf("second run = %q, %v", got, err)
+	}
+	if f.touched(pin) {
+		t.Fatal("an unchanged hash made every client sync the pin again")
 	}
 }
 
@@ -205,7 +267,7 @@ func TestBackfillReadsPastTheFirstBatch(t *testing.T) {
 	for number := range batchSize + 1 {
 		f.store.objects[service.PinThumbnailKey(fmt.Sprintf("pins/batch/%d", number+1))] = []byte("thumbnail")
 	}
-	if got, err := f.run(false); err != nil || got != summary(batchSize+1, 0, 0, batchSize+1, 0, 0) {
+	if got, err := f.run(); err != nil || got != summary(batchSize+1, 0, batchSize+1, 0, 0) {
 		t.Fatalf("run = %q, %v", got, err)
 	}
 }
@@ -213,31 +275,26 @@ func TestBackfillReadsPastTheFirstBatch(t *testing.T) {
 func TestBackfillKeepsBothHashesWhenOneCannotBeSaved(t *testing.T) {
 	for _, rejected := range []string{"pins", "pin_photos"} {
 		for _, before := range []*string{nil, new("stale")} {
-			for _, thumbnailExists := range []bool{false, true} {
-				t.Run(fmt.Sprintf("reject=%s/null=%t/thumbnail=%t", rejected, before == nil, thumbnailExists), func(t *testing.T) {
-					testFailedHashWrite(t, rejected, before, thumbnailExists)
-				})
-			}
+			t.Run(fmt.Sprintf("reject=%s/null=%t", rejected, before == nil), func(t *testing.T) {
+				testFailedHashWrite(t, rejected, before)
+			})
 		}
 	}
 }
 
-func testFailedHashWrite(t *testing.T, rejected string, before *string, thumbnailExists bool) {
+func testFailedHashWrite(t *testing.T, rejected string, before *string) {
 	f := newBackfillFixture(t)
 	pin := f.pin(false)
 	photo := f.photo(pin, service.PinKey(pin), true)
 	f.exec(`UPDATE pins SET image_blurhash = $1`, before)
 	f.exec(`UPDATE pin_photos SET image_blurhash = $1`, before)
 	f.store.objects[service.PinKey(pin)] = jpegImage(t, color.White)
-	if thumbnailExists {
-		f.store.objects[service.PinThumbnailKey(service.PinKey(pin))] = []byte("stale")
-	}
 	t.Cleanup(func() { f.exec(`DROP FUNCTION reject_backfill() CASCADE`) })
 	f.exec(`CREATE FUNCTION reject_backfill() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'rejected'; END $$`)
 	f.exec(`CREATE TRIGGER reject_backfill BEFORE UPDATE OF image_blurhash ON ` + rejected + ` FOR EACH ROW EXECUTE FUNCTION reject_backfill()`)
 
-	got, err := f.run(true)
-	if err == nil || got != summary(1, 0, 0, 0, 0, 1) {
+	got, err := f.run()
+	if err == nil || got != summary(1, 0, 0, 0, 1) {
 		t.Errorf("run = %q, %v, want one counted failure", got, err)
 	}
 	var kept bool
@@ -248,5 +305,8 @@ func testFailedHashWrite(t *testing.T, rejected string, before *string, thumbnai
 	}
 	if !kept {
 		t.Error("a failed run changed the pin or the photo")
+	}
+	if _, exists := f.store.objects[service.PinThumbnailKey(service.PinKey(pin))]; exists {
+		t.Error("the thumbnail stayed, so the next run would skip the photo and its old hash")
 	}
 }

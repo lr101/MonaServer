@@ -54,8 +54,8 @@ func TestPhotoDTOKeepsFullAndThumbnailURLsDistinct(t *testing.T) {
 		fullPath      string
 		thumbnailPath string
 	}{
-		{"original", "pins/original.png", "/photos/pins/original.png", "/photos/pins/original.png.thumbnail.jpg"},
-		{"update", "pins/pin/photos/update.jpg", "/photos/pins/pin/photos/update.jpg", "/photos/pins/pin/photos/update.jpg.thumbnail.jpg"},
+		{"original", "pins/original.png", "/photos/pins/original.png", "/photos/pins/original.png.v2.thumbnail.jpg"},
+		{"update", "pins/pin/photos/update.jpg", "/photos/pins/pin/photos/update.jpg", "/photos/pins/pin/photos/update.jpg.v2.thumbnail.jpg"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			photo, err := svc.photoDTO(context.Background(), db.PinPhoto{ImageKey: tc.key, ImageBlurhash: &blurhash})

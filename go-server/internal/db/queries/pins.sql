@@ -300,7 +300,7 @@ WHERE id = $1;
 -- name: ReplacePinImageBlurhash :exec
 UPDATE pins
 SET image_blurhash = $2, update_date = NOW()
-WHERE id = $1 AND is_deleted = FALSE;
+WHERE id = $1 AND is_deleted = FALSE AND image_blurhash IS DISTINCT FROM $2;
 
 -- name: GetVisiblePinsForBatch :many
 SELECT p.id, p.image_blurhash
