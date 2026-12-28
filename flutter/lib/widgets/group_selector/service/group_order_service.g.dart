@@ -41,7 +41,7 @@ final class GroupOrderServiceProvider
   }
 }
 
-String _$groupOrderServiceHash() => r'2790ab3a56c80bb1f4c415e95c0d37481d115ba6';
+String _$groupOrderServiceHash() => r'f0fd5351929f975e73b8236789821015960fdaa5';
 
 abstract class _$GroupOrderService extends $Notifier<List<String>> {
   List<String> build();
@@ -94,7 +94,7 @@ final class GroupActiveServiceProvider
 }
 
 String _$groupActiveServiceHash() =>
-    r'c0d5841b812c687a6e41987bfce5b341ebdc3476';
+    r'd9f474792fcc9544601ddd115a8cb20f4e784e47';
 
 abstract class _$GroupActiveService extends $Notifier<List<String>> {
   List<String> build();

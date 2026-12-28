@@ -19,11 +19,19 @@ const _maxPersistedTtl = Duration(days: 30);
 BaseCacheManager createPlatformRemoteImageCacheManager() =>
     WebRemoteImageCacheManager();
 
+class _WebMemoryCacheEntry {
+  _WebMemoryCacheEntry(this.file, this.validTill);
+
+  final File file;
+  final DateTime validTill;
+}
+
 class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
   WebRemoteImageCacheManager() : super(Config(DefaultCacheManager.key));
 
   Future<web.Cache?>? _cacheFuture;
-  final LinkedHashMap<String, File> _memoryFiles = LinkedHashMap();
+  final LinkedHashMap<String, _WebMemoryCacheEntry> _memoryFiles =
+      LinkedHashMap();
   int _epoch = 0;
   int _writesSincePrune = 0;
   bool _pruning = false;
@@ -43,21 +51,34 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
   String _cacheUrl(String key) =>
       '${Uri.base.origin}/__stickit_image_cache__/${Uri.encodeComponent(key)}';
 
-  Future<File> _storeMemoryFile(String url, String key, Uint8List bytes) async {
-    final existing = _memoryFiles.remove(key);
-    if (existing != null) {
-      _memoryFiles[key] = existing;
-      return existing;
+  void _trackMemoryEntry(String key, File file, DateTime validTill) {
+    final previous = _memoryFiles.remove(key);
+    if (previous != null && previous.file.path != file.path) {
+      unawaited(_deleteMemoryFile(previous.file));
     }
-    final file = await putFile(url, bytes, key: key);
-    _memoryFiles[key] = file;
+    _memoryFiles[key] = _WebMemoryCacheEntry(file, validTill);
     while (_memoryFiles.length > _maxMemoryFiles) {
       final oldestKey = _memoryFiles.keys.first;
       final evicted = _memoryFiles.remove(oldestKey);
       if (evicted != null) {
-        unawaited(_deleteMemoryFile(evicted));
+        unawaited(_deleteMemoryFile(evicted.file));
       }
     }
+  }
+
+  Future<File> _storeMemoryFile(
+    String url,
+    String key,
+    Uint8List bytes,
+    DateTime validTill,
+  ) async {
+    final existing = _memoryFiles.remove(key);
+    if (existing != null && await existing.file.exists()) {
+      _memoryFiles[key] = _WebMemoryCacheEntry(existing.file, validTill);
+      return existing.file;
+    }
+    final file = await putFile(url, bytes, key: key);
+    _trackMemoryEntry(key, file, validTill);
     return file;
   }
 
@@ -92,6 +113,7 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
       withProgress: withProgress,
     )) {
       if (event is FileInfo && epoch == _epoch) {
+        _trackMemoryEntry(effectiveKey, event.file, event.validTill.toUtc());
         unawaited(_writeCached(effectiveKey, event, epoch));
       }
       yield event;
@@ -99,6 +121,19 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
   }
 
   Future<FileInfo?> _readCached(String url, String key, int epoch) async {
+    final now = DateTime.now().toUtc();
+    final inMemory = _memoryFiles[key];
+    if (inMemory != null) {
+      if (inMemory.validTill.isAfter(now) && await inMemory.file.exists()) {
+        if (epoch != _epoch) return null;
+        _memoryFiles.remove(key);
+        _memoryFiles[key] = inMemory;
+        return FileInfo(inMemory.file, FileSource.Cache, inMemory.validTill, url);
+      }
+      _memoryFiles.remove(key);
+      unawaited(_deleteMemoryFile(inMemory.file));
+    }
+
     final cache = await _openCache();
     if (cache == null || epoch != _epoch) return null;
     try {
@@ -108,7 +143,6 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
       final validUntilMs = validUntilRaw == null
           ? null
           : int.tryParse(validUntilRaw);
-      final now = DateTime.now().toUtc();
       if (validUntilMs != null && validUntilMs <= now.millisecondsSinceEpoch) {
         await cache.delete(_cacheUrl(key).toJS).toDart;
         return null;
@@ -120,7 +154,7 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
       final validTill = validUntilMs != null
           ? DateTime.fromMillisecondsSinceEpoch(validUntilMs, isUtc: true)
           : now.add(const Duration(days: 7));
-      final file = await _storeMemoryFile(url, key, bytes);
+      final file = await _storeMemoryFile(url, key, bytes, validTill);
       return FileInfo(file, FileSource.Cache, validTill, url);
     } catch (error, stack) {
       reportFailure(FailureSite.imageCache, error, stack);
@@ -170,9 +204,9 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
       if (epoch != _epoch) return;
       final excess = requests.length - _maxCachedEntries;
       if (excess <= 0) return;
-      for (var i = 0; i < excess && epoch == _epoch; i++) {
-        await cache.delete(requests[i]).toDart;
-      }
+      await Future.wait([
+        for (var i = 0; i < excess; i++) cache.delete(requests[i]).toDart,
+      ]);
     } finally {
       _pruning = false;
     }
@@ -182,7 +216,7 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
   Future<void> removeFile(String key) async {
     final removed = _memoryFiles.remove(key);
     if (removed != null) {
-      await _deleteMemoryFile(removed);
+      await _deleteMemoryFile(removed.file);
     }
     await super.removeFile(key);
     final cache = await _openCache();
@@ -198,11 +232,11 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
   Future<void> emptyCache() async {
     _epoch++;
     _writesSincePrune = 0;
-    final files = _memoryFiles.values.toList(growable: false);
+    final entries = _memoryFiles.values.toList(growable: false);
     _memoryFiles.clear();
-    for (final file in files) {
-      await _deleteMemoryFile(file);
-    }
+    await Future.wait([
+      for (final entry in entries) _deleteMemoryFile(entry.file),
+    ]);
     await super.emptyCache();
     _cacheFuture = null;
     if (!web.window.has('caches')) return;

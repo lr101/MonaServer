@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/config v1.34.3
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
-	github.com/aws/smithy-go v1.32.1
+	github.com/aws/smithy-go v1.33.0
 	github.com/bbrks/go-blurhash v1.2.0
 	github.com/disintegration/imaging v1.6.2
 	github.com/getkin/kin-openapi v0.154.0
@@ -17,8 +17,8 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/golang-migrate/migrate/v4 v4.20.1
 	github.com/google/uuid v1.6.0
-	github.com/jackc/pgx/v5 v5.13.0
-	github.com/oapi-codegen/runtime v1.10.0
+	github.com/jackc/pgx/v5 v5.14.1
+	github.com/oapi-codegen/runtime v1.10.1
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/spf13/viper v1.21.0
 	github.com/wneessen/go-mail v0.8.2

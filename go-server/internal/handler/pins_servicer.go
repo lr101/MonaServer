@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -95,13 +96,40 @@ func (s *PinsServicer) GetPinImagesByIds(ctx context.Context, ids []string, grou
 		offset = 0
 	}
 	syncCursor := time.Now().UTC()
-	pins, err := s.q.SearchPins(ctx, db.PinSearch{
-		CallerID: caller, IDs: parsedIDs, GroupID: gid, CreatorID: creatorID,
-		UpdatedAfter: after, BeforeCreationDate: beforeDate, BeforeID: beforePinID,
-		Limit: limit, Offset: offset,
-	})
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		pins       []db.Pin
+		pinsErr    error
+		deletedIDs []uuid.UUID
+		delErr     error
+	)
+	if after != nil {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			pins, pinsErr = s.q.SearchPins(ctx, db.PinSearch{
+				CallerID: caller, IDs: parsedIDs, GroupID: gid, CreatorID: creatorID,
+				UpdatedAfter: after, BeforeCreationDate: beforeDate, BeforeID: beforePinID,
+				Limit: limit, Offset: offset,
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			deletedIDs, delErr = s.q.ListDeletedPinsAfter(ctx, *after)
+		}()
+		wg.Wait()
+	} else {
+		pins, pinsErr = s.q.SearchPins(ctx, db.PinSearch{
+			CallerID: caller, IDs: parsedIDs, GroupID: gid, CreatorID: creatorID,
+			UpdatedAfter: after, BeforeCreationDate: beforeDate, BeforeID: beforePinID,
+			Limit: limit, Offset: offset,
+		})
+	}
+	if pinsErr != nil {
+		return serviceErrResp(ctx, pinsErr), nil
+	}
+	if delErr != nil {
+		return serviceErrResp(ctx, delErr), nil
 	}
 	items := make([]genserver.PinWithOptionalImageDto, 0, len(pins))
 	for _, p := range pins {
@@ -118,15 +146,9 @@ func (s *PinsServicer) GetPinImagesByIds(ctx context.Context, ids []string, grou
 		}
 		items = append(items, dto)
 	}
-	deleted := []string{}
-	if after != nil {
-		deletedIDs, err := s.q.ListDeletedPinsAfter(ctx, *after)
-		if err != nil {
-			return serviceErrResp(ctx, err), nil
-		}
-		for _, id := range deletedIDs {
-			deleted = append(deleted, id.String())
-		}
+	deleted := make([]string, 0, len(deletedIDs))
+	for _, id := range deletedIDs {
+		deleted = append(deleted, id.String())
 	}
 	return genserver.Response(http.StatusOK, genserver.PinsSyncDto{
 		SyncCursor: &syncCursor,
@@ -199,21 +221,11 @@ func (s *PinsServicer) GetPin(ctx context.Context, pinID string, withImage bool)
 	if ok2, _ := s.guard.IsPinPublicOrMember(ctx, id, uid); !ok2 {
 		return genserver.Response(http.StatusForbidden, nil), nil
 	}
-	dto, err := s.pin.Get(ctx, id)
+	dto, err := s.pin.GetWithImage(ctx, id, withImage)
 	if err != nil {
 		return serviceErrResp(ctx, err), nil
 	}
-	result := pinDTOtoDto(dto)
-	if !withImage {
-		result.Image = ""
-		result.ImageThumbnail = ""
-	} else {
-		imgURL, _ := s.pin.ImageURL(ctx, id)
-		if imgURL != nil {
-			result.Image = *imgURL
-		}
-	}
-	return genserver.Response(http.StatusOK, result), nil
+	return genserver.Response(http.StatusOK, pinDTOtoDto(dto)), nil
 }
 
 func (s *PinsServicer) SetPinPresence(ctx context.Context, pinID string, request genserver.PinPresenceRequestDto) (genserver.ImplResponse, error) {
@@ -326,9 +338,11 @@ func (s *PinsServicer) DeletePin(ctx context.Context, pinID string) (genserver.I
 		return genserver.Response(http.StatusUnauthorized, nil), nil
 	}
 	isCreator, _ := s.guard.IsPinCreator(ctx, id, uid)
-	isGroupAdmin, _ := s.guard.IsPinGroupAdmin(ctx, id, uid)
-	if !isCreator && !isGroupAdmin {
-		return genserver.Response(http.StatusForbidden, nil), nil
+	if !isCreator {
+		isGroupAdmin, _ := s.guard.IsPinGroupAdmin(ctx, id, uid)
+		if !isGroupAdmin {
+			return genserver.Response(http.StatusForbidden, nil), nil
+		}
 	}
 	if err := s.pin.Delete(ctx, id); err != nil {
 		return serviceErrResp(ctx, err), nil
@@ -385,17 +399,32 @@ func (s *PinsServicer) Sync(ctx context.Context, since time.Time) (genserver.Imp
 	for _, g := range groups.Groups {
 		groupIDs = append(groupIDs, g.ID)
 	}
-	deletedPins, err := s.q.ListDeletedPinsAfter(ctx, since)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		deletedPins []uuid.UUID
+		delErr      error
+		updatedPins []db.Pin
+		updErr      error
+		wg          sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		deletedPins, delErr = s.q.ListDeletedPinsAfter(ctx, since)
+	}()
+	go func() {
+		defer wg.Done()
+		updatedPins, updErr = s.q.ListUpdatedPinsForGroups(ctx, groupIDs, &since)
+	}()
+	wg.Wait()
+	if delErr != nil {
+		return serviceErrResp(ctx, delErr), nil
+	}
+	if updErr != nil {
+		return serviceErrResp(ctx, updErr), nil
 	}
 	deletedStrs := make([]string, 0, len(deletedPins))
 	for _, id := range deletedPins {
 		deletedStrs = append(deletedStrs, id.String())
-	}
-	updatedPins, err := s.q.ListUpdatedPinsForGroups(ctx, groupIDs, &since)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
 	}
 	pinsByGroup := make(map[uuid.UUID][]genserver.PinWithOptionalImageDto)
 	for _, p := range updatedPins {

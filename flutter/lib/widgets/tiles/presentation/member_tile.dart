@@ -22,7 +22,9 @@ class MemberTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userId = ref.watch(globalDataServiceProvider).userId!;
+    final userId = ref.watch(
+      globalDataServiceProvider.select((data) => data.userId),
+    )!;
     final isCurrentUser = userId == memberDto.userId;
     final isGroupLeader = memberDto.userId == adminId;
     final int? batch;

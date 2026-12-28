@@ -9,15 +9,23 @@ Future<Widget> bootstrapApplication<T>({
   Future<T?> Function()? captureLaunchData,
   required String apiHostOverride,
 }) async {
-  T? launchData;
-  try {
-    if (captureLaunchData != null) launchData = await captureLaunchData();
-  } catch (error, stack) {
-    reportFailure(FailureSite.launchLink, error, stack);
+  Future<T?> captureLaunch() async {
+    if (captureLaunchData == null) return null;
+    try {
+      return await captureLaunchData();
+    } catch (error, stack) {
+      reportFailure(FailureSite.launchLink, error, stack);
+      return null;
+    }
   }
+
+  final launchFuture = captureLaunch();
   try {
+    final configFuture = loadConfiguration();
+    final env = await configFuture;
+    final launchData = await launchFuture;
     final configuration = AppConfiguration.fromEnvironment(
-      await loadConfiguration(),
+      env,
       apiHostOverride: apiHostOverride,
     );
     if (initializeWithLaunchData != null) {

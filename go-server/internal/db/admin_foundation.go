@@ -50,7 +50,7 @@ var (
 	ErrInvalidRetentionWindow = errors.New("invalid retention window")
 )
 
-const maxTransactionRetries = 3
+const maxTransactionRetries = 5
 
 func (q *Queries) InTxRetry(ctx context.Context, fn func(*Queries) error) error {
 	if q.inTx {

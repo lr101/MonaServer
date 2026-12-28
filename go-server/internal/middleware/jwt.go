@@ -20,6 +20,15 @@ type SecurityLookup interface {
 	IsAdmin(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
+type PrincipalAuth struct {
+	State   PrincipalSecurityState
+	IsAdmin bool
+}
+
+type PrincipalAuthLookup interface {
+	GetPrincipalAuth(ctx context.Context, id uuid.UUID) (*PrincipalAuth, error)
+}
+
 func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +44,29 @@ func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 				return
 			}
 			uid := claims.UserID
+			if fast, ok := lookup.(PrincipalAuthLookup); ok {
+				auth, err := fast.GetPrincipalAuth(r.Context(), uid)
+				if err != nil || auth == nil || auth.State.IsDeleted {
+					apperrors.WriteJSONError(w, "user not found", http.StatusUnauthorized)
+					return
+				}
+				if !stateAllowsBearer(&auth.State, claims.GenerationPresent, claims.AuthGeneration) {
+					apperrors.WriteJSONError(w, "invalid token", http.StatusUnauthorized)
+					return
+				}
+				if auth.State.SignupPending {
+					apperrors.WriteJSONError(w, "email is not confirmed", http.StatusForbidden)
+					return
+				}
+				role := RoleUser
+				if auth.IsAdmin {
+					role = RoleAdmin
+				}
+				ctx := WithUser(r.Context(), uid, role)
+				ctx = WithSecurityState(ctx, auth.State)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 			_, err = lookup.GetUsername(r.Context(), uid)
 			if err != nil {
 				apperrors.WriteJSONError(w, "user not found", http.StatusUnauthorized)

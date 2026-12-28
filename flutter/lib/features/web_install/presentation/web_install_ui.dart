@@ -29,6 +29,8 @@ class _StickItAppBadge extends StatelessWidget {
       child: Image.asset(
         'assets/icon/logo-rounded-corners.png',
         fit: BoxFit.cover,
+        cacheWidth: 96,
+        cacheHeight: 96,
         errorBuilder: (_, _, _) => Icon(
           Icons.install_mobile_outlined,
           color: colors.primaryOnSurface,

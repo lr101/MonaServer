@@ -36,7 +36,7 @@ class _XpGainBannerHostState extends ConsumerState<XpGainBannerHost> {
     final gains = ref.watch(xpGainsProvider);
     ref.listen(xpGainsProvider, (_, next) {
       _timer?.cancel();
-      if (next.isNotEmpty && !MediaQuery.of(context).accessibleNavigation) {
+      if (next.isNotEmpty && !MediaQuery.accessibleNavigationOf(context)) {
         _timer = Timer(const Duration(seconds: 7), () {
           if (mounted) ref.read(xpGainsProvider.notifier).dismiss();
         });

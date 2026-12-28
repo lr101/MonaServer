@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -134,7 +135,7 @@ func (s *Group) Create(ctx context.Context, in CreateGroupInput) (*GroupDTO, err
 		if err := q.AddMember(ctx, gid, in.GroupAdmin); err != nil {
 			return err
 		}
-		if err := s.storeGroupImages(ctx, gid, images); err != nil {
+		if err := s.storeNewGroupImages(ctx, gid, images); err != nil {
 			return err
 		}
 		return q.AddUserXp(ctx, in.GroupAdmin, CreateGroupXP)
@@ -158,19 +159,44 @@ func prepareGroupImages(raw []byte) (*preparedGroupImages, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	pin, err := image.ComposePin(raw)
-	if err != nil {
-		return nil, apperrors.ErrBadRequest
-	}
-	large, err := image.CompressProfileJPEG(raw, 500)
-	if err != nil {
-		return nil, apperrors.ErrBadRequest
-	}
-	small, err := image.CompressProfileJPEG(raw, 100)
+	pin, large, small, err := image.ProcessGroupImages(raw)
 	if err != nil {
 		return nil, apperrors.ErrBadRequest
 	}
 	return &preparedGroupImages{pin: pin, large: large, small: small}, nil
+}
+
+func (s *Group) storeNewGroupImages(ctx context.Context, id uuid.UUID, images *preparedGroupImages) error {
+	if images == nil || s.obj == nil {
+		return nil
+	}
+	writes := []groupObjectWrite{
+		{key: GroupPinKey(id), data: images.pin, contentType: "image/png"},
+		{key: GroupProfileKey(id, false), data: images.large, contentType: "image/jpeg"},
+		{key: GroupProfileKey(id, true), data: images.small, contentType: "image/jpeg"},
+	}
+	errs := make([]error, len(writes))
+	var wg sync.WaitGroup
+	wg.Add(len(writes))
+	for i, write := range writes {
+		go func(idx int, w groupObjectWrite) {
+			defer wg.Done()
+			errs[idx] = s.obj.Put(ctx, w.key, w.data, w.contentType)
+		}(i, write)
+	}
+	wg.Wait()
+	var firstErr error
+	for _, err := range errs {
+		if err != nil {
+			firstErr = err
+			break
+		}
+	}
+	if firstErr != nil {
+		backups := make([]groupObjectBackup, len(writes))
+		return errors.Join(firstErr, s.restoreGroupImages(ctx, writes, backups))
+	}
+	return nil
 }
 
 func (s *Group) storeGroupImages(ctx context.Context, id uuid.UUID, images *preparedGroupImages) error {
@@ -446,13 +472,28 @@ func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, w
 	for i := range groups {
 		groupIDs[i] = groups[i].ID
 	}
-	memberCounts, err := s.q.CountGroupMembersByGroupIDs(ctx, groupIDs)
-	if err != nil {
-		return nil, err
+	var (
+		memberCounts map[uuid.UUID]int64
+		bestSeasons  map[uuid.UUID]*db.SeasonItem
+		countErr     error
+		seasonErr    error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		memberCounts, countErr = s.q.CountGroupMembersByGroupIDs(ctx, groupIDs)
+	}()
+	go func() {
+		defer wg.Done()
+		bestSeasons, seasonErr = s.q.GetBestGroupSeasonsByGroupIDs(ctx, groupIDs)
+	}()
+	wg.Wait()
+	if countErr != nil {
+		return nil, countErr
 	}
-	bestSeasons, err := s.q.GetBestGroupSeasonsByGroupIDs(ctx, groupIDs)
-	if err != nil {
-		return nil, err
+	if seasonErr != nil {
+		return nil, seasonErr
 	}
 	out := make([]*GroupDTO, len(groups))
 	for i := range groups {

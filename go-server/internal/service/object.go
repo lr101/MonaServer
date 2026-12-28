@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -25,6 +26,7 @@ const (
 	immutableObjectCacheControl = "private, max-age=31536000, immutable"
 	mutableObjectCacheControl   = "private, max-age=300"
 	maxPresignExpiry            = 7 * 24 * time.Hour
+	maxPresignCacheEntries      = 8192
 )
 
 type Object struct {
@@ -34,6 +36,9 @@ type Object struct {
 	bucket        string
 	urlExpiry     time.Duration
 	now           func() time.Time
+	cacheMu       sync.RWMutex
+	cacheBucket   int64
+	presignCache  map[string]string
 }
 
 type fixedTimePresigner struct {
@@ -168,13 +173,10 @@ func (o *Object) Remove(ctx context.Context, key string) error {
 }
 
 func (o *Object) PresignedGet(ctx context.Context, key string) (string, error) {
-	input := &s3.GetObjectInput{
-		Bucket:               aws.String(o.bucket),
-		Key:                  aws.String(key),
-		ResponseCacheControl: aws.String(objectCacheControl(key)),
-	}
 	expires := o.urlExpiry
 	var presigner s3.HTTPPresignerV4
+	var bucketUnix int64
+	cacheable := false
 	if isImmutableObjectKey(key) {
 		if bucket := presignTimeBucket(o.urlExpiry); bucket > 0 {
 			now := time.Now
@@ -182,9 +184,24 @@ func (o *Object) PresignedGet(ctx context.Context, key string) (string, error) {
 				now = o.now
 			}
 			signingTime := now().UTC().Truncate(bucket)
+			bucketUnix = signingTime.Unix()
+			cacheable = true
+			o.cacheMu.RLock()
+			if o.cacheBucket == bucketUnix {
+				if cached, ok := o.presignCache[key]; ok {
+					o.cacheMu.RUnlock()
+					return cached, nil
+				}
+			}
+			o.cacheMu.RUnlock()
 			expires = min(o.urlExpiry+bucket, maxPresignExpiry)
 			presigner = fixedTimePresigner{inner: o.signer, signingTime: signingTime}
 		}
+	}
+	input := &s3.GetObjectInput{
+		Bucket:               aws.String(o.bucket),
+		Key:                  aws.String(key),
+		ResponseCacheControl: aws.String(objectCacheControl(key)),
 	}
 	req, err := o.presignClient.PresignGetObject(ctx, input, func(options *s3.PresignOptions) {
 		options.Expires = expires
@@ -194,6 +211,15 @@ func (o *Object) PresignedGet(ctx context.Context, key string) (string, error) {
 	})
 	if err != nil {
 		return "", err
+	}
+	if cacheable {
+		o.cacheMu.Lock()
+		if o.presignCache == nil || o.cacheBucket != bucketUnix || len(o.presignCache) >= maxPresignCacheEntries {
+			o.presignCache = make(map[string]string, 256)
+			o.cacheBucket = bucketUnix
+		}
+		o.presignCache[key] = req.URL
+		o.cacheMu.Unlock()
 	}
 	return req.URL, nil
 }

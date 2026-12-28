@@ -49,22 +49,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.14.20"
-  another_flushbar:
-    dependency: transitive
-    description:
-      name: another_flushbar
-      sha256: d7a8cb2a131fcaf1b84e0afa19765db7cd8717b6b0649c8decc909524cbda599
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.2.4"
-  another_transformer_page_view:
-    dependency: transitive
-    description:
-      name: another_transformer_page_view
-      sha256: a7cd46ede62d621c5abe7e58c7cb2745abe67b3bfec64f59b8889c93d7be7a8e
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.0.1"
   ansicolor:
     dependency: transitive
     description:
@@ -329,14 +313,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.2"
-  country_pickers:
-    dependency: transitive
-    description:
-      name: country_pickers
-      sha256: b10f6618fa64fbba02ffc4ad1b84dc0ca071cc206e5376de1698bddd980b355a
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.0.1"
   cross_file:
     dependency: transitive
     description:
@@ -598,27 +574,11 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.0.2"
-  flutter_form_builder:
-    dependency: transitive
-    description:
-      name: flutter_form_builder
-      sha256: "1233251b4bc1d5deb245745d2a89dcebf4cdd382e1ec3f21f1c6703b700e574f"
-      url: "https://pub.dev"
-    source: hosted
-    version: "10.3.0+2"
   flutter_localizations:
     dependency: transitive
     description: flutter
     source: sdk
     version: "0.0.0"
-  flutter_login:
-    dependency: "direct main"
-    description:
-      name: flutter_login
-      sha256: f1c404fc9a0964c7676b10a88ee90e36c0328cd2140cec4c52c423c88ddfb9fa
-      url: "https://pub.dev"
-    source: hosted
-    version: "7.0.0"
   flutter_map:
     dependency: "direct main"
     description:
@@ -749,22 +709,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "10.0.3"
-  font_awesome_flutter:
-    dependency: "direct main"
-    description:
-      name: font_awesome_flutter
-      sha256: "09dcde8ab90ffae1a7d65ff2ef96fc62a17ad9d0ce7c127b317ded676b0d5935"
-      url: "https://pub.dev"
-    source: hosted
-    version: "11.0.0"
-  form_builder_phone_field:
-    dependency: transitive
-    description:
-      name: form_builder_phone_field
-      sha256: "90881381088ac544ce2d3b57cf885bc824272f493e8f7cbb1e8834abb4249830"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.1"
   freezed_annotation:
     dependency: transitive
     description:
@@ -1269,14 +1213,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.19.6"
-  nested:
-    dependency: transitive
-    description:
-      name: nested
-      sha256: "03bac4c528c64c95c722ec99280375a6f2fc708eec17c7b3f07253b626cd2a20"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.0"
   nm:
     dependency: transitive
     description:
@@ -1460,14 +1396,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.1.0"
-  phone_numbers_parser:
-    dependency: transitive
-    description:
-      name: phone_numbers_parser
-      sha256: f5b5761e694388ebf5f59f3764fb62887c849d5ad30db6a8aeea5aef8df2a759
-      url: "https://pub.dev"
-    source: hosted
-    version: "9.2.3"
   platform:
     dependency: transitive
     description:
@@ -1516,14 +1444,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
-  provider:
-    dependency: transitive
-    description:
-      name: provider
-      sha256: "4e82183fa20e5ca25703ead7e05de9e4cceed1fbd1eadc1ac3cb6f565a09f272"
-      url: "https://pub.dev"
-    source: hosted
-    version: "6.1.5+1"
   pub_semver:
     dependency: transitive
     description:
@@ -1540,14 +1460,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.7.0"
-  quiver:
-    dependency: transitive
-    description:
-      name: quiver
-      sha256: ea0b925899e64ecdfbf9c7becb60d5b50e706ade44a85b2363be2a22d88117d2
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.2.2"
   recase:
     dependency: transitive
     description:
@@ -1708,14 +1620,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.0.0"
-  sign_in_button:
-    dependency: transitive
-    description:
-      name: sign_in_button
-      sha256: "537f5dd0e18ef4503c48a3309cfd888bc4a72b275286ac6c5aaf9b91bc2522ca"
-      url: "https://pub.dev"
-    source: hosted
-    version: "5.0.0"
   simple_sparse_list:
     dependency: transitive
     description:

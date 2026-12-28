@@ -159,7 +159,12 @@ class BatchReadCoalescer {
     final request = _BatchRequest(onRequest?.call(key));
     _requests[key] = request;
     _pending[key] = request;
-    _timer ??= Timer(window, _flush);
+    if (_pending.length >= maxItemsPerRequest) {
+      _timer?.cancel();
+      _flush();
+    } else {
+      _timer ??= Timer(window, _flush);
+    }
     return request.completer.future;
   }
 
@@ -373,7 +378,7 @@ class _SuppliedImageUrl {
 
 class SuppliedImageUrlRegistry {
   SuppliedImageUrlRegistry({
-    this.maxEntries = 1000,
+    this.maxEntries = 4000,
     this.urlTtl = const Duration(minutes: 5),
     this.expiryMargin = const Duration(seconds: 30),
     DateTime Function()? clock,

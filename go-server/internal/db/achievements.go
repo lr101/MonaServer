@@ -294,25 +294,15 @@ func (q *Queries) GetAchievementProgress(ctx context.Context, userID uuid.UUID) 
 		return nil, err
 	}
 	rewardedSet := make(map[int32]bool, len(rewards))
-	for _, id := range rewards {
-		rewardedSet[id] = true
-	}
-	legacyRewards, err := q.g.ListUserAchievementRewardAwardsBeforeVersion(
-		ctx,
-		dbgen.ListUserAchievementRewardAwardsBeforeVersionParams{
-			UserID:            pgUUID(userID),
-			DefinitionVersion: userAchievementDefinitionVersion,
-		},
-	)
-	if err != nil {
-		return nil, err
-	}
-	legacyRewardedSet := make(map[int32]bool, len(legacyRewards))
-	for _, id := range legacyRewards {
-		if def, ok := achievementDefinition(id); ok && (def.Track == "places" || def.Track == "contributing_groups" || def.Track == "sticks") {
-			continue
+	legacyRewardedSet := make(map[int32]bool)
+	for _, r := range rewards {
+		rewardedSet[r.AchievementID] = true
+		if r.DefinitionVersion < userAchievementDefinitionVersion {
+			if def, ok := achievementDefinition(r.AchievementID); ok && (def.Track == "places" || def.Track == "contributing_groups" || def.Track == "sticks") {
+				continue
+			}
+			legacyRewardedSet[r.AchievementID] = true
 		}
-		legacyRewardedSet[id] = true
 	}
 
 	type currentProgress struct {

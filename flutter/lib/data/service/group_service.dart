@@ -263,6 +263,24 @@ class UserGroupService extends _$UserGroupService {
     }
   }
 
+  Future<void> setIsActiveMultiple(List<String> groupIds, bool active) async {
+    if (groupIds.isEmpty) return;
+    final isCurrent = accountOperation(ref);
+    if (!isCurrent()) return;
+    final groups = await _groupRepository.getList(groupIds);
+    if (!isCurrent()) return;
+    final updated = <GroupEntity>[];
+    for (final group in groups) {
+      if (group != null && group.isActivated != active) {
+        group.isActivated = active;
+        updated.add(group);
+      }
+    }
+    if (updated.isNotEmpty) {
+      await _groupRepository.putMultiple(updated);
+    }
+  }
+
   Future<String?> createGroup({
     required String name,
     required String description,
@@ -407,7 +425,7 @@ Future<void> _syncGroupPins(
   required bool keepAlive,
 }) async {
   final isCurrent = accountOperation(ref);
-  const pageSize = 20;
+  const pageSize = 100;
   final received = <String>{};
   DateTime? beforeCreationDate;
   String? beforeId;

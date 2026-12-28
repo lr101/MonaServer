@@ -68,6 +68,18 @@ class _ImageRequestCancelled implements Exception {
   const _ImageRequestCancelled();
 }
 
+class _MemoryImageEntry {
+  _MemoryImageEntry({
+    required this.bytes,
+    required this.ttl,
+    required this.keepAlive,
+  });
+
+  final Uint8List bytes;
+  final DateTime ttl;
+  bool keepAlive;
+}
+
 class _ImageWriteQueue {
   Future<void> tail = Future<void>.value();
   int pending = 0;
@@ -252,8 +264,8 @@ class ImageRepository extends CacheImpl<ImageEntity>
   final Map<String, int> _pendingImageRequests = {};
   final Map<String, int> _pendingReplacementOperations = {};
   final Map<String, int> _activeWatchers = {};
-  final LinkedHashMap<String, Uint8List> _bytesCache =
-      LinkedHashMap<String, Uint8List>();
+  final LinkedHashMap<String, _MemoryImageEntry> _bytesCache =
+      LinkedHashMap<String, _MemoryImageEntry>();
   Future<void> _pruneQueue = Future<void>.value();
 
   ImageRepository({
@@ -359,13 +371,22 @@ class ImageRepository extends CacheImpl<ImageEntity>
   @override
   int cacheIdFor(String id) => fastHash(_cacheKey(id));
 
-  void _rememberBytes(String id, Uint8List bytes) {
+  void _rememberBytes(
+    String id,
+    Uint8List bytes, {
+    required DateTime ttl,
+    required bool keepAlive,
+  }) {
     if (_disposed || bytes.isEmpty) return;
 
-    final cachedBytes = _bytesCache[id];
-    if (cachedBytes != null && listEquals(cachedBytes, bytes)) {
+    final existing = _bytesCache[id];
+    if (existing != null && listEquals(existing.bytes, bytes)) {
       _bytesCache.remove(id);
-      _bytesCache[id] = cachedBytes;
+      _bytesCache[id] = _MemoryImageEntry(
+        bytes: existing.bytes,
+        ttl: ttl,
+        keepAlive: existing.keepAlive || keepAlive,
+      );
       return;
     }
 
@@ -379,15 +400,21 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
 
     _bytesCache.remove(id);
-    _bytesCache[id] = bytes;
+    _bytesCache[id] = _MemoryImageEntry(
+      bytes: bytes,
+      ttl: ttl,
+      keepAlive: keepAlive,
+    );
   }
 
-  Uint8List? _readMemoryBytes(String id) {
-    final bytes = _bytesCache.remove(id);
-    if (bytes == null) return null;
-    _bytesCache[id] = bytes;
-    return bytes;
+  _MemoryImageEntry? _readMemoryEntry(String id) {
+    final entry = _bytesCache.remove(id);
+    if (entry == null) return null;
+    _bytesCache[id] = entry;
+    return entry;
   }
+
+  Uint8List? _readMemoryBytes(String id) => _readMemoryEntry(id)?.bytes;
 
   void _removeMemoryBytes(String id) {
     _bytesCache.remove(id);
@@ -463,9 +490,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
   Future<void> put(ImageEntity item) async {
     await ready;
     await doPut(item);
-    if (item.image case final image? when image.isNotEmpty) {
-      _rememberBytes(item.id, image);
-    }
     await _enqueuePrune();
   }
 
@@ -474,11 +498,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     await ready;
     final values = items.toList();
     await doPutMultiple(values);
-    for (final item in values) {
-      if (item.image case final image? when image.isNotEmpty) {
-        _rememberBytes(item.id, image);
-      }
-    }
     await _enqueuePrune();
   }
 
@@ -548,6 +567,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
           (table) => table.type.equalsValue(type) & table.isarId.equals(isarId),
         ))
         .go();
+    _bytesCache.clear();
   }
 
   @override
@@ -555,6 +575,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     await (db.delete(
       db.imageEntities,
     )..where((table) => table.type.equalsValue(type))).go();
+    _bytesCache.clear();
   }
 
   @override
@@ -564,6 +585,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
           (table) => table.type.equalsValue(type) & table.isarId.isIn(isarIds),
         ))
         .go();
+    _bytesCache.clear();
   }
 
   @override
@@ -623,6 +645,16 @@ class ImageRepository extends CacheImpl<ImageEntity>
   @override
   Future<void> doPut(ImageEntity item) async {
     await db.into(db.imageEntities).insertOnConflictUpdate(_toCompanion(item));
+    if (item.image case final image? when image.isNotEmpty) {
+      _rememberBytes(
+        item.id,
+        image,
+        ttl: item.ttl,
+        keepAlive: item.keepAlive,
+      );
+    } else {
+      _removeMemoryBytes(item.id);
+    }
   }
 
   @override
@@ -634,6 +666,18 @@ class ImageRepository extends CacheImpl<ImageEntity>
         items.map(_toCompanion).toList(),
       );
     });
+    for (final item in items) {
+      if (item.image case final image? when image.isNotEmpty) {
+        _rememberBytes(
+          item.id,
+          image,
+          ttl: item.ttl,
+          keepAlive: item.keepAlive,
+        );
+      } else {
+        _removeMemoryBytes(item.id);
+      }
+    }
   }
 
   @override
@@ -707,7 +751,12 @@ class ImageRepository extends CacheImpl<ImageEntity>
     return _watchByCacheKey(cacheKey).map((entity) {
       final image = entity?.image;
       if (image == null || image.isEmpty) return null;
-      _rememberBytes(entity!.id, image);
+      _rememberBytes(
+        entity!.id,
+        image,
+        ttl: entity.ttl,
+        keepAlive: entity.keepAlive,
+      );
       return _readMemoryBytes(entity.id);
     });
   }
@@ -743,13 +792,34 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
 
     final now = DateTime.now();
+    final memoryEntry = _readMemoryEntry(id);
+    if (memoryEntry != null &&
+        memoryEntry.ttl.isAfter(now) &&
+        (!keepAlive || memoryEntry.keepAlive)) {
+      return memoryEntry.bytes;
+    }
+
     final cachedImage = await _getByCacheKey(cacheKey);
+    if (_disposed || cancellation?.isCancelled == true) return null;
     final retainedImage = cachedImage?.keepAlive == true ? cachedImage : null;
     if (cachedImage != null) {
       final image = cachedImage.image;
       if (image != null && image.isNotEmpty) {
-        _rememberBytes(id, image);
-        await _touch(cachedImage, keepAlive: keepAlive);
+        final promotesKeepAlive = keepAlive && !cachedImage.keepAlive;
+        final needsTouch =
+            promotesKeepAlive ||
+            cachedImage.lastAccessedAt == null ||
+            now.difference(cachedImage.lastAccessedAt!).abs() >=
+                const Duration(minutes: 5);
+        _rememberBytes(
+          id,
+          image,
+          ttl: cachedImage.ttl,
+          keepAlive: cachedImage.keepAlive || keepAlive,
+        );
+        if (needsTouch) {
+          await _touch(cachedImage, keepAlive: keepAlive);
+        }
         if (_disposed) return null;
         final bytes = _readMemoryBytes(id)!;
         if (cachedImage.ttl.isAfter(now)) return bytes;
@@ -765,7 +835,13 @@ class ImageRepository extends CacheImpl<ImageEntity>
       }
 
       if (image != null && image.isEmpty && cachedImage.ttl.isAfter(now)) {
-        await _touch(cachedImage, keepAlive: keepAlive);
+        final promotesKeepAlive = keepAlive && !cachedImage.keepAlive;
+        if (promotesKeepAlive ||
+            cachedImage.lastAccessedAt == null ||
+            now.difference(cachedImage.lastAccessedAt!).abs() >=
+                const Duration(minutes: 5)) {
+          await _touch(cachedImage, keepAlive: keepAlive);
+        }
         final suppliedUrl = getSuppliedImageUrl?.call(id);
         if (suppliedUrl == null || suppliedUrl.isEmpty) return null;
         return await _fetchWithDedup(
@@ -1017,6 +1093,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (cachedImage != null && !cachedImage.keepAlive) {
       await _touch(cachedImage, keepAlive: true);
     }
+    _bytesCache[id]?.keepAlive = true;
   }
 
   @override
@@ -1162,10 +1239,31 @@ class ImageRepository extends CacheImpl<ImageEntity>
   }
 
   Future<void> _pruneCacheLimits() async {
-    final rows = await (db.select(
-      db.imageEntities,
-    )..where((table) => table.type.equalsValue(type))).get();
-    if (rows.isEmpty) return;
+    final tbl = db.imageEntities;
+    final query = db.selectOnly(tbl)
+      ..addColumns([
+        tbl.cacheKey,
+        tbl.id,
+        tbl.keepAlive,
+        tbl.ttl,
+        tbl.lastAccessedAt,
+        tbl.hits,
+      ])
+      ..where(tbl.type.equalsValue(type));
+    final rawRows = await query.get();
+    if (rawRows.isEmpty) return;
+
+    final rows = [
+      for (final r in rawRows)
+        (
+          cacheKey: r.read(tbl.cacheKey)!,
+          id: r.read(tbl.id)!,
+          keepAlive: r.read(tbl.keepAlive)!,
+          ttl: r.read(tbl.ttl)!,
+          lastAccessedAt: r.read(tbl.lastAccessedAt),
+          hits: r.read(tbl.hits)!,
+        ),
+    ];
 
     final now = DateTime.now();
     final protectedKeys = <String>{
@@ -1202,7 +1300,26 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
   }
 
-  int _compareEvictionOrder(ImageDb left, ImageDb right) {
+  int _compareEvictionOrder(
+    ({
+      String cacheKey,
+      String id,
+      bool keepAlive,
+      DateTime ttl,
+      DateTime? lastAccessedAt,
+      int hits,
+    })
+    left,
+    ({
+      String cacheKey,
+      String id,
+      bool keepAlive,
+      DateTime ttl,
+      DateTime? lastAccessedAt,
+      int hits,
+    })
+    right,
+  ) {
     final leftAccess =
         left.lastAccessedAt ??
         DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);

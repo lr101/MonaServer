@@ -148,6 +148,7 @@ final activePinEntriesProvider = StreamProvider<List<PinEntity>>((ref) {
   late StreamController<List<PinEntity>> stream;
   StreamSubscription<void>? sub;
   List<PinEntity>? lastEmitted;
+  var scheduled = false;
   void emit() {
     if (stream.isClosed) return;
     final next = buildPinEntries(
@@ -160,9 +161,18 @@ final activePinEntriesProvider = StreamProvider<List<PinEntity>>((ref) {
     stream.add(next);
   }
 
+  void scheduleEmit() {
+    if (scheduled || stream.isClosed) return;
+    scheduled = true;
+    scheduleMicrotask(() {
+      scheduled = false;
+      emit();
+    });
+  }
+
   stream = StreamController(
     onListen: () {
-      sub = owner.changes.listen((_) => emit());
+      sub = owner.changes.listen((_) => scheduleEmit());
       unawaited(() async {
         await owner.hydrate();
         emit();

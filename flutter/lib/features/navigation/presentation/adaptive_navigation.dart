@@ -146,6 +146,8 @@ class _DesktopNavigationRailState extends State<_DesktopNavigationRail> {
                                   'assets/icon/logo-rounded-corners.png',
                                   width: 26,
                                   height: 26,
+                                  cacheWidth: 64,
+                                  cacheHeight: 64,
                                   errorBuilder: (_, _, _) =>
                                       const SizedBox.shrink(),
                                 ),

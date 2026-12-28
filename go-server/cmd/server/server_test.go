@@ -34,6 +34,7 @@ const testImageBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 var testQueriesByServer sync.Map
 
 type memoryPinObjectStore struct {
+	mu      sync.RWMutex
 	objects map[string][]byte
 }
 
@@ -42,21 +43,29 @@ func newMemoryPinObjectStore() *memoryPinObjectStore {
 }
 
 func (s *memoryPinObjectStore) Put(_ context.Context, key string, data []byte, _ string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.objects[key] = bytes.Clone(data)
 	return nil
 }
 
 func (s *memoryPinObjectStore) Remove(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	delete(s.objects, key)
 	return nil
 }
 
 func (s *memoryPinObjectStore) GetIfExists(_ context.Context, key string) ([]byte, bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	data, ok := s.objects[key]
 	return bytes.Clone(data), ok, nil
 }
 
 func (s *memoryPinObjectStore) PresignedGet(_ context.Context, key string) (string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	if _, ok := s.objects[key]; !ok {
 		return "", nil
 	}

@@ -109,13 +109,13 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
                   clipBehavior: Clip.antiAlias,
                   child: Container(
                     width: double.infinity,
-                    height: MediaQuery.of(context).size.height * 0.33,
+                    height: MediaQuery.sizeOf(context).height * 0.33,
                     alignment: Alignment.center,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10.0),
                       child: Image.memory(
                         widget.image,
-                        height: MediaQuery.of(context).size.height * 0.33,
+                        height: MediaQuery.sizeOf(context).height * 0.33,
                         fit: BoxFit.fitHeight,
                       ),
                     ),

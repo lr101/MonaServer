@@ -104,7 +104,7 @@ class _UserAchievementsTabState extends ConsumerState<UserAchievementsTab> {
   }
 
   Future<void> _collectAll(List<UserAchievementsDtoInner> readyTiers) async {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     var claimedCount = 0;
     String? firstError;
     for (final tier in readyTiers) {
@@ -199,7 +199,7 @@ class _AchievementMilestoneCard extends ConsumerWidget {
   }
 
   Future<void> _claim(BuildContext context, WidgetRef ref) async {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final result = await ref
         .read(achievementsProvider.notifier)
         .claimAchievement(achievement.achievementId);
