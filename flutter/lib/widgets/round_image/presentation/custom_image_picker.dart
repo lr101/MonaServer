@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
+import 'package:buff_lisa/widgets/round_image/presentation/pin_image_normalizer_io.dart'
+    if (dart.library.js_interop) 'package:buff_lisa/widgets/round_image/presentation/pin_image_normalizer_web.dart';
 import 'package:flutter/foundation.dart';
-import 'package:image/image.dart' as img;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -54,7 +55,7 @@ class CustomImagePicker {
   static Future<Uint8List?> autoCrop({required XFile? res}) async {
     if (res == null) return null;
     final Uint8List bytes = await res.readAsBytes();
-    return await compute(_normalizePinImage, bytes);
+    return await normalizePinImageBytes(bytes);
   }
 
   static Future<Uint8List?> crop({
@@ -114,55 +115,15 @@ class CustomImagePicker {
       if (croppedFile == null) return null;
       final Uint8List image = await croppedFile.readAsBytes();
       final dimensions = await decodeImageFromList(image);
-      if (dimensions.width < minHeight && dimensions.height < minHeight) {
-        return null;
+      try {
+        if (dimensions.width < minHeight && dimensions.height < minHeight) {
+          return null;
+        }
+      } finally {
+        dimensions.dispose();
       }
       return image;
     }
     return null;
   }
-}
-
-Uint8List? _normalizePinImage(Uint8List bytes) {
-  final decoded = img.decodeImage(bytes);
-  if (decoded == null) return null;
-  final image = img.bakeOrientation(decoded);
-
-  const targetWidth = 720;
-  const targetHeight = 960;
-  const targetRatio = targetWidth / targetHeight;
-  final currentRatio = image.width / image.height;
-
-  late final int cropWidth;
-  late final int cropHeight;
-  late final int offsetX;
-  late final int offsetY;
-  if (currentRatio > targetRatio) {
-    cropWidth = (image.height * targetRatio).round();
-    cropHeight = image.height;
-    offsetX = (image.width - cropWidth) ~/ 2;
-    offsetY = 0;
-  } else {
-    cropWidth = image.width;
-    cropHeight = (image.width / targetRatio).round();
-    offsetX = 0;
-    offsetY = (image.height - cropHeight) ~/ 2;
-  }
-
-  var normalized = img.copyCrop(
-    image,
-    x: offsetX,
-    y: offsetY,
-    width: cropWidth,
-    height: cropHeight,
-  );
-  if (normalized.width != targetWidth || normalized.height != targetHeight) {
-    normalized = img.copyResize(
-      normalized,
-      width: targetWidth,
-      height: targetHeight,
-    );
-  }
-
-  return Uint8List.fromList(img.encodeJpg(normalized, quality: 80));
 }

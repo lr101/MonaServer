@@ -23,6 +23,7 @@ func newAdminRouter(log *slog.Logger, q *db.Queries, emailLogin *service.EmailLo
 	r.Use(safelog.RequestID)
 	r.Use(requestLogger(log))
 	r.Use(recoverer(log))
+	r.Use(chimw.Compress(5))
 	r.Use(chimw.Timeout(30 * time.Second))
 	r.Use(http.NewCrossOriginProtection().Handler)
 
@@ -43,7 +44,7 @@ func newAdminRouter(log *slog.Logger, q *db.Queries, emailLogin *service.EmailLo
 
 func serveAdmin(log *slog.Logger, addr string, admin http.Handler) {
 	log.Info("admin server listening", "addr", addr)
-	srv := &http.Server{Addr: addr, Handler: admin, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: admin, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second}
 	if err := srv.ListenAndServe(); err != nil {
 		log.Error("admin server", "addr", addr, safelog.Err(err))
 	}

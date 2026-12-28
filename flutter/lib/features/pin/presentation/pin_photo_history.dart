@@ -8,7 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:openapi/api.dart';
 
 final pinPhotoHistoryProvider =
-    StreamProvider.family<List<PinPhotoDto>, String>(
+    StreamProvider.autoDispose.family<List<PinPhotoDto>, String>(
       (ref, pinId) => ref.watch(photoLibraryProvider).watchHistory(pinId),
       retry: (_, _) => null,
     );

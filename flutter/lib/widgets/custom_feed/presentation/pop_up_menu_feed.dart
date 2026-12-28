@@ -30,7 +30,9 @@ class PopUpMenuFeed extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userId = ref.watch(globalDataServiceProvider).userId!;
+    final userId = ref.watch(
+      globalDataServiceProvider.select((data) => data.userId),
+    )!;
     final adminId = ref
         .watch(groupMetadataProvider(pinDto.groupId))
         .whenOrNull(data: (d) => d?.groupAdmin);

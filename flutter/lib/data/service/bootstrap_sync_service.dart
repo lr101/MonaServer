@@ -100,12 +100,12 @@ class BootstrapSyncPayload {
   }
 }
 
-Map<String, Object?> _decodeBootstrapJsonObject(String raw) {
+BootstrapSyncPayload _parseBootstrapPayload(String raw) {
   final decoded = jsonDecode(raw);
   if (decoded is! Map<String, Object?>) {
     throw const FormatException('Invalid bootstrap sync response');
   }
-  return decoded;
+  return BootstrapSyncPayload.fromJsonMap(decoded);
 }
 
 class BootstrapSyncApi {
@@ -138,13 +138,10 @@ class BootstrapSyncApi {
       throw ApiException(response.statusCode, response.body);
     }
     final body = response.body;
-    final Map<String, Object?> decoded;
     if (!kIsWeb && body.length >= _isolateDecodeThresholdBytes) {
-      decoded = await compute(_decodeBootstrapJsonObject, body);
-    } else {
-      decoded = _decodeBootstrapJsonObject(body);
+      return await compute(_parseBootstrapPayload, body);
     }
-    return BootstrapSyncPayload.fromJsonMap(decoded);
+    return _parseBootstrapPayload(body);
   }
 }
 

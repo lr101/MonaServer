@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"runtime"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
@@ -27,6 +28,11 @@ func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	}
 	cfg.MinConns = 2
 	cfg.MinIdleConns = 2
+	if minMax := max(int32(20), int32(runtime.NumCPU()*4)); cfg.MaxConns < minMax {
+		cfg.MaxConns = minMax
+	}
+	cfg.MaxConnLifetime = 30 * time.Minute
+	cfg.MaxConnIdleTime = 5 * time.Minute
 	cfg.HealthCheckPeriod = 30 * time.Second
 	return pgxpool.NewWithConfig(ctx, cfg)
 }

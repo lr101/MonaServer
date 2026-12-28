@@ -45,6 +45,13 @@ func (s *GroupPinDesignCatalogService) Get(ctx context.Context, groupID uuid.UUI
 	if err != nil {
 		return db.GroupPinDesignCatalog{}, err
 	}
+	if bulk, ok := s.store.(GroupPinDesignCatalogBulkStore); ok {
+		claims, err := bulk.ListGroupAchievementClaimsByGroupIDs(ctx, []uuid.UUID{groupID})
+		if err != nil {
+			return db.GroupPinDesignCatalog{}, err
+		}
+		return mergeGroupPinDesignCatalogClaims(stored, claims[groupID]), nil
+	}
 	progress, err := s.store.GetGroupAchievementProgress(ctx, groupID)
 	if err != nil {
 		return db.GroupPinDesignCatalog{}, err
@@ -109,6 +116,32 @@ func (s *GroupPinDesignCatalogService) GetMany(ctx context.Context, groupIDs []u
 		out[id] = db.GroupPinDesignCatalog{Revision: stored.Revision, Designs: designs}
 	}
 	return out, nil
+}
+
+func mergeGroupPinDesignCatalogClaims(stored db.GroupPinDesignCatalog, claimIDs []int32) db.GroupPinDesignCatalog {
+	unlocked := map[string]bool{"classic": true}
+	for _, achID := range claimIDs {
+		if style := db.RewardPinStyleForGroupAchievementID(achID); style != "" {
+			unlocked[style] = true
+		}
+	}
+	overrides := make(map[string]db.GroupPinDesign, len(stored.Designs))
+	for _, design := range stored.Designs {
+		design = normalizeGroupPinDesign(design)
+		overrides[design.Style] = design
+	}
+	designs := make([]db.GroupPinDesign, 0, len(unlocked))
+	for _, style := range db.GroupPinStyles() {
+		if !unlocked[style] {
+			continue
+		}
+		design, ok := overrides[style]
+		if !ok {
+			design = db.DefaultGroupPinDesign(style)
+		}
+		designs = append(designs, design)
+	}
+	return db.GroupPinDesignCatalog{Revision: stored.Revision, Designs: designs}
 }
 
 func mergeGroupPinDesignCatalog(stored db.GroupPinDesignCatalog, progress []db.GroupAchievementProgress) db.GroupPinDesignCatalog {
@@ -178,11 +211,18 @@ func (s *GroupPinDesignCatalogService) Update(ctx context.Context, groupID uuid.
 	if !updated {
 		designs = append(designs, design)
 	}
-	progress, err := s.store.GetGroupAchievementProgress(ctx, groupID)
+	updatedCatalog, err := s.store.UpdateGroupPinDesignCatalog(ctx, groupID, expectedRevision, designs)
 	if err != nil {
 		return db.GroupPinDesignCatalog{}, err
 	}
-	updatedCatalog, err := s.store.UpdateGroupPinDesignCatalog(ctx, groupID, expectedRevision, designs)
+	if bulk, ok := s.store.(GroupPinDesignCatalogBulkStore); ok {
+		claims, err := bulk.ListGroupAchievementClaimsByGroupIDs(ctx, []uuid.UUID{groupID})
+		if err != nil {
+			return db.GroupPinDesignCatalog{}, err
+		}
+		return mergeGroupPinDesignCatalogClaims(updatedCatalog, claims[groupID]), nil
+	}
+	progress, err := s.store.GetGroupAchievementProgress(ctx, groupID)
 	if err != nil {
 		return db.GroupPinDesignCatalog{}, err
 	}

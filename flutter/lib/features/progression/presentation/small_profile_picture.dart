@@ -125,7 +125,7 @@ class UserXpAvatarIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final displayLevel = progress?.level ?? level!;
     final progressFraction = progress?.fraction ?? fraction!;
     final avatarDiameter = radius * 2;

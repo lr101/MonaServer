@@ -12,30 +12,27 @@ import (
 )
 
 const countLikesForCreator = `-- name: CountLikesForCreator :one
-SELECT COUNT(*)::bigint AS n
-FROM likes l
-JOIN pins p ON p.id = l.pin_id
-LEFT JOIN pin_photos pp ON pp.id = l.photo_id
-WHERE CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END = $1
-  AND p.is_deleted = FALSE
-  AND l.like_all = TRUE
+SELECT (
+    (SELECT COUNT(*)
+     FROM pin_photos pp
+     JOIN pins p ON p.id = pp.pin_id
+     JOIN likes l ON l.photo_id = pp.id
+     WHERE pp.contributor_id = $1
+       AND p.is_deleted = FALSE
+       AND l.like_all = TRUE)
+    +
+    (SELECT COUNT(*)
+     FROM pins p
+     JOIN likes l ON l.pin_id = p.id
+     WHERE p.creator_id = $1
+       AND p.is_deleted = FALSE
+       AND l.like_all = TRUE
+       AND NOT EXISTS (SELECT 1 FROM pin_photos pp WHERE pp.id = l.photo_id))
+)::bigint AS n
 `
 
 func (q *Queries) CountLikesForCreator(ctx context.Context, contributorID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countLikesForCreator, contributorID)
-	var n int64
-	err := row.Scan(&n)
-	return n, err
-}
-
-const countPinLikes = `-- name: CountPinLikes :one
-SELECT COUNT(*)::bigint AS n
-FROM likes
-WHERE photo_id = $1 AND like_all = TRUE
-`
-
-func (q *Queries) CountPinLikes(ctx context.Context, photoID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countPinLikes, photoID)
 	var n int64
 	err := row.Scan(&n)
 	return n, err
@@ -55,34 +52,113 @@ func (q *Queries) DeleteLike(ctx context.Context, arg DeleteLikeParams) error {
 	return err
 }
 
-const getLikeByUserAndPin = `-- name: GetLikeByUserAndPin :one
-SELECT id, pin_id, user_id, like_all
+const getPinLikeSummary = `-- name: GetPinLikeSummary :one
+SELECT COUNT(*)::bigint AS like_count,
+       COALESCE(BOOL_OR(user_id = $1::uuid), FALSE)::bool AS liked_by_user
 FROM likes
-WHERE user_id = $1 AND photo_id = $2
+WHERE photo_id = $2::uuid AND like_all = TRUE
 `
 
-type GetLikeByUserAndPinParams struct {
+type GetPinLikeSummaryParams struct {
 	UserID  pgtype.UUID `json:"user_id"`
 	PhotoID pgtype.UUID `json:"photo_id"`
 }
 
-type GetLikeByUserAndPinRow struct {
-	ID      pgtype.UUID `json:"id"`
-	PinID   pgtype.UUID `json:"pin_id"`
-	UserID  pgtype.UUID `json:"user_id"`
-	LikeAll bool        `json:"like_all"`
+type GetPinLikeSummaryRow struct {
+	LikeCount   int64 `json:"like_count"`
+	LikedByUser bool  `json:"liked_by_user"`
 }
 
-func (q *Queries) GetLikeByUserAndPin(ctx context.Context, arg GetLikeByUserAndPinParams) (GetLikeByUserAndPinRow, error) {
-	row := q.db.QueryRow(ctx, getLikeByUserAndPin, arg.UserID, arg.PhotoID)
-	var i GetLikeByUserAndPinRow
-	err := row.Scan(
-		&i.ID,
-		&i.PinID,
-		&i.UserID,
-		&i.LikeAll,
-	)
+func (q *Queries) GetPinLikeSummary(ctx context.Context, arg GetPinLikeSummaryParams) (GetPinLikeSummaryRow, error) {
+	row := q.db.QueryRow(ctx, getPinLikeSummary, arg.UserID, arg.PhotoID)
+	var i GetPinLikeSummaryRow
+	err := row.Scan(&i.LikeCount, &i.LikedByUser)
 	return i, err
+}
+
+const getPinLikesBatch = `-- name: GetPinLikesBatch :many
+WITH targets AS (
+    SELECT photo_id::uuid AS photo_id
+    FROM unnest($1::uuid[]) AS u(photo_id)
+),
+resolved AS (
+    SELECT t.photo_id,
+           COALESCE(pp.pin_id, p_direct.id) AS parent_pin_id
+    FROM targets t
+    LEFT JOIN pin_photos pp ON pp.id = t.photo_id
+    LEFT JOIN pins p_direct ON p_direct.id = t.photo_id AND p_direct.is_deleted = FALSE
+),
+visible_targets AS (
+    SELECT r.photo_id,
+           (p.id IS NOT NULL AND g.id IS NOT NULL) AS exists_active,
+           (p.id IS NOT NULL AND g.id IS NOT NULL AND (
+               g.visibility = 0
+               OR EXISTS (
+                   SELECT 1 FROM members m
+                   WHERE m.group_id = g.id
+                     AND m.user_id = $2::uuid
+                     AND m.is_deleted = FALSE
+               )
+           )) AS visible
+    FROM resolved r
+    LEFT JOIN pins p ON p.id = r.parent_pin_id AND p.is_deleted = FALSE
+    LEFT JOIN groups g ON g.id = p.group_id AND g.is_deleted = FALSE
+),
+counts AS (
+    SELECT l.photo_id,
+           COUNT(*)::bigint AS like_count,
+           COALESCE(BOOL_OR(l.user_id = $2::uuid), FALSE)::bool AS liked_by_user
+    FROM likes l
+    WHERE l.photo_id = ANY($1::uuid[])
+      AND l.like_all = TRUE
+    GROUP BY l.photo_id
+)
+SELECT vt.photo_id,
+       vt.exists_active::bool AS exists_active,
+       vt.visible::bool AS visible,
+       COALESCE(c.like_count, 0)::bigint AS like_count,
+       COALESCE(c.liked_by_user, FALSE)::bool AS liked_by_user
+FROM visible_targets vt
+LEFT JOIN counts c ON c.photo_id = vt.photo_id
+`
+
+type GetPinLikesBatchParams struct {
+	PhotoIds []pgtype.UUID `json:"photo_ids"`
+	ViewerID pgtype.UUID   `json:"viewer_id"`
+}
+
+type GetPinLikesBatchRow struct {
+	PhotoID      pgtype.UUID `json:"photo_id"`
+	ExistsActive bool        `json:"exists_active"`
+	Visible      bool        `json:"visible"`
+	LikeCount    int64       `json:"like_count"`
+	LikedByUser  bool        `json:"liked_by_user"`
+}
+
+func (q *Queries) GetPinLikesBatch(ctx context.Context, arg GetPinLikesBatchParams) ([]GetPinLikesBatchRow, error) {
+	rows, err := q.db.Query(ctx, getPinLikesBatch, arg.PhotoIds, arg.ViewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetPinLikesBatchRow
+	for rows.Next() {
+		var i GetPinLikesBatchRow
+		if err := rows.Scan(
+			&i.PhotoID,
+			&i.ExistsActive,
+			&i.Visible,
+			&i.LikeCount,
+			&i.LikedByUser,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listUserLikedPins = `-- name: ListUserLikedPins :many

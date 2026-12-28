@@ -318,6 +318,24 @@ func (s *Auth) issueTokensWithQueries(ctx context.Context, q *db.Queries, uid uu
 	return pair, nil
 }
 
+func (s *Auth) GetPrincipalAuth(ctx context.Context, id uuid.UUID) (*middleware.PrincipalAuth, error) {
+	info, err := s.q.GetPrincipalAuthContext(ctx, id)
+	if err != nil || info == nil {
+		return nil, err
+	}
+	return &middleware.PrincipalAuth{
+		State: middleware.PrincipalSecurityState{
+			AuthGeneration:        info.AuthGeneration,
+			SecurityState:         info.SecurityState,
+			PasswordDisabled:      info.PasswordDisabled,
+			PasswordResetRequired: info.PasswordResetRequired,
+			IsDeleted:             info.IsDeleted,
+			SignupPending:         !info.AccountActivated,
+		},
+		IsAdmin: info.IsAdmin,
+	}, nil
+}
+
 func (s *Auth) GetUsername(ctx context.Context, id uuid.UUID) (string, error) {
 	return s.q.GetUsernameByID(ctx, id)
 }

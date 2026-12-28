@@ -536,11 +536,9 @@ class _FilterSheetContentState extends ConsumerState<_FilterSheetContent> {
                       onPressed: allSelected
                           ? null
                           : () {
-                              for (final groupId in orderedIds) {
-                                ref
-                                    .read(groupActiveServiceProvider.notifier)
-                                    .toggle(groupId, true);
-                              }
+                              ref
+                                  .read(groupActiveServiceProvider.notifier)
+                                  .selectAll(orderedIds);
                             },
                       style: TextButton.styleFrom(
                         backgroundColor: allSelected

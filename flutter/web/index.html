@@ -20,10 +20,17 @@
   <title>Stick-It</title>
   <link rel="manifest" href="manifest.json">
 
+  <link rel="preload" href="flutter_bootstrap.js" as="script">
   <link rel="preload" href="assets/assets/icon/logo-rounded-corners.png" as="image">
+  <link rel="preload" href="assets/assets/fonts/Signika-VariableFont.ttf" as="fetch" crossorigin>
+  <link rel="prefetch" href="drift_worker.js" as="script">
+  <link rel="prefetch" href="sqlite3.wasm" as="fetch" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://map.lr-projects.de" crossorigin>
 
-  <link rel="stylesheet" href="vendor/cropperjs/cropper.min.css" />
-  <script src="vendor/cropperjs/cropper.min.js"></script>
+  <link rel="stylesheet" href="vendor/cropperjs/cropper.min.css" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="vendor/cropperjs/cropper.min.css" /></noscript>
+  <script src="vendor/cropperjs/cropper.min.js" defer></script>
 
   <style>
     html {

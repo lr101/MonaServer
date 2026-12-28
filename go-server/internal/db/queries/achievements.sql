@@ -13,14 +13,9 @@ WHERE user_id = $1
 ORDER BY achievement_id;
 
 -- name: ListUserAchievementRewardAwards :many
-SELECT achievement_id
+SELECT achievement_id, definition_version
 FROM user_achievement_reward_ledger
 WHERE user_id = $1;
-
--- name: ListUserAchievementRewardAwardsBeforeVersion :many
-SELECT achievement_id
-FROM user_achievement_reward_ledger
-WHERE user_id = $1 AND definition_version < $2;
 
 -- name: GetUserAchievement :one
 SELECT id, user_id, achievement_id, claimed
@@ -81,12 +76,18 @@ FROM claim;
 -- name: GetUserAchievementMetrics :one
 SELECT
   CASE WHEN sqlc.arg('track')::text IN ('', 'places') THEN (
-    SELECT COUNT(DISTINCT b.gid_0) FROM pins p
-    JOIN admin2_boundaries b ON b.id = p.state_province_id
-    WHERE p.is_deleted = FALSE AND b.gid_0 IS NOT NULL AND b.gid_0 <> ''
-      AND (p.creator_id = sqlc.arg('user_id')::uuid OR EXISTS (
-        SELECT 1 FROM pin_photos pp
-        WHERE pp.pin_id = p.id AND pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE))
+    SELECT COUNT(DISTINCT b.gid_0)
+    FROM (
+      SELECT p.state_province_id FROM pins p
+      WHERE p.creator_id = sqlc.arg('user_id')::uuid AND p.is_deleted = FALSE AND p.state_province_id IS NOT NULL
+      UNION
+      SELECT p.state_province_id FROM pin_photos pp
+      JOIN pins p ON p.id = pp.pin_id
+      WHERE pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE
+        AND p.is_deleted = FALSE AND p.state_province_id IS NOT NULL
+    ) sp
+    JOIN admin2_boundaries b ON b.id = sp.state_province_id
+    WHERE b.gid_0 IS NOT NULL AND b.gid_0 <> ''
   ) ELSE 0 END::int AS places,
   CASE WHEN sqlc.arg('track')::text IN ('', 'groups') THEN (
     SELECT COUNT(DISTINCT m.group_id) FROM members m
@@ -112,20 +113,35 @@ SELECT
       AND p.is_deleted = FALSE AND l.like_all = TRUE
   ) ELSE 0 END::int AS likes_given,
   CASE WHEN sqlc.arg('track')::text IN ('', 'likes_received') THEN (
-    SELECT COUNT(*) FROM likes l
-    JOIN pins p ON p.id = l.pin_id
-    LEFT JOIN pin_photos pp ON pp.id = l.photo_id
-    WHERE CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END = sqlc.arg('user_id')::uuid
-      AND l.user_id <> sqlc.arg('user_id')::uuid
-      AND p.is_deleted = FALSE AND l.like_all = TRUE
+    (SELECT COUNT(*)
+     FROM pin_photos pp
+     JOIN pins p ON p.id = pp.pin_id
+     JOIN likes l ON l.photo_id = pp.id
+     WHERE pp.contributor_id = sqlc.arg('user_id')::uuid
+       AND l.user_id <> sqlc.arg('user_id')::uuid
+       AND p.is_deleted = FALSE AND l.like_all = TRUE)
+    +
+    (SELECT COUNT(*)
+     FROM pins p
+     JOIN likes l ON l.pin_id = p.id
+     WHERE p.creator_id = sqlc.arg('user_id')::uuid
+       AND l.user_id <> sqlc.arg('user_id')::uuid
+       AND p.is_deleted = FALSE AND l.like_all = TRUE
+       AND NOT EXISTS (SELECT 1 FROM pin_photos pp WHERE pp.id = l.photo_id))
   ) ELSE 0 END::int AS likes_received,
   CASE WHEN sqlc.arg('track')::text IN ('', 'contributing_groups') THEN (
-    SELECT COUNT(DISTINCT p.group_id) FROM pins p
-    JOIN groups g ON g.id = p.group_id
-    WHERE p.is_deleted = FALSE AND p.is_gone = FALSE AND g.is_deleted = FALSE
-      AND (p.creator_id = sqlc.arg('user_id')::uuid OR EXISTS (
-        SELECT 1 FROM pin_photos pp
-        WHERE pp.pin_id = p.id AND pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE))
+    SELECT COUNT(DISTINCT cg.group_id)
+    FROM (
+      SELECT p.group_id FROM pins p
+      WHERE p.creator_id = sqlc.arg('user_id')::uuid AND p.is_deleted = FALSE AND p.is_gone = FALSE
+      UNION
+      SELECT p.group_id FROM pin_photos pp
+      JOIN pins p ON p.id = pp.pin_id
+      WHERE pp.contributor_id = sqlc.arg('user_id')::uuid AND pp.is_original = FALSE
+        AND p.is_deleted = FALSE AND p.is_gone = FALSE
+    ) cg
+    JOIN groups g ON g.id = cg.group_id
+    WHERE g.is_deleted = FALSE
   ) ELSE 0 END::int AS contributing_groups,
   CASE WHEN sqlc.arg('track')::text IN ('', 'photos') THEN (
     SELECT COUNT(DISTINCT pp.pin_id) FROM pin_photos pp

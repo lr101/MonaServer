@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -242,6 +243,7 @@ func consumerCORS() func(http.Handler) http.Handler {
 		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"*"},
 		AllowCredentials: false,
+		MaxAge:           600,
 	})
 }
 
@@ -364,19 +366,162 @@ func requireCompatibilityJSONFields(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(body, &fields); err != nil {
+		missing, ok := findMissingTopLevelJSONField(body, required)
+		if !ok {
 			next.ServeHTTP(w, r)
 			return
 		}
-		for _, field := range required {
-			if _, ok := fields[field]; !ok {
-				http.Error(w, "required field is missing: "+field, http.StatusBadRequest)
-				return
-			}
+		if missing != "" {
+			http.Error(w, "required field is missing: "+missing, http.StatusBadRequest)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func findMissingTopLevelJSONField(body []byte, required []string) (string, bool) {
+	i := skipJSONSpace(body, 0)
+	if i >= len(body) || body[i] != '{' {
+		return "", false
+	}
+	i = skipJSONSpace(body, i+1)
+	found := make([]bool, len(required))
+	if i < len(body) && body[i] == '}' {
+		i = skipJSONSpace(body, i+1)
+		if i != len(body) {
+			return "", false
+		}
+		return required[0], true
+	}
+	for i < len(body) {
+		if body[i] != '"' {
+			return "", false
+		}
+		keyStart := i + 1
+		keyEnd, hasEscape, ok := scanJSONStringEnd(body, i)
+		if !ok {
+			return "", false
+		}
+		var key string
+		if !hasEscape {
+			key = string(body[keyStart : keyEnd-1])
+		} else if err := json.Unmarshal(body[i:keyEnd], &key); err != nil {
+			return "", false
+		}
+		for idx, req := range required {
+			if key == req {
+				found[idx] = true
+				break
+			}
+		}
+		i = skipJSONSpace(body, keyEnd)
+		if i >= len(body) || body[i] != ':' {
+			return "", false
+		}
+		i = skipJSONSpace(body, i+1)
+		next, ok := skipJSONValue(body, i)
+		if !ok {
+			return "", false
+		}
+		i = skipJSONSpace(body, next)
+		if i >= len(body) {
+			return "", false
+		}
+		if body[i] == ',' {
+			i = skipJSONSpace(body, i+1)
+			continue
+		}
+		if body[i] == '}' {
+			i = skipJSONSpace(body, i+1)
+			if i != len(body) {
+				return "", false
+			}
+			for idx, req := range required {
+				if !found[idx] {
+					return req, true
+				}
+			}
+			return "", true
+		}
+		return "", false
+	}
+	return "", false
+}
+
+func skipJSONSpace(b []byte, i int) int {
+	for i < len(b) {
+		switch b[i] {
+		case ' ', '\t', '\r', '\n':
+			i++
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func scanJSONStringEnd(b []byte, start int) (int, bool, bool) {
+	hasEscape := false
+	for i := start + 1; i < len(b); i++ {
+		c := b[i]
+		if c == '"' {
+			return i + 1, hasEscape, true
+		}
+		if c == '\\' {
+			hasEscape = true
+			i++
+			if i >= len(b) {
+				return 0, false, false
+			}
+		} else if c < 0x20 {
+			return 0, false, false
+		}
+	}
+	return 0, false, false
+}
+
+func skipJSONValue(b []byte, i int) (int, bool) {
+	if i >= len(b) {
+		return 0, false
+	}
+	switch b[i] {
+	case '"':
+		end, _, ok := scanJSONStringEnd(b, i)
+		return end, ok
+	case '{', '[':
+		depth := 0
+		for j := i; j < len(b); j++ {
+			switch b[j] {
+			case '"':
+				end, _, ok := scanJSONStringEnd(b, j)
+				if !ok {
+					return 0, false
+				}
+				j = end - 1
+			case '{', '[':
+				depth++
+			case '}', ']':
+				depth--
+				if depth == 0 {
+					return j + 1, true
+				}
+			}
+		}
+		return 0, false
+	default:
+		j := i
+		for j < len(b) {
+			switch b[j] {
+			case ',', '}', ']', ' ', '\t', '\r', '\n':
+				if j == i {
+					return 0, false
+				}
+				return j, true
+			}
+			j++
+		}
+		return j, j > i
+	}
 }
 
 type notificationSender interface {
@@ -395,19 +540,27 @@ func sendWeeklyNotification(ctx context.Context, sender notificationSender, clea
 	return nil
 }
 
+var (
+	openAPISpecOnce sync.Once
+	openAPISpecJSON []byte
+	openAPISpecErr  error
+)
+
 func serveOpenAPISpec(w http.ResponseWriter, _ *http.Request) {
-	spec, err := genapi.GetSpec()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	openAPISpecOnce.Do(func() {
+		spec, err := genapi.GetSpec()
+		if err != nil {
+			openAPISpecErr = err
+			return
+		}
+		openAPISpecJSON, openAPISpecErr = spec.MarshalJSON()
+	})
+	if openAPISpecErr != nil {
+		http.Error(w, openAPISpecErr.Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	buf, err := spec.MarshalJSON()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	_, _ = w.Write(buf)
+	_, _ = w.Write(openAPISpecJSON)
 }
 
 func serveSwaggerUI(w http.ResponseWriter, _ *http.Request) {

@@ -80,6 +80,19 @@ class UserRepository extends CacheImpl<UserEntity> implements IUserRepository {
   }
 
   @override
+  Future<void> doDeleteExpired(DateTime? ttlTime) async {
+    await (db.delete(db.userEntities)..where((tbl) {
+          final sessionExpired =
+              tbl.onlySession.equals(true) & tbl.keepAlive.equals(false);
+          if (ttlTime == null) return sessionExpired;
+          return sessionExpired |
+              (tbl.keepAlive.equals(false) &
+                  tbl.ttl.isSmallerThanValue(ttlTime));
+        }))
+        .go();
+  }
+
+  @override
   Future<List<UserEntity>> doGetAll() async {
     final res = await db.select(db.userEntities).get();
     return res.map(_fromDb).toList();
@@ -174,6 +187,19 @@ class UserLikeRepository extends CacheImpl<UserLikeEntity>
   @override
   Future<void> doDeleteAll() async {
     await db.delete(db.userLikeEntities).go();
+  }
+
+  @override
+  Future<void> doDeleteExpired(DateTime? ttlTime) async {
+    await (db.delete(db.userLikeEntities)..where((tbl) {
+          final sessionExpired =
+              tbl.onlySession.equals(true) & tbl.keepAlive.equals(false);
+          if (ttlTime == null) return sessionExpired;
+          return sessionExpired |
+              (tbl.keepAlive.equals(false) &
+                  tbl.ttl.isSmallerThanValue(ttlTime));
+        }))
+        .go();
   }
 
   @override

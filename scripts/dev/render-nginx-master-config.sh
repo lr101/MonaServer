@@ -60,6 +60,8 @@ http {
     types {
         application/javascript mjs;
         application/json map;
+        font/ttf ttf;
+        font/otf otf;
     }
 
     map \$http_x_forwarded_proto \$dev_forwarded_proto {
@@ -68,6 +70,25 @@ http {
     }
 
     sendfile on;
+    tcp_nopush on;
+    tcp_nodelay on;
+    gzip on;
+    gzip_static on;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_proxied any;
+    gzip_types
+        text/plain
+        text/css
+        text/javascript
+        application/javascript
+        application/json
+        application/manifest+json
+        application/wasm
+        image/svg+xml
+        font/ttf
+        font/otf;
     client_max_body_size 25m;
     log_format dev_safe '\$remote_addr [\$time_local] "\$request_method \$uri \$server_protocol" \$status \$body_bytes_sent';
     access_log $log_dir/access.log dev_safe;

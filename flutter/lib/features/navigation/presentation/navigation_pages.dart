@@ -32,7 +32,7 @@ class _NavigationPagesState extends State<NavigationPages> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedIndex != widget.selectedIndex) {
       _rememberPage(widget.selectedIndex);
-      _selectPage();
+      _selectPage(previousIndex: oldWidget.selectedIndex);
     }
   }
 
@@ -53,14 +53,16 @@ class _NavigationPagesState extends State<NavigationPages> {
     }
   }
 
-  void _selectPage() {
+  void _selectPage({int? previousIndex}) {
     if (!_controller.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _selectPage();
+        if (mounted) _selectPage(previousIndex: previousIndex);
       });
       return;
     }
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final multiHop =
+        previousIndex != null && (widget.selectedIndex - previousIndex).abs() > 1;
+    if (MediaQuery.disableAnimationsOf(context) || multiHop) {
       _controller.jumpToPage(widget.selectedIndex);
     } else {
       _controller.animateToPage(

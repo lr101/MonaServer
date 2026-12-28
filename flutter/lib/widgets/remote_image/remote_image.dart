@@ -12,7 +12,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _maxPinnedImageStreams = 120;
+const _maxPinnedImageStreamsNative = 120;
+const _maxPinnedImageStreamsWeb = 48;
+
+int get _maxPinnedImageStreams =>
+    kIsWeb ? _maxPinnedImageStreamsWeb : _maxPinnedImageStreamsNative;
 
 class _PinnedImageStream {
   _PinnedImageStream(this.stream, this.listener);
@@ -582,7 +586,11 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     BoxConstraints constraints,
     RemoteImageSource source,
   ) {
-    _prunePinnedImageStreams();
+    final imageCache = PaintingBinding.instance.imageCache;
+    if (_pinnedImageStreams.isNotEmpty &&
+        (imageCache.currentSize == 0 || imageCache.maximumSize <= 0)) {
+      clearPinnedRemoteImages();
+    }
     final image = widget.image;
     if (_activeCacheKey != source.cacheKey) {
       _transitionBackdrop = _retainedProvider;
@@ -618,7 +626,9 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
       useOldImageOnUrlChange: _retainedProvider != null,
       placeholder: (_, _) => backdrop,
       imageBuilder: (context, provider) {
-        final resized = ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
+        final resized = provider is ResizeImage
+            ? provider
+            : ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
         _pinDecodedImageStream(resized);
         _retainedProvider = resized;
         _displayedSource = source;

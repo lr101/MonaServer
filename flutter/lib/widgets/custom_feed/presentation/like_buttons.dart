@@ -29,8 +29,11 @@ class FeedCardSubtitle extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final pinLike = ref.watch(likeServiceProvider(pin.entryId));
-    final userId = ref.watch(globalDataServiceProvider).userId;
+    final userId = ref.watch(
+      globalDataServiceProvider.select((data) => data.userId),
+    );
     final groupAsync = ref.watch(groupMetadataProvider(pin.groupId));
+    final metaFontSize = MediaQuery.sizeOf(context).width >= 720 ? 14.5 : 13.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,9 +95,7 @@ class FeedCardSubtitle extends ConsumerWidget {
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.72,
                     ),
-                    fontSize: MediaQuery.sizeOf(context).width >= 720
-                        ? 14.5
-                        : 13,
+                    fontSize: metaFontSize,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -107,9 +108,7 @@ class FeedCardSubtitle extends ConsumerWidget {
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
-                    fontSize: MediaQuery.sizeOf(context).width >= 720
-                        ? 14.5
-                        : 13,
+                    fontSize: metaFontSize,
                   ),
                 ),
               ),
@@ -124,9 +123,7 @@ class FeedCardSubtitle extends ConsumerWidget {
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.72,
                     ),
-                    fontSize: MediaQuery.sizeOf(context).width >= 720
-                        ? 14.5
-                        : 13,
+                    fontSize: metaFontSize,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -145,9 +142,7 @@ class FeedCardSubtitle extends ConsumerWidget {
                           alpha: 0.86,
                         ),
                         fontWeight: FontWeight.w600,
-                        fontSize: MediaQuery.sizeOf(context).width >= 720
-                            ? 14.5
-                            : 13,
+                        fontSize: metaFontSize,
                       ),
                     ),
                   ),
@@ -169,9 +164,7 @@ class FeedCardSubtitle extends ConsumerWidget {
                     color: theme.colorScheme.onSurfaceVariant.withValues(
                       alpha: 0.72,
                     ),
-                    fontSize: MediaQuery.sizeOf(context).width >= 720
-                        ? 14.5
-                        : 13,
+                    fontSize: metaFontSize,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -181,7 +174,7 @@ class FeedCardSubtitle extends ConsumerWidget {
                 _formatTimeAgo(pin.creationDate),
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: MediaQuery.sizeOf(context).width >= 720 ? 14.5 : 13,
+                  fontSize: metaFontSize,
                 ),
               ),
             ],
