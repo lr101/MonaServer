@@ -866,9 +866,14 @@ class PhotoLibrary {
     if (_closed) return;
     _removedGroups[groupId] = ++_revision;
     _markWalksStale(groupId);
-    var savedPins = <PinEntity>[];
+    var savedPinIds = <String>[];
     try {
-      savedPins = await pins.getAll();
+      savedPinIds = pins is PinRepository
+          ? await (pins as PinRepository).getPinIdsByGroup(groupId)
+          : [
+              for (final pin in await pins.getAll())
+                if (pin.groupId == groupId) pin.pinId,
+            ];
     } catch (error, stack) {
       reportFailure(FailureSite.photoCache, error, stack);
     }
@@ -880,8 +885,9 @@ class PhotoLibrary {
     );
     try {
       await removePins({
-        for (final pin in [..._pins.values, ...savedPins])
+        for (final pin in _pins.values)
           if (pin.groupId == groupId) pin.pinId,
+        ...savedPinIds,
       });
     } finally {
       if (!_closed) await pins.deleteByGroupId(groupId);

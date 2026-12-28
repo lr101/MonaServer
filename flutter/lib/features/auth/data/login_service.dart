@@ -1,9 +1,27 @@
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:flutter_login/flutter_login.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:string_validator/string_validator.dart';
 
 part 'login_service.g.dart';
+
+class LoginData {
+  const LoginData({required this.name, required this.password});
+
+  final String name;
+  final String password;
+}
+
+class SignupData {
+  const SignupData.fromSignupForm({
+    this.name,
+    this.password,
+    this.additionalSignupData,
+  });
+
+  final String? name;
+  final String? password;
+  final Map<String, String>? additionalSignupData;
+}
 
 class LoginService {
   Ref ref;

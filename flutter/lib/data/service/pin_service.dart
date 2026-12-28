@@ -140,7 +140,7 @@ class PinUserService extends _$PinUserService {
     SessionIdentity session,
     List<PinEntity> cachedPins,
   ) async {
-    const pageSize = 20;
+    const pageSize = 100;
     final received = <String>{};
     DateTime? beforeCreationDate;
     String? beforeId;
@@ -290,7 +290,7 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
         : DateTime.fromMillisecondsSinceEpoch(savedWatermark, isUtc: true);
     final fullSnapshot = updatedAfter == null;
 
-    const pageSize = 20;
+    const pageSize = 100;
     final received = <String>{};
     DateTime? nextSyncCursor;
     DateTime? beforeCreationDate;
@@ -458,6 +458,19 @@ final _pinGroupLocalStreamProvider = StreamProvider.autoDispose
       return ref.watch(pinRepositoryProvider).getPinsByGroup(groupId);
     });
 
+final _pinGroupsLocalStreamProvider = StreamProvider.autoDispose
+    .family<List<PinEntity>, String>((ref, groupIdsKey) {
+      if (!ref.watch(accountSessionProvider).isActive || groupIdsKey.isEmpty) {
+        return Stream.value(const <PinEntity>[]);
+      }
+      final repo = ref.watch(pinRepositoryProvider);
+      final groupIds = groupIdsKey.split('\u0000');
+      if (repo is PinRepository) {
+        return repo.getPinsByGroups(groupIds);
+      }
+      return Stream.value(const <PinEntity>[]);
+    });
+
 @riverpod
 List<PinEntity> pinGroupLocalPins(Ref ref, String groupId) {
   final rawPins = ref.watch(
@@ -583,32 +596,44 @@ class PinService {
   }
 }
 
-@riverpod
-Set<PinEntity> activatedPinsWithoutLoading(Ref ref) {
-  final viewState = ref.watch(viewServiceProvider);
-  final pins = <PinEntity>{};
-  if (viewState == ViewState.group) {
-    final groups = ref.watch(activeGroupsProvider).value ?? {};
-
-    for (final group in groups) {
-      pins.addAll(ref.watch(pinGroupLocalPinsProvider(group.groupId)));
-    }
-  } else {
-    final userId = ref.watch(userIdProvider);
-    final p = ref.watch(pinUserServiceProvider(userId)).value ?? [];
-    pins.addAll(p);
+List<PinEntity> _watchLocalPinsForGroups(Ref ref, Set<String> groupIds) {
+  if (groupIds.isEmpty) return const <PinEntity>[];
+  final repo = ref.watch(pinRepositoryProvider);
+  if (repo is PinRepository) {
+    final sortedIds = groupIds.toList()..sort();
+    final key = sortedIds.join('\u0000');
+    final rawPins = ref.watch(
+      _pinGroupsLocalStreamProvider(key).select((pins) => pins.value),
+    );
+    final hiddenUsers = ref.watch(hiddenUserServiceProvider);
+    final hiddenPosts = ref.watch(hiddenPostsServiceProvider);
+    return _visiblePins(rawPins ?? const [], hiddenUsers, hiddenPosts);
+  }
+  final pins = <PinEntity>[];
+  for (final groupId in groupIds) {
+    pins.addAll(ref.watch(pinGroupLocalPinsProvider(groupId)));
   }
   return pins;
 }
 
 @riverpod
+Set<PinEntity> activatedPinsWithoutLoading(Ref ref) {
+  final viewState = ref.watch(viewServiceProvider);
+  if (viewState == ViewState.group) {
+    final groups = ref.watch(activeGroupsProvider).value ?? {};
+    final groupIds = {for (final group in groups) group.groupId};
+    return _watchLocalPinsForGroups(ref, groupIds).toSet();
+  }
+  final userId = ref.watch(userIdProvider);
+  final p = ref.watch(pinUserServiceProvider(userId)).value ?? [];
+  return p.toSet();
+}
+
+@riverpod
 AsyncValue<List<PinEntity>> sortedActivatedPins(Ref ref) {
   final groups = ref.watch(activeGroupsProvider).value ?? {};
-  final pins = <PinEntity>[];
-
-  for (final group in groups) {
-    pins.addAll(ref.watch(pinGroupLocalPinsProvider(group.groupId)));
-  }
+  final groupIds = {for (final group in groups) group.groupId};
+  final pins = _watchLocalPinsForGroups(ref, groupIds).toList();
 
   pins.sort((a, b) => b.creationDate.compareTo(a.creationDate));
 

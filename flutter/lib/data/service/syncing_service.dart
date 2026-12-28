@@ -103,6 +103,7 @@ class SyncingService extends _$SyncingService {
           serverCursor = await _syncFromBootstrap(
             bootstrapApi,
             seedCache,
+            localGroups,
             lastSeen,
             isCurrent,
           );
@@ -209,6 +210,7 @@ class SyncingService extends _$SyncingService {
   Future<DateTime?> _syncFromBootstrap(
     BootstrapSyncApi bootstrapApi,
     BootstrapSeedCache seedCache,
+    List<GroupEntity> localUserGroups,
     DateTime? lastSeen,
     bool Function() isCurrent,
   ) async {
@@ -220,16 +222,13 @@ class SyncingService extends _$SyncingService {
     final userPinsRepository = ref.read(userPinsRepositoryProvider);
     final db = ref.read(accountDatabaseProvider);
 
-    final localUserGroups = await groupRepository.watchUserGroups().first;
-    if (!isCurrent()) return null;
     final currentUserId = ref.read(userIdProvider);
-    final beforeUser = currentUserId.isEmpty
-        ? null
-        : await userRepository.get(currentUserId);
-    if (!isCurrent()) return null;
-
     final effectiveSince = localUserGroups.isEmpty ? null : lastSeen;
+    final beforeUserFuture = currentUserId.isEmpty
+        ? Future<UserEntity?>.value()
+        : userRepository.get(currentUserId);
     final payload = await bootstrapApi.fetch(since: effectiveSince);
+    final beforeUser = await beforeUserFuture;
     if (!isCurrent()) return null;
 
     final userId = payload.user.userId;
@@ -672,9 +671,12 @@ class SyncingService extends _$SyncingService {
         .map((row) => row.pinId)
         .toSet();
     final images = ref.read(pinImageRepositoryProvider);
-    for (final pin in (await _pinRepository.getAll()).where(
-      (item) => item.lastSynced == null && item.creator == owner,
-    )) {
+    final unsyncedPins = _pinRepository is PinRepository
+        ? await (_pinRepository as PinRepository).getUnsyncedByCreator(owner)
+        : (await _pinRepository.getAll())
+              .where((item) => item.lastSynced == null && item.creator == owner)
+              .toList(growable: false);
+    for (final pin in unsyncedPins) {
       if (!isCurrent()) return;
       if (queuedIds.contains(pin.pinId)) continue;
       final image = await images.fetchImage(pin.pinId, true);

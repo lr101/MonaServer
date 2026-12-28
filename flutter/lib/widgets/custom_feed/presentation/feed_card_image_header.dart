@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
@@ -30,7 +32,28 @@ class FeedCardImageHeader extends ConsumerStatefulWidget {
 }
 
 class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
+  static const int _maxCachedLocations = 200;
+  static final LinkedHashMap<String, Future<List<Placemark>>> _locationCache =
+      LinkedHashMap();
+
   Future<List<Placemark>>? _location;
+
+  static Future<List<Placemark>> _lookupLocation(double lat, double lon) {
+    final key = '${lat.toStringAsFixed(3)},${lon.toStringAsFixed(3)}';
+    final existing = _locationCache.remove(key);
+    if (existing != null) {
+      _locationCache[key] = existing;
+      return existing;
+    }
+    final future = Future<List<Placemark>>.sync(
+      () => Geocoding().placemarkFromCoordinates(lat, lon),
+    ).catchError((_) => <Placemark>[]);
+    _locationCache[key] = future;
+    while (_locationCache.length > _maxCachedLocations) {
+      _locationCache.remove(_locationCache.keys.first);
+    }
+    return future;
+  }
 
   @override
   void initState() {
@@ -51,12 +74,7 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
 
   void _loadLocation() {
     _location = widget.showLocation && widget.distance == null && !kIsWeb
-        ? Future<List<Placemark>>.sync(
-            () => Geocoding().placemarkFromCoordinates(
-              widget.pin.latitude,
-              widget.pin.longitude,
-            ),
-          ).catchError((_) => <Placemark>[])
+        ? _lookupLocation(widget.pin.latitude, widget.pin.longitude)
         : null;
   }
 

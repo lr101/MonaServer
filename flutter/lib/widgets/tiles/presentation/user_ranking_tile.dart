@@ -15,7 +15,9 @@ class UserRankingTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userId = ref.watch(globalDataServiceProvider).userId!;
+    final userId = ref.watch(
+      globalDataServiceProvider.select((data) => data.userId),
+    )!;
     final isCurrentUser = userId == user.userInfoDto!.userId;
     final int? batch;
     final String? batchColor;

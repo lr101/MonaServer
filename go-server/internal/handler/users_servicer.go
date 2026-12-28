@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -35,14 +36,31 @@ func (s *UsersServicer) GetUser(ctx context.Context, userID string) (genserver.I
 		return genserver.Response(http.StatusNotFound, nil), nil
 	}
 	info := service.ToPublicUserInfo(u)
-	info.SelectedBatch, err = s.q.GetSelectedUserAchievementID(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		selectedBatch *int32
+		bestSeason    *db.SeasonItem
+		batchErr      error
+		seasonErr     error
+		wg            sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		selectedBatch, batchErr = s.q.GetSelectedUserAchievementID(ctx, id)
+	}()
+	go func() {
+		defer wg.Done()
+		bestSeason, seasonErr = s.q.GetBestUserSeason(ctx, id)
+	}()
+	wg.Wait()
+	if batchErr != nil {
+		return serviceErrResp(ctx, batchErr), nil
 	}
-	info.BestSeason, err = s.q.GetBestUserSeason(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	if seasonErr != nil {
+		return serviceErrResp(ctx, seasonErr), nil
 	}
+	info.SelectedBatch = selectedBatch
+	info.BestSeason = bestSeason
 	registered := false
 	if caller, ok := ctxUserID(ctx); ok && caller == id {
 		registered = u.FirebaseToken != nil

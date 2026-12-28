@@ -100,7 +100,10 @@ const _registrationScript = r'''
       .catch(function () {});
   }
 
-  window.addEventListener('flutter-first-frame', function () { started = true; });
+  window.addEventListener('flutter-first-frame', function () {
+    started = true;
+    if (!controlled) register();
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') activateWaiting();
     else register();
@@ -109,7 +112,13 @@ const _registrationScript = r'''
   setInterval(function () {
     if (document.visibilityState === 'visible') register();
   }, checkInterval);
-  register();
+  if (controlled) {
+    register();
+  } else {
+    setTimeout(function () {
+      if (!registration) register();
+    }, 8000);
+  }
 })();
 ''';
 
@@ -142,7 +151,8 @@ Future<void> generateOfflineWeb(Directory build, {File? workerTemplate}) async {
         relative == versionFile ||
         relative == 'flutter_service_worker.js' ||
         relative.endsWith('.map') ||
-        relative.endsWith('.symbols')) {
+        relative.endsWith('.symbols') ||
+        relative.endsWith('.gz')) {
       continue;
     }
     assets['/$relative'] = sha256.convert(await file.readAsBytes()).toString();

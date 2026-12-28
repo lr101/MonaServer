@@ -52,6 +52,23 @@ class FeedCardImage extends ConsumerStatefulWidget {
 
 class _FeedCardImageState extends ConsumerState<FeedCardImage> {
   int? _selectedIndex;
+  ThemeData? _lastBaseTheme;
+  ThemeData? _cachedOverlayTheme;
+
+  ThemeData _overlayThemeFor(ThemeData base) {
+    if (identical(_lastBaseTheme, base) && _cachedOverlayTheme != null) {
+      return _cachedOverlayTheme!;
+    }
+    _lastBaseTheme = base;
+    return _cachedOverlayTheme = base.copyWith(
+      colorScheme: const ColorScheme.dark(),
+      textTheme: base.textTheme.apply(
+        bodyColor: Colors.white,
+        displayColor: Colors.white,
+      ),
+      iconTheme: const IconThemeData(color: Colors.white),
+    );
+  }
 
   @override
   void didUpdateWidget(covariant FeedCardImage oldWidget) {
@@ -108,12 +125,9 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
     }
 
     final showPhoto = ref.watch(feedMapStateProvider(widget.item.entryId));
-    final overlayTheme = Theme.of(context).copyWith(
-      colorScheme: const ColorScheme.dark(),
-      textTheme: Theme.of(context).textTheme
-          .apply(bodyColor: Colors.white, displayColor: Colors.white),
-      iconTheme: const IconThemeData(color: Colors.white),
-    );
+    final theme = Theme.of(context);
+    final overlayTheme = _overlayThemeFor(theme);
+    final isWide = widget.showFooter && MediaQuery.sizeOf(context).width >= 720;
     void openDetails() => context.pushNamed(
       'viewImage',
       pathParameters: {'id': parent.pinId},
@@ -346,25 +360,17 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
           if (selected.title?.trim().isNotEmpty ?? false)
             Padding(
               padding: EdgeInsets.fromLTRB(
-                widget.flushTop
-                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
-                    : 4,
-                widget.flushTop
-                    ? (MediaQuery.sizeOf(context).width >= 720 ? 14 : 12)
-                    : 10,
-                widget.flushTop
-                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
-                    : 4,
+                widget.flushTop ? (isWide ? 16 : 14) : 4,
+                widget.flushTop ? (isWide ? 14 : 12) : 10,
+                widget.flushTop ? (isWide ? 16 : 14) : 4,
                 0,
               ),
               child: widget.isDetail
                   ? Text(
                       selected.title!.trim(),
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
-                        fontSize: MediaQuery.sizeOf(context).width >= 720
-                            ? 17.5
-                            : null,
+                        fontSize: isWide ? 17.5 : null,
                       ),
                     )
                   : InkWell(
@@ -377,25 +383,17 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
                               selected.title!.trim(),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize:
-                                        MediaQuery.sizeOf(context).width >= 720
-                                        ? 17.5
-                                        : null,
-                                  ),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: isWide ? 17.5 : null,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 4),
                           Icon(
                             Icons.chevron_right_rounded,
-                            size: MediaQuery.sizeOf(context).width >= 720
-                                ? 20
-                                : 18,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
+                            size: isWide ? 20 : 18,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ],
                       ),
@@ -404,52 +402,38 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
           if (selected.description?.trim().isNotEmpty ?? false)
             Padding(
               padding: EdgeInsets.fromLTRB(
-                widget.flushTop
-                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
-                    : 4,
+                widget.flushTop ? (isWide ? 16 : 14) : 4,
                 (selected.title?.trim().isNotEmpty ?? false)
                     ? 4
                     : (widget.flushTop ? 12 : 10),
-                widget.flushTop
-                    ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
-                    : 4,
+                widget.flushTop ? (isWide ? 16 : 14) : 4,
                 0,
               ),
               child: DefaultTextStyle.merge(
                 style: (selected.title?.trim().isNotEmpty ?? false)
-                    ? Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontSize: MediaQuery.sizeOf(context).width >= 720
-                            ? 14.5
-                            : null,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ? theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: isWide ? 14.5 : null,
+                        color: theme.colorScheme.onSurfaceVariant,
                         height: 1.35,
                       )
-                    : Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    : theme.textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w600,
-                        fontSize: MediaQuery.sizeOf(context).width >= 720
-                            ? 16.5
-                            : 15,
+                        fontSize: isWide ? 16.5 : 15,
                         height: 1.3,
-                        color: Theme.of(context).colorScheme.onSurface,
+                        color: theme.colorScheme.onSurface,
                       ),
                 child: FeedDescriptionExpandable(pin: selected),
               ),
             ),
           Padding(
             padding: EdgeInsets.fromLTRB(
-              widget.flushTop
-                  ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
-                  : 4,
+              widget.flushTop ? (isWide ? 16 : 14) : 4,
               (selected.title?.trim().isNotEmpty ?? false) ||
                       (selected.description?.trim().isNotEmpty ?? false)
-                  ? (MediaQuery.sizeOf(context).width >= 720 ? 4 : 2)
+                  ? (isWide ? 4 : 2)
                   : (widget.flushTop ? 6 : 4),
-              widget.flushTop
-                  ? (MediaQuery.sizeOf(context).width >= 720 ? 16 : 14)
-                  : 4,
-              widget.flushTop
-                  ? (MediaQuery.sizeOf(context).width >= 720 ? 12 : 8)
-                  : 2,
+              widget.flushTop ? (isWide ? 16 : 14) : 4,
+              widget.flushTop ? (isWide ? 12 : 8) : 2,
             ),
             child: FeedCardSubtitle(
               pin: selected,

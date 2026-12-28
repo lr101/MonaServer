@@ -36,6 +36,10 @@ func (s *Like) CreateOrUpdate(ctx context.Context, pinID uuid.UUID, in CreateLik
 	if err != nil {
 		return nil, err
 	}
+	return s.CreateOrUpdateWithParent(ctx, pinID, parentPinID, in)
+}
+
+func (s *Like) CreateOrUpdateWithParent(ctx context.Context, pinID, parentPinID uuid.UUID, in CreateLikeInput) (*PinLikeDTO, error) {
 	if in.Like != nil {
 		if *in.Like {
 			if err := s.q.UpsertLike(ctx, in.UserID, parentPinID, pinID, db.LikeFlags{LikeAll: true}); err != nil {
@@ -49,19 +53,15 @@ func (s *Like) CreateOrUpdate(ctx context.Context, pinID uuid.UUID, in CreateLik
 }
 
 func (s *Like) CountByPin(ctx context.Context, pinID, userID uuid.UUID) (*PinLikeDTO, error) {
-	count, err := s.q.CountPinLikes(ctx, pinID)
+	summary, err := s.q.GetPinLikeSummary(ctx, pinID, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := &PinLikeDTO{LikeCount: count}
-	mine, err := s.q.GetLikeByUserAndPin(ctx, userID, pinID)
-	if err != nil {
-		return nil, err
-	}
-	if mine != nil {
-		out.LikedByUser = mine.LikeAll
-	}
-	return out, nil
+	return &PinLikeDTO{LikeCount: summary.LikeCount, LikedByUser: summary.LikedByUser}, nil
+}
+
+func (s *Like) BatchByPins(ctx context.Context, viewerID uuid.UUID, photoIDs []uuid.UUID) (map[uuid.UUID]db.BatchPinLikes, error) {
+	return s.q.GetPinLikesBatch(ctx, viewerID, photoIDs)
 }
 
 func (s *Like) UserLikes(ctx context.Context, userID uuid.UUID) (*UserLikesDTO, error) {

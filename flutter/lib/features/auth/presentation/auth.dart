@@ -5,7 +5,6 @@ import 'package:buff_lisa/features/auth/presentation/auth_autofill_field.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_providers.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_use_cases.dart';
-import 'package:flutter_login/flutter_login.dart' show LoginData, SignupData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -328,7 +327,11 @@ class _AuthState extends ConsumerState<Auth> {
             shape: BoxShape.circle,
           ),
           child: ClipOval(
-            child: Image.asset('assets/icon/logo-rounded-corners.png'),
+            child: Image.asset(
+              'assets/icon/logo-rounded-corners.png',
+              cacheWidth: 128,
+              cacheHeight: 128,
+            ),
           ),
         ),
         const SizedBox(height: 14),

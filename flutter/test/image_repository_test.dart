@@ -396,13 +396,17 @@ void main() {
   test(
     'retiring an image repository during a cache read returns no bytes',
     () async {
-      final pause = _PauseImageTouch();
+      final pause = _PauseImageRead();
       final database = AppDatabase(
         NativeDatabase.memory().interceptWith(pause),
       );
       addTearDown(database.close);
+      final writer = _repository(database, ImageType.pin);
+      await writer.addImage('pin', Uint8List.fromList([1, 2]), true);
+      writer.dispose();
+
       final repository = _repository(database, ImageType.pin);
-      await repository.addImage('pin', Uint8List.fromList([1, 2]), true);
+      await repository.ready;
       pause.enabled = true;
       final read = repository.fetchImage('pin', true);
       await pause.started.future;
@@ -1019,13 +1023,13 @@ ImageRepository _repository(
   );
 }
 
-class _PauseImageTouch extends QueryInterceptor {
+class _PauseImageRead extends QueryInterceptor {
   bool enabled = false;
   final started = Completer<void>();
   final release = Completer<void>();
 
   @override
-  Future<int> runUpdate(
+  Future<List<Map<String, Object?>>> runSelect(
     QueryExecutor executor,
     String statement,
     List<Object?> args,
@@ -1034,6 +1038,6 @@ class _PauseImageTouch extends QueryInterceptor {
       if (!started.isCompleted) started.complete();
       await release.future;
     }
-    return await executor.runUpdate(statement, args);
+    return await executor.runSelect(statement, args);
   }
 }

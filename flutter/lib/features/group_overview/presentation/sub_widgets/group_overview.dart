@@ -308,36 +308,38 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
                   itemCount: data.length,
                 );
               }
-              return ListView(
+              final rowCount = (data.length + 1) ~/ 2;
+              return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                children: [
-                  for (var i = 0; i < data.length; i += 2)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: MemberTile(
-                              memberDto: data[i],
-                              adminId: group?.groupAdmin ?? "",
-                              margin: EdgeInsets.zero,
-                            ),
+                itemCount: rowCount,
+                itemBuilder: (context, rowIndex) {
+                  final i = rowIndex * 2;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: MemberTile(
+                            memberDto: data[i],
+                            adminId: group?.groupAdmin ?? "",
+                            margin: EdgeInsets.zero,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: i + 1 < data.length
-                                ? MemberTile(
-                                    memberDto: data[i + 1],
-                                    adminId: group?.groupAdmin ?? "",
-                                    margin: EdgeInsets.zero,
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: i + 1 < data.length
+                              ? MemberTile(
+                                  memberDto: data[i + 1],
+                                  adminId: group?.groupAdmin ?? "",
+                                  margin: EdgeInsets.zero,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ),
-                ],
+                  );
+                },
               );
             },
             error: (err, _) =>

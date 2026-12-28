@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:ui' as ui;
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
@@ -9,10 +10,17 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:web/web.dart' as web;
 
+const _webTileCacheName = 'stickit-map-tiles-v1';
+const _tileValidUntilHeader = 'x-stickit-valid-until';
+const _maxMemoryTiles = 160;
+const _maxCachedTiles = 600;
+const _tilePruneInterval = 30;
+const _tileCacheTtl = Duration(days: 7);
+
 TileProvider createWebTileProvider() => WebFastTileProvider();
 
 class WebFastTileProvider extends TileProvider {
-  WebFastTileProvider({int maxConcurrentRequests = 6})
+  WebFastTileProvider({int maxConcurrentRequests = 12})
     : _queue = _WebTileRequestQueue(maxConcurrent: maxConcurrentRequests);
 
   final _WebTileRequestQueue _queue;
@@ -69,11 +77,138 @@ class _WebTileRequestQueue {
   final int maxConcurrent;
   final ListQueue<_QueuedTileRequest> _pending = ListQueue();
   final Set<_QueuedTileRequest> _inFlight = <_QueuedTileRequest>{};
+  final LinkedHashMap<String, Uint8List> _memoryTiles = LinkedHashMap();
+  Future<web.Cache?>? _cacheFuture;
+  int _writesSincePrune = 0;
+  bool _pruning = false;
   bool _drainScheduled = false;
   bool _disposed = false;
 
+  Future<web.Cache?> _openCache() => _cacheFuture ??= _initCache();
+
+  Future<web.Cache?> _initCache() async {
+    if (!web.window.has('caches')) return null;
+    try {
+      return await web.window.caches.open(_webTileCacheName).toDart;
+    } catch (error, stack) {
+      reportFailure(FailureSite.tileStore, error, stack);
+      return null;
+    }
+  }
+
+  String _cacheKeyUrl(String url) =>
+      '${Uri.base.origin}/__stickit_map_tile_cache__/${Uri.encodeComponent(url)}';
+
+  Uint8List? _readMemoryTile(String url) {
+    final bytes = _memoryTiles.remove(url);
+    if (bytes == null) return null;
+    _memoryTiles[url] = bytes;
+    return bytes;
+  }
+
+  void _rememberTile(String url, Uint8List bytes) {
+    if (_disposed || bytes.isEmpty) return;
+    _memoryTiles.remove(url);
+    _memoryTiles[url] = bytes;
+    while (_memoryTiles.length > _maxMemoryTiles) {
+      _memoryTiles.remove(_memoryTiles.keys.first);
+    }
+  }
+
+  Future<Uint8List?> _readPersistentTile(String url) async {
+    final cache = await _openCache();
+    if (cache == null || _disposed) return null;
+    try {
+      final response = await cache.match(_cacheKeyUrl(url).toJS).toDart;
+      if (response == null || !response.ok || _disposed) return null;
+      final validUntilRaw = response.headers.get(_tileValidUntilHeader);
+      final validUntilMs = validUntilRaw == null
+          ? null
+          : int.tryParse(validUntilRaw);
+      final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+      if (validUntilMs != null && validUntilMs <= nowMs) {
+        unawaited(cache.delete(_cacheKeyUrl(url).toJS).toDart);
+        return null;
+      }
+      final buffer = await response.arrayBuffer().toDart;
+      if (_disposed) return null;
+      final bytes = buffer.toDart.asUint8List();
+      if (bytes.isEmpty) return null;
+      _rememberTile(url, bytes);
+      return bytes;
+    } catch (error, stack) {
+      reportFailure(FailureSite.tileStore, error, stack);
+      return null;
+    }
+  }
+
+  Future<void> _writePersistentTile(String url, Uint8List bytes) async {
+    final cache = await _openCache();
+    if (cache == null || _disposed || bytes.isEmpty) return;
+    try {
+      final validUntilMs = DateTime.now()
+          .toUtc()
+          .add(_tileCacheTtl)
+          .millisecondsSinceEpoch;
+      final headers = web.Headers();
+      headers.set('content-type', 'image/png');
+      headers.set(_tileValidUntilHeader, validUntilMs.toString());
+      final response = web.Response(
+        bytes.toJS,
+        web.ResponseInit(status: 200, headers: headers),
+      );
+      await cache.put(_cacheKeyUrl(url).toJS, response).toDart;
+      _writesSincePrune++;
+      if (_writesSincePrune >= _tilePruneInterval && !_pruning) {
+        _writesSincePrune = 0;
+        await _prunePersistentCache(cache);
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.tileStore, error, stack);
+    }
+  }
+
+  Future<void> _prunePersistentCache(web.Cache cache) async {
+    _pruning = true;
+    try {
+      final requests = (await cache.keys().toDart).toDart;
+      if (_disposed) return;
+      final excess = requests.length - _maxCachedTiles;
+      if (excess <= 0) return;
+      await Future.wait([
+        for (var i = 0; i < excess; i++) cache.delete(requests[i]).toDart,
+      ]);
+    } finally {
+      _pruning = false;
+    }
+  }
+
   Future<Uint8List?> fetch(String url, Future<void>? cancelLoading) {
     if (_disposed) return Future<Uint8List?>.value();
+    final memoryHit = _readMemoryTile(url);
+    if (memoryHit != null) {
+      return SynchronousFuture<Uint8List?>(memoryHit);
+    }
+    return _fetchCachedOrNetwork(url, cancelLoading);
+  }
+
+  Future<Uint8List?> _fetchCachedOrNetwork(
+    String url,
+    Future<void>? cancelLoading,
+  ) async {
+    var cancelled = false;
+    if (cancelLoading != null) {
+      unawaited(
+        cancelLoading.then((_) {
+          cancelled = true;
+        }),
+      );
+    }
+
+    final persisted = await _readPersistentTile(url);
+    if (_disposed || cancelled) return null;
+    if (persisted != null) return persisted;
+
     final completer = Completer<Uint8List?>();
     final request = _QueuedTileRequest(
       url: url,
@@ -104,7 +239,7 @@ class _WebTileRequestQueue {
 
     _pending.addLast(request);
     _scheduleDrain();
-    return completer.future;
+    return await completer.future;
   }
 
   void _scheduleDrain() {
@@ -163,6 +298,8 @@ class _WebTileRequestQueue {
             if (response != null) {
               final bytes = (response as JSArrayBuffer).toDart.asUint8List();
               if (bytes.isNotEmpty) {
+                _rememberTile(request.url, bytes);
+                unawaited(_writePersistentTile(request.url, bytes));
                 finish(bytes);
                 return;
               }
@@ -206,6 +343,7 @@ class _WebTileRequestQueue {
 
   void dispose() {
     _disposed = true;
+    _memoryTiles.clear();
     for (final request in _pending) {
       request.cancelled = true;
       if (!request.completer.isCompleted) {

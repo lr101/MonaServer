@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:buff_lisa/app/app.dart';
@@ -82,16 +83,26 @@ Future<Widget> initializeApplication(
   final database = AppDatabase();
 
   try {
-    try {
-      if (!kIsWeb) {
+    if (kIsWeb) {
+      unawaited(
+        database.customSelect('SELECT 1').get().then<void>((_) {}).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.startup, error, stack);
+        }),
+      );
+    }
+
+    Future<void> initTileStore() async {
+      if (kIsWeb) return;
+      try {
         await FMTCObjectBoxBackend().initialise();
         final mgmt = const FMTCStore('tileStore').manage;
         final ready = await mgmt.ready;
         if (!ready) await mgmt.create(maxLength: 2000);
-      }
-    } catch (error, stack) {
-      reportFailure(FailureSite.tileStore, error, stack);
-      if (!kIsWeb) {
+      } catch (error, stack) {
+        reportFailure(FailureSite.tileStore, error, stack);
         final dir = Directory(
           path.join(
             (await getApplicationDocumentsDirectory()).absolute.path,
@@ -105,6 +116,7 @@ Future<Widget> initializeApplication(
         await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
+
     const storage = SecureStorage();
 
     final (
@@ -112,10 +124,12 @@ Future<Widget> initializeApplication(
       defaultGroupImageData,
       defaultErrorImageData,
       _,
+      _,
     ) = await (
       GlobalDataRepository.get(sharedPreferences, storage),
       rootBundle.load('assets/image/pin_border.png'),
       rootBundle.load('assets/image/profile_blank.jpg'),
+      initTileStore(),
       kIsWeb
           ? Future<void>.value()
           : Firebase.initializeApp(

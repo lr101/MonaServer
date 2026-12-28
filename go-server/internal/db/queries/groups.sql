@@ -137,25 +137,31 @@ WHERE group_id = ANY(sqlc.arg('group_ids')::uuid[])
 GROUP BY group_id;
 
 -- name: GetGroupRanking :many
+WITH scored AS (
+    SELECT pg.user_id, COUNT(*)::int AS points
+    FROM (
+        SELECT p.creator_id AS user_id
+        FROM pins p
+        WHERE p.group_id = $1 AND p.is_deleted = FALSE
+        UNION ALL
+        SELECT pp.contributor_id AS user_id
+        FROM pin_photos pp
+        JOIN pins p ON p.id = pp.pin_id
+        WHERE p.group_id = $1 AND p.is_deleted = FALSE
+          AND pp.is_original = FALSE AND pp.contributor_id IS NOT NULL
+    ) AS pg
+    GROUP BY pg.user_id
+)
 SELECT m.user_id, u.username, u.selected_batch_color,
-       COUNT(pg.user_id)::int AS points,
+       COALESCE(s.points, 0)::int AS points,
        ua.achievement_id
 FROM members m
-LEFT JOIN (
-    SELECT p.group_id, p.creator_id AS user_id
-    FROM pins p WHERE p.group_id = $1 AND p.is_deleted = FALSE
-    UNION ALL
-    SELECT p.group_id, pp.contributor_id AS user_id
-    FROM pin_photos pp JOIN pins p ON p.id = pp.pin_id
-    WHERE p.group_id = $1 AND p.is_deleted = FALSE
-      AND pp.is_original = FALSE AND pp.contributor_id IS NOT NULL
-) AS pg ON pg.group_id = m.group_id AND pg.user_id = m.user_id
 JOIN users u ON u.id = m.user_id
+LEFT JOIN scored s ON s.user_id = m.user_id
 LEFT JOIN user_achievement ua ON u.selected_batch = ua.id
     AND ua.claimed = TRUE
     AND user_achievement_is_current(u.id, ua.achievement_id)
 WHERE m.group_id = $1
-GROUP BY m.user_id, u.username, u.selected_batch_color, ua.achievement_id
 ORDER BY points DESC, m.user_id;
 
 -- name: IsMember :one

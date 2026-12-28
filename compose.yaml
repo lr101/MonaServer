@@ -54,6 +54,20 @@ services:
   db:
     image: postgis/postgis:17-3.5
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - jit=off
     env_file: .env
     environment:
       POSTGRES_DB: monaserver

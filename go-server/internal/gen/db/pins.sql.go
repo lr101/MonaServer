@@ -37,11 +37,12 @@ func (q *Queries) CountGalleryPins(ctx context.Context, arg CountGalleryPinsPara
 	return column_1, err
 }
 
-const createPin = `-- name: CreatePin :exec
+const createPin = `-- name: CreatePin :one
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,
                   title, description, creator_id, group_id, state_province_id,
                   image_blurhash)
 VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7, $8, $9, $10)
+RETURNING update_date
 `
 
 type CreatePinParams struct {
@@ -57,8 +58,8 @@ type CreatePinParams struct {
 	ImageBlurhash   pgtype.Text        `json:"image_blurhash"`
 }
 
-func (q *Queries) CreatePin(ctx context.Context, arg CreatePinParams) error {
-	_, err := q.db.Exec(ctx, createPin,
+func (q *Queries) CreatePin(ctx context.Context, arg CreatePinParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, createPin,
 		arg.ID,
 		arg.Latitude,
 		arg.Longitude,
@@ -70,7 +71,9 @@ func (q *Queries) CreatePin(ctx context.Context, arg CreatePinParams) error {
 		arg.StateProvinceID,
 		arg.ImageBlurhash,
 	)
-	return err
+	var update_date pgtype.Timestamptz
+	err := row.Scan(&update_date)
+	return update_date, err
 }
 
 const createPinPhoto = `-- name: CreatePinPhoto :exec
@@ -114,7 +117,7 @@ func (q *Queries) CreatePinPhoto(ctx context.Context, arg CreatePinPhotoParams) 
 }
 
 const findBoundaryForPoint = `-- name: FindBoundaryForPoint :one
-WITH pt AS (
+WITH pt AS NOT MATERIALIZED (
     SELECT ST_SetSRID(ST_Point($1, $2), 4326) AS g
 ),
 exact AS (
@@ -630,36 +633,49 @@ func (q *Queries) ListPinPhotosForThumbnailBackfill(ctx context.Context, arg Lis
 }
 
 const listUpdatedPinsForBootstrap = `-- name: ListUpdatedPinsForBootstrap :many
+WITH candidate_ids AS (
+    SELECT p.id
+    FROM pins p
+    JOIN groups g ON g.id = p.group_id
+    WHERE p.is_deleted = FALSE
+      AND g.is_deleted = FALSE
+      AND p.group_id = ANY($1::uuid[])
+      AND ($2::timestamptz IS NULL
+           OR p.update_date > $2::timestamptz)
+    UNION
+    SELECT p.id
+    FROM pins p
+    JOIN groups g ON g.id = p.group_id
+    WHERE p.is_deleted = FALSE
+      AND g.is_deleted = FALSE
+      AND g.visibility = 0
+      AND p.creator_id = $3::uuid
+      AND ($2::timestamptz IS NULL
+           OR p.update_date > $2::timestamptz)
+    UNION
+    SELECT p.id
+    FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    JOIN groups g ON g.id = p.group_id
+    WHERE pp.contributor_id = $3::uuid
+      AND p.is_deleted = FALSE
+      AND g.is_deleted = FALSE
+      AND g.visibility = 0
+      AND ($2::timestamptz IS NULL
+           OR p.update_date > $2::timestamptz)
+)
 SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date, p.title,
        p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
        p.image_blurhash
-FROM pins p
-JOIN groups g ON g.id = p.group_id
-WHERE p.is_deleted = FALSE
-  AND g.is_deleted = FALSE
-  AND (
-      p.group_id = ANY($1::uuid[])
-      OR (
-          g.visibility = 0
-          AND (
-              p.creator_id = $2::uuid
-              OR EXISTS (
-                  SELECT 1 FROM pin_photos pp
-                  WHERE pp.pin_id = p.id
-                    AND pp.contributor_id = $2::uuid
-              )
-          )
-      )
-  )
-  AND ($3::timestamptz IS NULL
-       OR p.update_date > $3::timestamptz)
+FROM candidate_ids c
+JOIN pins p ON p.id = c.id
 ORDER BY p.creation_date DESC, p.id DESC
 `
 
 type ListUpdatedPinsForBootstrapParams struct {
 	GroupIds     []pgtype.UUID      `json:"group_ids"`
-	CallerID     pgtype.UUID        `json:"caller_id"`
 	UpdatedAfter pgtype.Timestamptz `json:"updated_after"`
+	CallerID     pgtype.UUID        `json:"caller_id"`
 }
 
 type ListUpdatedPinsForBootstrapRow struct {
@@ -678,7 +694,7 @@ type ListUpdatedPinsForBootstrapRow struct {
 }
 
 func (q *Queries) ListUpdatedPinsForBootstrap(ctx context.Context, arg ListUpdatedPinsForBootstrapParams) ([]ListUpdatedPinsForBootstrapRow, error) {
-	rows, err := q.db.Query(ctx, listUpdatedPinsForBootstrap, arg.GroupIds, arg.CallerID, arg.UpdatedAfter)
+	rows, err := q.db.Query(ctx, listUpdatedPinsForBootstrap, arg.GroupIds, arg.UpdatedAfter, arg.CallerID)
 	if err != nil {
 		return nil, err
 	}
@@ -775,11 +791,20 @@ func (q *Queries) ListUpdatedPinsForGroups(ctx context.Context, arg ListUpdatedP
 }
 
 const listUserProfilePinIDs = `-- name: ListUserProfilePinIDs :many
-SELECT DISTINCT p.id
-FROM pins p
-JOIN groups g ON g.id = p.group_id
-WHERE p.is_deleted = FALSE
-  AND g.is_deleted = FALSE
+WITH candidate_pins AS (
+    SELECT p.id, p.group_id
+    FROM pins p
+    WHERE p.creator_id = $1::uuid AND p.is_deleted = FALSE
+    UNION
+    SELECT p.id, p.group_id
+    FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    WHERE pp.contributor_id = $1::uuid AND p.is_deleted = FALSE
+)
+SELECT cp.id
+FROM candidate_pins cp
+JOIN groups g ON g.id = cp.group_id
+WHERE g.is_deleted = FALSE
   AND (
       g.visibility = 0
       OR EXISTS (
@@ -788,14 +813,6 @@ WHERE p.is_deleted = FALSE
           WHERE m.group_id = g.id
             AND m.user_id = $1::uuid
             AND m.is_deleted = FALSE
-      )
-  )
-  AND (
-      p.creator_id = $1::uuid
-      OR EXISTS (
-          SELECT 1 FROM pin_photos pp
-          WHERE pp.pin_id = p.id
-            AND pp.contributor_id = $1::uuid
       )
   )
 `

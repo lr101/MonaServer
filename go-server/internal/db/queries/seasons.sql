@@ -23,6 +23,15 @@ WHERE us.user_id = $1
 ORDER BY us.rank ASC, us.number_of_pins DESC, s.season_number DESC
 LIMIT 1;
 
+-- name: GetBestUserSeasonsByUserIDs :many
+SELECT DISTINCT ON (us.user_id)
+       us.user_id, us.id, us.rank, us.number_of_pins,
+       s.id AS season_id, s.season_number, s.year, s.month
+FROM users_seasons us
+JOIN seasons s ON s.id = us.season_id
+WHERE us.user_id = ANY(sqlc.arg('user_ids')::uuid[])
+ORDER BY us.user_id, us.rank ASC, us.number_of_pins DESC, s.season_number DESC;
+
 -- name: GetBestGroupSeason :one
 SELECT gs.id, gs.rank, gs.number_of_pins,
        s.id AS season_id, s.season_number, s.year, s.month

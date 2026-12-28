@@ -9,6 +9,7 @@ import (
 	"math"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -150,15 +151,8 @@ func (s *Pin) Create(ctx context.Context, in CreatePinInput) (*PinDTO, error) {
 	var thumbnail []byte
 	var imageBlurhash *string
 	if len(in.Image) > 0 {
-		compressed, err = image.CompressPinJPEG(in.Image)
-		if err != nil {
-			return nil, apperrors.ErrBadRequest
-		}
-		thumbnail, err = image.CompressPinThumbnailJPEG(compressed)
-		if err != nil {
-			return nil, apperrors.ErrBadRequest
-		}
-		hash, err := image.PinImageBlurhash(thumbnail)
+		var hash string
+		compressed, thumbnail, hash, err = image.ProcessPinImage(in.Image)
 		if err != nil {
 			return nil, apperrors.ErrBadRequest
 		}
@@ -174,6 +168,7 @@ func (s *Pin) Create(ctx context.Context, in CreatePinInput) (*PinDTO, error) {
 		}
 	}
 	var replayID *uuid.UUID
+	var createdPin db.Pin
 	err = s.q.InTx(ctx, func(q *db.Queries) error {
 		var err error
 		if in.IdempotencyKey != nil {
@@ -199,7 +194,7 @@ func (s *Pin) Create(ctx context.Context, in CreatePinInput) (*PinDTO, error) {
 		if exists {
 			return apperrors.ErrConflict
 		}
-		id, err = q.CreatePin(ctx, db.Pin{
+		createdPin, err = q.CreatePin(ctx, db.Pin{
 			ID:       id,
 			Latitude: in.Latitude, Longitude: in.Longitude,
 			CreationDate: &in.CreationDate, Title: in.Title, Description: in.Description,
@@ -209,6 +204,7 @@ func (s *Pin) Create(ctx context.Context, in CreatePinInput) (*PinDTO, error) {
 		if err != nil {
 			return err
 		}
+		id = createdPin.ID
 		if err := q.AddUserXp(ctx, in.UserID, CreatePinXP); err != nil {
 			return err
 		}
@@ -226,10 +222,7 @@ func (s *Pin) Create(ctx context.Context, in CreatePinInput) (*PinDTO, error) {
 						return apperrors.ErrUnavailable
 					}
 				}
-				if err := s.obj.Put(ctx, imageKey, compressed, "image/jpeg"); err != nil {
-					return err
-				}
-				if err := s.obj.Put(ctx, PinThumbnailKey(imageKey), thumbnail, "image/jpeg"); err != nil {
+				if err := s.putPinImagesParallel(ctx, imageKey, compressed, thumbnail); err != nil {
 					return err
 				}
 			}
@@ -273,19 +266,42 @@ func (s *Pin) Create(ctx context.Context, in CreatePinInput) (*PinDTO, error) {
 				return nil, err
 			}
 		}
-		id = *replayID
+		p, err := s.q.GetPinByID(ctx, *replayID)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			return nil, apperrors.ErrConflict
+		}
+		return s.toDTO(ctx, p, true), nil
 	}
-	p, err := s.q.GetPinByID(ctx, id)
-	if err != nil {
-		return nil, err
+	return s.toDTO(ctx, &createdPin, true), nil
+}
+
+func (s *Pin) putPinImagesParallel(ctx context.Context, imageKey string, compressed, thumbnail []byte) error {
+	var errFull, errThumb error
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		errFull = s.obj.Put(ctx, imageKey, compressed, "image/jpeg")
+	}()
+	go func() {
+		defer wg.Done()
+		errThumb = s.obj.Put(ctx, PinThumbnailKey(imageKey), thumbnail, "image/jpeg")
+	}()
+	wg.Wait()
+	if errFull != nil {
+		return errFull
 	}
-	if p == nil {
-		return nil, apperrors.ErrConflict
-	}
-	return s.toDTO(ctx, p, true), nil
+	return errThumb
 }
 
 func (s *Pin) Get(ctx context.Context, id uuid.UUID) (*PinDTO, error) {
+	return s.GetWithImage(ctx, id, true)
+}
+
+func (s *Pin) GetWithImage(ctx context.Context, id uuid.UUID, withImage bool) (*PinDTO, error) {
 	p, err := s.q.GetPinByID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -293,7 +309,7 @@ func (s *Pin) Get(ctx context.Context, id uuid.UUID) (*PinDTO, error) {
 	if p == nil {
 		return nil, apperrors.ErrNotFound
 	}
-	return s.toDTO(ctx, p, true), nil
+	return s.toDTO(ctx, p, withImage), nil
 }
 
 func (s *Pin) SetGone(ctx context.Context, id, userID uuid.UUID, isGone bool) error {
@@ -613,15 +629,7 @@ func (s *Pin) AddPhoto(ctx context.Context, pinID, contributorID uuid.UUID, in A
 	if s.obj == nil {
 		return nil, apperrors.ErrUnavailable
 	}
-	compressed, err := image.CompressPinJPEG(in.Image)
-	if err != nil {
-		return nil, apperrors.ErrBadRequest
-	}
-	thumbnail, err := image.CompressPinThumbnailJPEG(compressed)
-	if err != nil {
-		return nil, apperrors.ErrBadRequest
-	}
-	photoBlurhash, err := image.PinImageBlurhash(thumbnail)
+	compressed, thumbnail, photoBlurhash, err := image.ProcessPinImage(in.Image)
 	if err != nil {
 		return nil, apperrors.ErrBadRequest
 	}
@@ -653,11 +661,7 @@ func (s *Pin) AddPhoto(ctx context.Context, pinID, contributorID uuid.UUID, in A
 				return apperrors.ErrUnavailable
 			}
 		}
-		if err := s.obj.Put(ctx, imageKey, compressed, "image/jpeg"); err != nil {
-			putErr = err
-			return err
-		}
-		if err := s.obj.Put(ctx, PinThumbnailKey(imageKey), thumbnail, "image/jpeg"); err != nil {
+		if err := s.putPinImagesParallel(ctx, imageKey, compressed, thumbnail); err != nil {
 			putErr = err
 			return err
 		}
