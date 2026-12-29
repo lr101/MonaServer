@@ -10,7 +10,7 @@ With Docker or Podman:
 
 ```bash
 docker run --rm -d --name monaserver-test-db -p 127.0.0.1:5432:5432 \
-  -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=e2e postgis/postgis:18-master
+  -e POSTGRES_USER=test -e POSTGRES_PASSWORD=test -e POSTGRES_DB=e2e postgis/postgis:19-master
 export E2E_DATABASE_URL='postgres://test:test@127.0.0.1:5432/e2e?sslmode=disable'
 ```
 
