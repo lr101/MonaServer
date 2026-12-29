@@ -124,6 +124,7 @@ test('touch capture, draft rotation and save reach the local API', async ({ page
     expect(response.request().postDataJSON().title).toBe(draft);
     await expect(page.getByRole('tab', { name: 'Feed', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Feed', exact: true }).tap();
+    await expect(page.getByRole('button', { name: /^Show map(?:\s|$)/ }).first()).toBeVisible({ timeout: 30_000 });
     const saved = page.getByRole('button', { name: draft }).first();
     for (let scroll = 0; scroll < 12 && !await saved.isVisible(); scroll++) {
       await page.mouse.move(180, 400);
