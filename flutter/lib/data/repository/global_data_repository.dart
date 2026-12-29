@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:camera/camera.dart';
@@ -92,27 +93,34 @@ class GlobalDataRepository {
         sharedPreferences.getBool(accountCleanupPending) == true;
     final sessionExpiredFlag =
         sharedPreferences.getBool(sessionExpired) == true;
-    final userId = cleanupPending ? null : await storage.read(key: userIdKey);
-    final refreshToken = (cleanupPending || sessionExpiredFlag)
-        ? null
-        : await storage.read(key: tokenKey);
-    String? accessToken;
-    if (!cleanupPending && !sessionExpiredFlag) {
-      try {
-        accessToken = await storage.read(key: accessTokenKey);
-      } catch (_) {
-        accessToken = null;
-      }
-    }
-    final cameras = discoverCamerasAtStartup
-        ? await loadAvailableCameras(isWeb: kIsWeb)
-        : const <CameraDescription>[];
+    final readTokens = !cleanupPending && !sessionExpiredFlag;
+    final (userId, refreshToken, accessToken, cameras) = await (
+      cleanupPending ? Future<String?>.value() : storage.read(key: userIdKey),
+      readTokens ? storage.read(key: tokenKey) : Future<String?>.value(),
+      readTokens
+          ? _readAccessTokenBestEffort(storage)
+          : Future<String?>.value(),
+      discoverCamerasAtStartup
+          ? loadAvailableCameras(isWeb: kIsWeb)
+          : Future<List<CameraDescription>>.value(const <CameraDescription>[]),
+    ).wait;
     return GlobalDataDto(
       userId: userId,
       refreshToken: refreshToken,
       accessToken: accessToken,
       cameras: cameras,
     );
+  }
+
+  static Future<String?> _readAccessTokenBestEffort(
+    ISecureStorage storage,
+  ) async {
+    try {
+      return await storage.read(key: accessTokenKey);
+    } catch (error, stack) {
+      reportFailure(FailureSite.accessTokenStorage, error, stack);
+      return null;
+    }
   }
 
   static Future<void> requirePreferenceWrite(Future<bool> result) async {

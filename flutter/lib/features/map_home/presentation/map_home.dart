@@ -292,7 +292,10 @@ class _MapHomeState extends ConsumerState<MapHome>
             ),
             children: [
               const CustomTileLayer(),
-              CurrentLocationLayer(style: _locationMarkerStyle),
+              CurrentLocationLayer(
+                style: _locationMarkerStyle,
+                headingStream: const Stream.empty(),
+              ),
               FastMapClusterLayer(
                 clusterIndex: clusterIndex,
                 selectedPinId: selectedPin?.pinId,

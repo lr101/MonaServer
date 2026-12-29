@@ -10,15 +10,35 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-class MyApp extends ConsumerWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> {
+  TextTheme? _cachedTextTheme;
+  ThemeData? _cachedLightTheme;
+  ThemeData? _cachedDarkTheme;
+
+  @override
+  void initState() {
+    super.initState();
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(statusBarColor: Colors.transparent),
     );
-    final theme = MaterialTheme(Theme.of(context).textTheme);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    if (!identical(_cachedTextTheme, textTheme)) {
+      final theme = MaterialTheme(textTheme);
+      _cachedTextTheme = textTheme;
+      _cachedLightTheme = theme.light();
+      _cachedDarkTheme = theme.dark();
+    }
     final router = ref.watch(routerProvider);
     return AppLinkLifecycle(
       child: AppSyncLifecycle(
@@ -26,15 +46,15 @@ class MyApp extends ConsumerWidget {
           debugShowCheckedModeBanner: false,
           title: 'Mona App',
           themeMode: ref.watch(themeStateProvider),
-          darkTheme: theme.dark(),
-          theme: theme.light(),
+          darkTheme: _cachedDarkTheme,
+          theme: _cachedLightTheme,
           routerConfig: router,
           builder: (context, child) {
             final content = WebInstallPromptHost(
               router: router,
               child: XpGainBannerHost(child: child!),
             );
-            // External: flutter_map, flutter_login, select_dialog and webview_flutter still read the framework's Material theme.
+            // External: flutter_map, select_dialog and webview_flutter still read the framework's Material theme.
             // ignore: deprecated_member_use
             return MaterialUiCompatibilityBridge(
               child: AppUpdateGuard(child: content),

@@ -222,41 +222,44 @@ class LikeButtonAnimatedState extends ConsumerState<LikeButtonAnimated>
           final Widget likeWidget =
               widget.likeBuilder?.call(_isLiked ?? true) ??
               defaultWidgetBuilder(_isLiked ?? true, widget.size);
+          final animating = _controller!.isAnimating;
           return Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
-              Positioned(
-                top: (widget.size - widget.bubblesSize) / 2.0,
-                left: (widget.size - widget.bubblesSize) / 2.0,
-                child: CustomPaint(
-                  size: Size(widget.bubblesSize, widget.bubblesSize),
-                  painter: BubblesPainter(
-                    currentProgress: _bubblesAnimation.value,
-                    color1: widget.bubblesColor.dotPrimaryColor,
-                    color2: widget.bubblesColor.dotSecondaryColor,
-                    color3: widget.bubblesColor.dotThirdColorReal,
-                    color4: widget.bubblesColor.dotLastColorReal,
+              if (animating)
+                Positioned(
+                  top: (widget.size - widget.bubblesSize) / 2.0,
+                  left: (widget.size - widget.bubblesSize) / 2.0,
+                  child: CustomPaint(
+                    size: Size(widget.bubblesSize, widget.bubblesSize),
+                    painter: BubblesPainter(
+                      currentProgress: _bubblesAnimation.value,
+                      color1: widget.bubblesColor.dotPrimaryColor,
+                      color2: widget.bubblesColor.dotSecondaryColor,
+                      color3: widget.bubblesColor.dotThirdColorReal,
+                      color4: widget.bubblesColor.dotLastColorReal,
+                    ),
                   ),
                 ),
-              ),
-              Positioned(
-                top: (widget.size - widget.circleSize) / 2.0,
-                left: (widget.size - widget.circleSize) / 2.0,
-                child: CustomPaint(
-                  size: Size(widget.circleSize, widget.circleSize),
-                  painter: CirclePainter(
-                    innerCircleRadiusProgress: _innerCircleAnimation.value,
-                    outerCircleRadiusProgress: _outerCircleAnimation.value,
-                    circleColor: widget.circleColor,
+              if (animating)
+                Positioned(
+                  top: (widget.size - widget.circleSize) / 2.0,
+                  left: (widget.size - widget.circleSize) / 2.0,
+                  child: CustomPaint(
+                    size: Size(widget.circleSize, widget.circleSize),
+                    painter: CirclePainter(
+                      innerCircleRadiusProgress: _innerCircleAnimation.value,
+                      outerCircleRadiusProgress: _outerCircleAnimation.value,
+                      circleColor: widget.circleColor,
+                    ),
                   ),
                 ),
-              ),
               Container(
                 width: widget.size,
                 height: widget.size,
                 alignment: Alignment.center,
                 child: Transform.scale(
-                  scale: ((_isLiked ?? true) && _controller!.isAnimating)
+                  scale: ((_isLiked ?? true) && animating)
                       ? _scaleAnimation.value
                       : 1.0,
                   child: SizedBox(

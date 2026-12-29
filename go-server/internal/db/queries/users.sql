@@ -14,6 +14,45 @@ FROM users
 WHERE is_deleted = FALSE
   AND id = ANY(sqlc.arg('ids')::uuid[]);
 
+-- name: GetUsersProfilePictureByIDs :many
+SELECT id, profile_picture_exists
+FROM users
+WHERE is_deleted = FALSE
+  AND id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: GetPrincipalAuthContext :one
+SELECT u.is_deleted,
+       u.account_activated,
+       u.auth_generation,
+       u.security_state,
+       u.password_disabled,
+       u.password_reset_required,
+       EXISTS (
+           SELECT 1
+           FROM admin_memberships am
+           WHERE am.user_id = u.id
+             AND am.active = TRUE
+             AND am.revoked_at IS NULL
+       )::bool AS is_admin
+FROM users u
+WHERE u.id = $1;
+
+-- name: GetUsersBatchInfoByIDs :many
+SELECT u.id,
+       u.username,
+       u.description,
+       u.xp,
+       u.profile_picture_exists,
+       u.firebase_token,
+       u.selected_batch_color,
+       ua.achievement_id AS selected_batch_achievement_id
+FROM users u
+LEFT JOIN user_achievement ua ON u.selected_batch = ua.id
+    AND ua.claimed = TRUE
+    AND user_achievement_is_current(u.id, ua.achievement_id)
+WHERE u.is_deleted = FALSE
+  AND u.id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: GetUserByUsername :one
 SELECT id, username, email, password, xp, description, profile_picture_exists,
        email_confirmed, failed_login_attempts, firebase_token,

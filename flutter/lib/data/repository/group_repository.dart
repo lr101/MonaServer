@@ -77,6 +77,19 @@ class GroupRepository extends CacheImpl<GroupEntity>
   }
 
   @override
+  Future<void> doDeleteExpired(DateTime? ttlTime) async {
+    await (db.delete(db.groupEntities)..where((tbl) {
+          final sessionExpired =
+              tbl.onlySession.equals(true) & tbl.keepAlive.equals(false);
+          if (ttlTime == null) return sessionExpired;
+          return sessionExpired |
+              (tbl.keepAlive.equals(false) &
+                  tbl.ttl.isSmallerThanValue(ttlTime));
+        }))
+        .go();
+  }
+
+  @override
   Future<void> doDeleteMultiple(List<int> isarIds) async {
     await (db.delete(
       db.groupEntities,

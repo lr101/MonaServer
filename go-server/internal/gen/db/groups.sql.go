@@ -225,25 +225,31 @@ func (q *Queries) GetGroupByID(ctx context.Context, id pgtype.UUID) (GetGroupByI
 }
 
 const getGroupRanking = `-- name: GetGroupRanking :many
+WITH scored AS (
+    SELECT pg.user_id, COUNT(*)::int AS points
+    FROM (
+        SELECT p.creator_id AS user_id
+        FROM pins p
+        WHERE p.group_id = $1 AND p.is_deleted = FALSE
+        UNION ALL
+        SELECT pp.contributor_id AS user_id
+        FROM pin_photos pp
+        JOIN pins p ON p.id = pp.pin_id
+        WHERE p.group_id = $1 AND p.is_deleted = FALSE
+          AND pp.is_original = FALSE AND pp.contributor_id IS NOT NULL
+    ) AS pg
+    GROUP BY pg.user_id
+)
 SELECT m.user_id, u.username, u.selected_batch_color,
-       COUNT(pg.user_id)::int AS points,
+       COALESCE(s.points, 0)::int AS points,
        ua.achievement_id
 FROM members m
-LEFT JOIN (
-    SELECT p.group_id, p.creator_id AS user_id
-    FROM pins p WHERE p.group_id = $1 AND p.is_deleted = FALSE
-    UNION ALL
-    SELECT p.group_id, pp.contributor_id AS user_id
-    FROM pin_photos pp JOIN pins p ON p.id = pp.pin_id
-    WHERE p.group_id = $1 AND p.is_deleted = FALSE
-      AND pp.is_original = FALSE AND pp.contributor_id IS NOT NULL
-) AS pg ON pg.group_id = m.group_id AND pg.user_id = m.user_id
 JOIN users u ON u.id = m.user_id
+LEFT JOIN scored s ON s.user_id = m.user_id
 LEFT JOIN user_achievement ua ON u.selected_batch = ua.id
     AND ua.claimed = TRUE
     AND user_achievement_is_current(u.id, ua.achievement_id)
 WHERE m.group_id = $1
-GROUP BY m.user_id, u.username, u.selected_batch_color, ua.achievement_id
 ORDER BY points DESC, m.user_id
 `
 
@@ -290,6 +296,50 @@ func (q *Queries) GetGroupXP(ctx context.Context, id pgtype.UUID) (int32, error)
 	var group_xp int32
 	err := row.Scan(&group_xp)
 	return group_xp, err
+}
+
+const getVisibleGroupsByIDs = `-- name: GetVisibleGroupsByIDs :many
+SELECT g.id,
+       (g.visibility = 0 OR EXISTS (
+           SELECT 1
+           FROM members m
+           WHERE m.group_id = g.id
+             AND m.user_id = $1
+             AND m.is_deleted = FALSE
+       )) AS visible
+FROM groups g
+WHERE g.is_deleted = FALSE
+  AND g.id = ANY($2::uuid[])
+`
+
+type GetVisibleGroupsByIDsParams struct {
+	ViewerID pgtype.UUID   `json:"viewer_id"`
+	Ids      []pgtype.UUID `json:"ids"`
+}
+
+type GetVisibleGroupsByIDsRow struct {
+	ID      pgtype.UUID `json:"id"`
+	Visible pgtype.Bool `json:"visible"`
+}
+
+func (q *Queries) GetVisibleGroupsByIDs(ctx context.Context, arg GetVisibleGroupsByIDsParams) ([]GetVisibleGroupsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getVisibleGroupsByIDs, arg.ViewerID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetVisibleGroupsByIDsRow
+	for rows.Next() {
+		var i GetVisibleGroupsByIDsRow
+		if err := rows.Scan(&i.ID, &i.Visible); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const groupExistsByName = `-- name: GroupExistsByName :one

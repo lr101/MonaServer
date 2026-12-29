@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_carousel.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +20,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -111,7 +113,7 @@ void main() {
     List<PinPhotoDto> photos = [];
     final sources = createTestImageSources();
     Widget carousel() => ProviderScope(
-      overrides: [pinImageSourcesProvider.overrideWithValue(sources)],
+      overrides: [remoteImageSourcesProvider.overrideWithValue(sources)],
       child: MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
@@ -170,7 +172,7 @@ void main() {
     final sources = createTestImageSources();
     final pages = <int>[];
     Widget carousel(List<PinPhotoDto> photos) => ProviderScope(
-      overrides: [pinImageSourcesProvider.overrideWithValue(sources)],
+      overrides: [remoteImageSourcesProvider.overrideWithValue(sources)],
       child: MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(

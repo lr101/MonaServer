@@ -215,8 +215,8 @@ func TestAchievementProgressReadsAllTracksInOneRoundTrip(t *testing.T) {
 	if _, err := q.GetAchievementProgress(context.Background(), user); err != nil {
 		t.Fatal(err)
 	}
-	if got := counter.count.Swap(0); got != 4 {
-		t.Errorf("progress used %d queries, want three claim lists and one for all tracks", got)
+	if got := counter.count.Swap(0); got != 3 {
+		t.Errorf("progress used %d queries, want two claim/reward lists and one for all tracks", got)
 	}
 	if _, err := q.CheckAchievementClaimable(context.Background(), 3, user); err != nil {
 		t.Fatal(err)

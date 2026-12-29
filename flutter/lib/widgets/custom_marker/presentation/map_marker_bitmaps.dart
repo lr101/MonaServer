@@ -15,12 +15,28 @@ class MapMarkerBitmaps {
 
   static const int _maxEntries = 256;
 
-  static final _decoded = _Lru<Uint8List, ui.Image>(_maxEntries);
+  static void _scheduleImageDispose(ui.Image image) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+  }
+
+  static final _decoded = _Lru<Uint8List, ui.Image>(
+    _maxEntries,
+    onEvict: _scheduleImageDispose,
+  );
   static final _decoding = <Uint8List, Future<void>>{};
   static final _failed = Expando<bool>('map-marker-decode-failed');
-  static final _pins = _Lru<_PinBitmapKey, ui.Image>(_maxEntries);
-  static final _bubbles = _Lru<_BubbleBitmapKey, ui.Image>(_maxEntries);
-  static final _bubbleBackgrounds = _Lru<_BubbleBackgroundKey, ui.Image>(16);
+  static final _pins = _Lru<_PinBitmapKey, ui.Image>(
+    _maxEntries,
+    onEvict: _scheduleImageDispose,
+  );
+  static final _bubbles = _Lru<_BubbleBitmapKey, ui.Image>(
+    _maxEntries,
+    onEvict: _scheduleImageDispose,
+  );
+  static final _bubbleBackgrounds = _Lru<_BubbleBackgroundKey, ui.Image>(
+    16,
+    onEvict: _scheduleImageDispose,
+  );
   static final _bubbleLabels = _Lru<_BubbleLabelKey, _CachedBubbleLabel>(
     _maxEntries,
   );
@@ -178,10 +194,22 @@ class MapMarkerBitmaps {
 
   @visibleForTesting
   static void clear() {
+    for (final img in _decoded.values) {
+      img.dispose();
+    }
     _decoded.clear();
     _decoding.clear();
+    for (final img in _pins.values) {
+      img.dispose();
+    }
     _pins.clear();
+    for (final img in _bubbles.values) {
+      img.dispose();
+    }
     _bubbles.clear();
+    for (final img in _bubbleBackgrounds.values) {
+      img.dispose();
+    }
     _bubbleBackgrounds.clear();
     for (final label in _bubbleLabels.values) {
       label.painter.dispose();
@@ -191,7 +219,7 @@ class MapMarkerBitmaps {
 
   static Future<void> _decode(Uint8List bytes) async {
     try {
-      final codec = await ui.instantiateImageCodec(bytes);
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 144);
       final frame = await codec.getNextFrame();
       codec.dispose();
       _decoded[bytes] = frame.image;
@@ -577,9 +605,10 @@ class _CachedBubbleLabel {
 }
 
 class _Lru<K, V> {
-  _Lru(this.capacity);
+  _Lru(this.capacity, {this.onEvict});
 
   final int capacity;
+  final void Function(V value)? onEvict;
   final _map = <K, V>{};
 
   Iterable<V> get values => _map.values;
@@ -591,13 +620,16 @@ class _Lru<K, V> {
   }
 
   void operator []=(K key, V value) {
-    putAndReturnEvicted(key, value);
+    final evicted = putAndReturnEvicted(key, value);
+    if (evicted != null) onEvict?.call(evicted);
   }
 
   V? putAndReturnEvicted(K key, V value) {
-    _map
-      ..remove(key)
-      ..[key] = value;
+    final replaced = _map.remove(key);
+    if (replaced != null && !identical(replaced, value)) {
+      onEvict?.call(replaced);
+    }
+    _map[key] = value;
     V? evicted;
     while (_map.length > capacity) {
       evicted = _map.remove(_map.keys.first);

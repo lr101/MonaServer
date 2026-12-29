@@ -50,7 +50,7 @@ final class PinUserServiceProvider
   }
 }
 
-String _$pinUserServiceHash() => r'723cb0578fbe5d84352479376e992bbbea54e140';
+String _$pinUserServiceHash() => r'7f9e71300e57df60b772718c749a5172ea113741';
 
 final class PinUserServiceFamily extends $Family
     with
@@ -216,7 +216,7 @@ final class PinGroupServiceUnfilteredProvider
 }
 
 String _$pinGroupServiceUnfilteredHash() =>
-    r'9d1a1c1dbcfdce86aa0800b364ef2751a9cc1596';
+    r'256058e3809d626dae8be1be4e3416e749c8b194';
 
 final class PinGroupServiceUnfilteredFamily extends $Family
     with
@@ -601,7 +601,7 @@ final class ActivatedPinsWithoutLoadingProvider
 }
 
 String _$activatedPinsWithoutLoadingHash() =>
-    r'b46ad87ce8ac6de881236591b3d57c6e3760566e';
+    r'684f77be14de314cd67dda9f6d504a77de56e1b3';
 
 @ProviderFor(sortedActivatedPins)
 final sortedActivatedPinsProvider = SortedActivatedPinsProvider._();
@@ -649,4 +649,4 @@ final class SortedActivatedPinsProvider
 }
 
 String _$sortedActivatedPinsHash() =>
-    r'8ece6c04f815327d617e61aa3a22279e85832ff6';
+    r'6bdaafcbff2c194a870824a21582e13a30144624';

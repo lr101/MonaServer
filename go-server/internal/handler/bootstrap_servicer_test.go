@@ -22,7 +22,7 @@ func TestBootstrapSyncFullAndIncrementalDelta(t *testing.T) {
 	likeSvc := service.NewLike(q)
 	pinSvc := service.NewPin(q, nil)
 	pinDesignsSvc := service.NewGroupPinDesignCatalogService(q)
-	servicer := NewBootstrapServicer(userSvc, groupSvc, likeSvc, pinDesignsSvc, q)
+	servicer := NewBootstrapServicer(userSvc, groupSvc, pinSvc, likeSvc, pinDesignsSvc, q)
 
 	ctx := context.Background()
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:buff_lisa/app/app.dart';
@@ -10,11 +11,13 @@ import 'package:buff_lisa/data/config/api_host.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
+import 'package:buff_lisa/data/service/remote_image_cache.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_providers.dart';
 import 'package:buff_lisa/firebase_options.dart';
 import 'package:buff_lisa/util/core/cache_migrator.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -66,6 +69,8 @@ Future<Widget> initializeApplication(
   AppLaunchData? launchData,
 }) async {
   dotenv.env['API_HOST'] = configuration.apiHost;
+  CachedNetworkImageProvider.defaultCacheManager =
+      createRemoteImageCacheManager();
   final sharedPreferences = await SharedPreferences.getInstance();
   final cacheMigrator = CacheMigrator(
     prefs: sharedPreferences,
@@ -78,16 +83,26 @@ Future<Widget> initializeApplication(
   final database = AppDatabase();
 
   try {
-    try {
-      if (!kIsWeb) {
+    if (kIsWeb) {
+      unawaited(
+        database.customSelect('SELECT 1').get().then<void>((_) {}).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.startup, error, stack);
+        }),
+      );
+    }
+
+    Future<void> initTileStore() async {
+      if (kIsWeb) return;
+      try {
         await FMTCObjectBoxBackend().initialise();
         final mgmt = const FMTCStore('tileStore').manage;
         final ready = await mgmt.ready;
         if (!ready) await mgmt.create(maxLength: 2000);
-      }
-    } catch (error, stack) {
-      reportFailure(FailureSite.tileStore, error, stack);
-      if (!kIsWeb) {
+      } catch (error, stack) {
+        reportFailure(FailureSite.tileStore, error, stack);
         final dir = Directory(
           path.join(
             (await getApplicationDocumentsDirectory()).absolute.path,
@@ -101,6 +116,7 @@ Future<Widget> initializeApplication(
         await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
+
     const storage = SecureStorage();
 
     final (
@@ -108,10 +124,12 @@ Future<Widget> initializeApplication(
       defaultGroupImageData,
       defaultErrorImageData,
       _,
+      _,
     ) = await (
       GlobalDataRepository.get(sharedPreferences, storage),
       rootBundle.load('assets/image/pin_border.png'),
       rootBundle.load('assets/image/profile_blank.jpg'),
+      initTileStore(),
       kIsWeb
           ? Future<void>.value()
           : Firebase.initializeApp(

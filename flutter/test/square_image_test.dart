@@ -1,5 +1,5 @@
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,8 +14,8 @@ void main() {
   late PinImageTestCache cache;
   late SuppliedImageUrlRegistry registry;
   late BatchReadCoalescer batch;
-  late PinImageSources sources;
-  var historyRequests = 0;
+  late RemoteImageSources sources;
+  var renewals = 0;
   setUp(() {
     PaintingBinding.instance.imageCache.clear();
     cache = PinImageTestCache()..install();
@@ -31,24 +31,23 @@ void main() {
           ),
       ],
     );
-    historyRequests = 0;
-    sources = PinImageSources(
+    renewals = 0;
+    sources = RemoteImageSources(
       registry: registry,
       batch: batch,
       namespace: 'session',
-      getPhotos: (id) async {
-        historyRequests++;
-        return [
-          PinPhotoDto(
-            id: 'photo',
-            pinId: id,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            imageThumbnail: 'https://example.test/renewed.png',
-            image: 'https://example.test/full.png',
-            isOriginal: false,
-          ),
-        ];
+      renewPhoto: (id) async {
+        renewals++;
+        if (id != 'photo') return null;
+        return PinPhotoDto(
+          id: id,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          imageThumbnail: 'https://example.test/renewed.png',
+          image: 'https://example.test/full.png',
+          isOriginal: false,
+        );
       },
     );
   });
@@ -68,7 +67,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(sources),
+          remoteImageSourcesProvider.overrideWithValue(sources),
           imageSessionNamespaceProvider.overrideWithValue(sources.namespace),
         ],
         child: MaterialApp(
@@ -135,7 +134,7 @@ void main() {
       full: 'https://example.test/full.png',
     );
     expect(cache.urls, ['https://example.test/thumb.png']);
-    expect(historyRequests, 0);
+    expect(renewals, 0);
   });
   testWidgets('falls back from a failed thumbnail to the full photo', (
     tester,
@@ -152,7 +151,7 @@ void main() {
       'https://example.test/full.png',
     ]);
     expect(find.byType(RawImage), findsOneWidget);
-    expect(historyRequests, 0);
+    expect(renewals, 0);
   });
   testWidgets('renews expired photo metadata and displays the new image', (
     tester,
@@ -170,7 +169,7 @@ void main() {
       'https://example.test/expired-full.png',
       'https://example.test/renewed.png',
     ]);
-    expect(historyRequests, 1);
+    expect(renewals, 1);
     expect(find.byType(RawImage), findsOneWidget);
   });
   testWidgets('stops automatic retries and keeps a missing tile tappable', (
@@ -207,11 +206,11 @@ void main() {
       photoId: 'photo',
       thumb: 'https://example.test/thumb.png',
     );
-    sources = PinImageSources(
+    sources = RemoteImageSources(
       registry: registry,
       batch: batch,
       namespace: 'new-session',
-      getPhotos: (_) async => [],
+      renewPhoto: (_) async => null,
     );
     await mount(
       tester,
@@ -229,21 +228,19 @@ void main() {
       const expired = 'https://example.test/shared.png?signature=expired';
       const renewed = 'https://example.test/shared.png?signature=renewed';
       cache.statuses[expired] = 403;
-      sources = PinImageSources(
+      sources = RemoteImageSources(
         registry: registry,
         batch: batch,
         namespace: 'session',
-        getPhotos: (id) async => [
-          PinPhotoDto(
-            id: 'photo',
-            pinId: id,
-            contributorUsername: 'a',
-            observedAt: DateTime(2026),
-            image: renewed,
-            imageThumbnail: renewed,
-            isOriginal: false,
-          ),
-        ],
+        renewPhoto: (id) async => PinPhotoDto(
+          id: id,
+          pinId: 'pin',
+          contributorUsername: 'a',
+          observedAt: DateTime(2026),
+          image: renewed,
+          imageThumbnail: renewed,
+          isOriginal: false,
+        ),
       );
       await mount(tester, photoId: 'photo', thumb: expired, full: expired);
       expect(cache.urls, contains(renewed));

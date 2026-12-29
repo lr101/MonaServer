@@ -5,7 +5,6 @@ import (
 	"embed"
 	"encoding/binary"
 	"image"
-	"image/color"
 	"image/jpeg"
 	"image/png"
 
@@ -14,8 +13,8 @@ import (
 )
 
 var (
-	pinPhotoMask image.Image
-	pinBorder    image.Image
+	pinPhotoMask *image.NRGBA
+	pinBorder    *image.NRGBA
 )
 
 const (
@@ -41,7 +40,7 @@ func init() {
 	pinBorder = mustLoad("resources/pin_border.png")
 }
 
-func mustLoad(name string) image.Image {
+func mustLoad(name string) *image.NRGBA {
 	data, err := assets.ReadFile(name)
 	if err != nil {
 		panic(err)
@@ -50,7 +49,7 @@ func mustLoad(name string) image.Image {
 	if err != nil {
 		panic(err)
 	}
-	return img
+	return imaging.Clone(img)
 }
 
 var pngSignature = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
@@ -205,12 +204,7 @@ func applyEXIFOrientation(img image.Image, orient int) image.Image {
 	}
 }
 
-func CompressJPEG(raw []byte, maxW, maxH, quality int) ([]byte, error) {
-	img, err := decodeImage(raw)
-	if err != nil {
-		return nil, err
-	}
-	img = imaging.Fit(img, maxW, maxH, imaging.Lanczos)
+func encodeJPEG(img image.Image, quality int) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, err
@@ -218,21 +212,69 @@ func CompressJPEG(raw []byte, maxW, maxH, quality int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-func CompressProfileJPEG(raw []byte, maxSize int) ([]byte, error) {
-	return CompressJPEG(raw, maxSize, maxSize, taggedJPEGQuality(len(raw)))
-}
-
-func CompressPinJPEG(raw []byte) ([]byte, error) {
+func ProcessProfileImages(raw []byte) (large, small []byte, err error) {
 	img, err := decodeImage(raw)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	img = imaging.Resize(img, 720, 960, imaging.Lanczos)
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: taggedJPEGQuality(len(raw))}); err != nil {
-		return nil, err
+	quality := taggedJPEGQuality(len(raw))
+	largeImg := imaging.Fit(img, 500, 500, imaging.CatmullRom)
+	large, err = encodeJPEG(largeImg, quality)
+	if err != nil {
+		return nil, nil, err
 	}
-	return buf.Bytes(), nil
+	smallImg := imaging.Fit(largeImg, 100, 100, imaging.CatmullRom)
+	small, err = encodeJPEG(smallImg, quality)
+	if err != nil {
+		return nil, nil, err
+	}
+	return large, small, nil
+}
+
+func ProcessGroupImages(raw []byte) (pin, large, small []byte, err error) {
+	img, err := decodeImage(raw)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	quality := taggedJPEGQuality(len(raw))
+	largeImg := imaging.Fit(img, 500, 500, imaging.CatmullRom)
+	large, err = encodeJPEG(largeImg, quality)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	smallImg := imaging.Fit(largeImg, 100, 100, imaging.CatmullRom)
+	small, err = encodeJPEG(smallImg, quality)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	pin, err = composePinFromImage(largeImg)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return pin, large, small, nil
+}
+
+func ProcessPinImage(raw []byte) (compressed, thumbnail []byte, hash string, err error) {
+	img, err := decodeImage(raw)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	fullImg := imaging.Resize(img, 720, 960, imaging.CatmullRom)
+	compressed, err = encodeJPEG(fullImg, taggedJPEGQuality(len(raw)))
+	if err != nil {
+		return nil, nil, "", err
+	}
+	thumbImg := imaging.Fit(fullImg, 320, 427, imaging.CatmullRom)
+	thumbnail, err = encodeJPEG(thumbImg, 72)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	tinyImg := imaging.Resize(thumbImg, 64, 85, imaging.Box)
+	hash, err = blurhash.Encode(3, 2, tinyImg)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return compressed, thumbnail, hash, nil
 }
 
 func CompressPinThumbnailJPEG(raw []byte) ([]byte, error) {
@@ -240,12 +282,8 @@ func CompressPinThumbnailJPEG(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	img = imaging.Fit(img, 320, 427, imaging.Lanczos)
-	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 72}); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	img = imaging.Fit(img, 320, 427, imaging.CatmullRom)
+	return encodeJPEG(img, 72)
 }
 
 func PinImageBlurhash(raw []byte) (string, error) {
@@ -253,7 +291,7 @@ func PinImageBlurhash(raw []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	img = imaging.Resize(img, 64, 85, imaging.Lanczos)
+	img = imaging.Resize(img, 64, 85, imaging.Box)
 	return blurhash.Encode(3, 2, img)
 }
 
@@ -271,38 +309,39 @@ func taggedJPEGQuality(sizeBytes int) int {
 	}
 }
 
-func notTransparent(img image.Image, x, y int) bool {
-	b := img.Bounds()
-	if x < b.Min.X || x >= b.Max.X || y < b.Min.Y || y >= b.Max.Y {
+func nrgbaAlphaNonZero(img *image.NRGBA, x, y int) bool {
+	if x < 0 || y < 0 || x >= img.Rect.Dx() || y >= img.Rect.Dy() {
 		return false
 	}
-	_, _, _, a := img.At(x, y).RGBA()
-	return a != 0
+	return img.Pix[y*img.Stride+x*4+3] != 0
 }
 
-func ComposePin(userPhoto []byte) ([]byte, error) {
-	raw, err := decodeImage(userPhoto)
-	if err != nil {
-		return nil, err
-	}
-
+func composePinFromImage(raw image.Image) ([]byte, error) {
 	diam := pinDiameter
-	photo := imaging.Fill(raw, diam, diam, imaging.Center, imaging.Lanczos)
+	photo := imaging.Fill(raw, diam, diam, imaging.Center, imaging.CatmullRom)
 
 	out := image.NewNRGBA(image.Rect(0, 0, pinW, pinH))
 	for y := 0; y < pinH; y++ {
+		outRow := y * out.Stride
+		borderRow := y * pinBorder.Stride
 		for x := 0; x < pinW; x++ {
+			outIdx := outRow + x*4
 			switch {
 			case x >= pinXOffset && x < pinXOffset+diam &&
 				y >= pinYOffset && y < pinYOffset+diam &&
-				notTransparent(pinPhotoMask, x, y):
-				r, g, b, _ := photo.At(x-pinXOffset, y-pinYOffset).RGBA()
-				out.Set(x, y, color.NRGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 255})
+				nrgbaAlphaNonZero(pinPhotoMask, x, y):
+				pIdx := (y-pinYOffset)*photo.Stride + (x-pinXOffset)*4
+				out.Pix[outIdx] = photo.Pix[pIdx]
+				out.Pix[outIdx+1] = photo.Pix[pIdx+1]
+				out.Pix[outIdx+2] = photo.Pix[pIdx+2]
+				out.Pix[outIdx+3] = 255
 
-			case notTransparent(pinBorder, x, y):
-				r, g, b, _ := pinBorder.At(x, y).RGBA()
-				out.Set(x, y, color.NRGBA{uint8(r >> 8), uint8(g >> 8), uint8(b >> 8), 255})
-
+			case nrgbaAlphaNonZero(pinBorder, x, y):
+				bIdx := borderRow + x*4
+				out.Pix[outIdx] = pinBorder.Pix[bIdx]
+				out.Pix[outIdx+1] = pinBorder.Pix[bIdx+1]
+				out.Pix[outIdx+2] = pinBorder.Pix[bIdx+2]
+				out.Pix[outIdx+3] = 255
 			}
 		}
 	}

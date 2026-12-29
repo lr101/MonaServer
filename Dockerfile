@@ -3,7 +3,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS api-build
 WORKDIR /src
 RUN apk add --no-cache git ca-certificates
 COPY go-server/go.mod go-server/go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY go-server/ ./
 ARG TARGETOS
 ARG TARGETARCH
@@ -13,9 +13,10 @@ RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=$TARGETOS
 FROM --platform=$BUILDPLATFORM node:26.15.1-alpine AS admin-build
 WORKDIR /app
 COPY admin-web/package.json admin-web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 COPY admin-web/ ./
-RUN npm run build
+RUN npm run build && \
+    find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' \) -size +256c -exec gzip -9 -k {} +
 
 FROM --platform=$BUILDPLATFORM debian:trixie-slim AS web-build
 ARG FLUTTER_VERSION=3.50.4
@@ -34,10 +35,11 @@ RUN flutter pub get
 COPY flutter/ ./
 RUN flutter build web --wasm --release --no-pub --dart-define=API_HOST_FROM_PAGE=true && \
     dart run tool/generate_offline_web.dart build/web && \
-    test -s build/web/main.dart.js && test -s build/web/main.dart.mjs && test -s build/web/main.dart.wasm
+    test -s build/web/main.dart.js && test -s build/web/main.dart.mjs && test -s build/web/main.dart.wasm && \
+    find build/web -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) -size +256c -exec gzip -9 -k {} +
 
 FROM nginx:1.31-alpine
-RUN mkdir -p /tmp/nginx/client /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi && \
+RUN mkdir -p /tmp/nginx/client /tmp/nginx/proxy /tmp/nginx/fastcgi /tmp/nginx/uwsgi /tmp/nginx/scgi /tmp/nginx/cache && \
     chown -R nginx:nginx /tmp/nginx
 COPY --from=api-build /out/monaserver /app/monaserver
 COPY --from=api-build /out/backfill-thumbnails /app/backfill-thumbnails

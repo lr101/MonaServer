@@ -35,7 +35,6 @@ type Querier interface {
 	CountGroupMembers(ctx context.Context, groupID pgtype.UUID) (int64, error)
 	CountGroupMembersByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]CountGroupMembersByGroupIDsRow, error)
 	CountLikesForCreator(ctx context.Context, contributorID pgtype.UUID) (int64, error)
-	CountPinLikes(ctx context.Context, photoID pgtype.UUID) (int64, error)
 	CreateAccountActionToken(ctx context.Context, arg CreateAccountActionTokenParams) error
 	CreateAuditEvent(ctx context.Context, arg CreateAuditEventParams) error
 	CreateCampaign(ctx context.Context, arg CreateCampaignParams) (Campaign, error)
@@ -43,7 +42,7 @@ type Querier interface {
 	CreateDurableJob(ctx context.Context, arg CreateDurableJobParams) error
 	CreateGroup(ctx context.Context, arg CreateGroupParams) error
 	CreateGroupSeason(ctx context.Context, arg CreateGroupSeasonParams) error
-	CreatePin(ctx context.Context, arg CreatePinParams) error
+	CreatePin(ctx context.Context, arg CreatePinParams) (pgtype.Timestamptz, error)
 	CreatePinPhoto(ctx context.Context, arg CreatePinPhotoParams) error
 	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) error
 	CreateReport(ctx context.Context, arg CreateReportParams) (Report, error)
@@ -73,6 +72,7 @@ type Querier interface {
 	GetBestGroupSeason(ctx context.Context, groupID pgtype.UUID) (GetBestGroupSeasonRow, error)
 	GetBestGroupSeasonsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]GetBestGroupSeasonsByGroupIDsRow, error)
 	GetBestUserSeason(ctx context.Context, userID pgtype.UUID) (GetBestUserSeasonRow, error)
+	GetBestUserSeasonsByUserIDs(ctx context.Context, userIds []pgtype.UUID) ([]GetBestUserSeasonsByUserIDsRow, error)
 	GetCampaign(ctx context.Context, id pgtype.UUID) (Campaign, error)
 	GetCommunicationPreferences(ctx context.Context, userID pgtype.UUID) (CommunicationPreference, error)
 	GetDeliveryAttempt(ctx context.Context, id pgtype.UUID) (DeliveryAttempt, error)
@@ -87,13 +87,15 @@ type Querier interface {
 	GetGroupPinDesignCatalog(ctx context.Context, groupID pgtype.UUID) (GetGroupPinDesignCatalogRow, error)
 	GetGroupRanking(ctx context.Context, groupID pgtype.UUID) ([]GetGroupRankingRow, error)
 	GetGroupXP(ctx context.Context, id pgtype.UUID) (int32, error)
-	GetLikeByUserAndPin(ctx context.Context, arg GetLikeByUserAndPinParams) (GetLikeByUserAndPinRow, error)
 	GetMapInfo(ctx context.Context, arg GetMapInfoParams) (GetMapInfoRow, error)
 	GetMaxSeasonNumber(ctx context.Context) (int32, error)
 	GetPinByID(ctx context.Context, id pgtype.UUID) (GetPinByIDRow, error)
 	GetPinCreateIdempotencyForUpdate(ctx context.Context, arg GetPinCreateIdempotencyForUpdateParams) (GetPinCreateIdempotencyForUpdateRow, error)
 	GetPinIDForPhoto(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error)
+	GetPinLikeSummary(ctx context.Context, arg GetPinLikeSummaryParams) (GetPinLikeSummaryRow, error)
+	GetPinLikesBatch(ctx context.Context, arg GetPinLikesBatchParams) ([]GetPinLikesBatchRow, error)
 	GetPinPhotoByIdempotencyKey(ctx context.Context, arg GetPinPhotoByIdempotencyKeyParams) (GetPinPhotoByIdempotencyKeyRow, error)
+	GetPrincipalAuthContext(ctx context.Context, id pgtype.UUID) (GetPrincipalAuthContextRow, error)
 	GetReport(ctx context.Context, id pgtype.UUID) (Report, error)
 	GetReportByRequestID(ctx context.Context, requestID pgtype.Text) (Report, error)
 	GetReportTargetSnapshot(ctx context.Context, id pgtype.UUID) (GetReportTargetSnapshotRow, error)
@@ -110,6 +112,10 @@ type Querier interface {
 	GetUserSecurityState(ctx context.Context, id pgtype.UUID) (GetUserSecurityStateRow, error)
 	GetUserXPByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUserXPByIDsRow, error)
 	GetUsernameByID(ctx context.Context, id pgtype.UUID) (pgtype.Text, error)
+	GetUsersBatchInfoByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUsersBatchInfoByIDsRow, error)
+	GetUsersProfilePictureByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUsersProfilePictureByIDsRow, error)
+	GetVisibleGroupsByIDs(ctx context.Context, arg GetVisibleGroupsByIDsParams) ([]GetVisibleGroupsByIDsRow, error)
+	GetVisiblePinsForBatch(ctx context.Context, arg GetVisiblePinsForBatchParams) ([]GetVisiblePinsForBatchRow, error)
 	GroupExistsByName(ctx context.Context, name pgtype.Text) (bool, error)
 	HardDeleteGroup(ctx context.Context, id pgtype.UUID) error
 	HardDeletePin(ctx context.Context, id pgtype.UUID) error
@@ -149,8 +155,7 @@ type Querier interface {
 	ListSecurityIncidentsForAccount(ctx context.Context, arg ListSecurityIncidentsForAccountParams) ([]SecurityIncident, error)
 	ListUpdatedPinsForBootstrap(ctx context.Context, arg ListUpdatedPinsForBootstrapParams) ([]ListUpdatedPinsForBootstrapRow, error)
 	ListUpdatedPinsForGroups(ctx context.Context, arg ListUpdatedPinsForGroupsParams) ([]ListUpdatedPinsForGroupsRow, error)
-	ListUserAchievementRewardAwards(ctx context.Context, userID pgtype.UUID) ([]int32, error)
-	ListUserAchievementRewardAwardsBeforeVersion(ctx context.Context, arg ListUserAchievementRewardAwardsBeforeVersionParams) ([]int32, error)
+	ListUserAchievementRewardAwards(ctx context.Context, userID pgtype.UUID) ([]ListUserAchievementRewardAwardsRow, error)
 	ListUserAchievements(ctx context.Context, userID pgtype.UUID) ([]ListUserAchievementsRow, error)
 	ListUserLikedPins(ctx context.Context, userID pgtype.UUID) ([]ListUserLikedPinsRow, error)
 	ListUserProfilePinIDs(ctx context.Context, callerID pgtype.UUID) ([]pgtype.UUID, error)

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/square_image.dart';
@@ -21,9 +21,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourceProvider.overrideWith((ref, request) {
-            requested.add(request.pinId);
-            return Completer<PinImageSource?>().future;
+          remoteImageSourceProvider.overrideWith((ref, request) {
+            requested.add(request.image.id);
+            return Completer<RemoteImageSource?>().future;
           }),
         ],
         child: MaterialApp(
@@ -71,8 +71,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourceProvider.overrideWith(
-            (ref, _) => Completer<PinImageSource?>().future,
+          remoteImageSourceProvider.overrideWith(
+            (ref, _) => Completer<RemoteImageSource?>().future,
           ),
         ],
         child: MaterialApp(
@@ -110,8 +110,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourceProvider.overrideWith(
-            (ref, _) => Completer<PinImageSource?>().future,
+          remoteImageSourceProvider.overrideWith(
+            (ref, _) => Completer<RemoteImageSource?>().future,
           ),
         ],
         child: MaterialApp(
@@ -140,8 +140,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourceProvider.overrideWith(
-            (ref, _) => Completer<PinImageSource?>().future,
+          remoteImageSourceProvider.overrideWith(
+            (ref, _) => Completer<RemoteImageSource?>().future,
           ),
           photoLibraryProvider.overrideWithValue(
             _Library(

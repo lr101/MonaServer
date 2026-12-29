@@ -6,7 +6,6 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
@@ -77,9 +76,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           remoteImageSourceProvider.overrideWith(
-            (ref, request) async => PinImageSource(
+            (ref, request) async => RemoteImageSource(
               url: 'https://fixture.test/photo.jpg',
               cacheKey:
                   'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -122,11 +123,11 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
-                pinImageSourcesProvider.overrideWithValue(
+                remoteImageSourcesProvider.overrideWithValue(
                   createTestImageSources(),
                 ),
                 remoteImageSourceProvider.overrideWith(
-                  (ref, request) async => PinImageSource(
+                  (ref, request) async => RemoteImageSource(
                     url: 'https://fixture.test/photo.jpg',
                     cacheKey:
                         'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -252,9 +253,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           remoteImageSourceProvider.overrideWith(
-            (ref, request) => PinImageSource(
+            (ref, request) => RemoteImageSource(
               url: 'https://fixture.test/photo.jpg',
               cacheKey:
                   'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -342,9 +345,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             remoteImageSourceProvider.overrideWith(
-              (ref, request) async => PinImageSource(
+              (ref, request) async => RemoteImageSource(
                 url: 'https://fixture.test/photo.jpg',
                 cacheKey:
                     'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -431,9 +436,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             remoteImageSourceProvider.overrideWith(
-              (ref, request) async => PinImageSource(
+              (ref, request) async => RemoteImageSource(
                 url: 'https://fixture.test/photo.jpg',
                 cacheKey:
                     'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',

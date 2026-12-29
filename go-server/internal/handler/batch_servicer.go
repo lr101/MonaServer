@@ -2,12 +2,12 @@ package handler
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"sync"
 
 	"github.com/google/uuid"
 
+	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
 	"github.com/lrprojects/monaserver/internal/service"
 )
@@ -36,11 +36,10 @@ type BatchServicer struct {
 	users  *UsersServicer
 	groups *GroupsServicer
 	likes  *LikesServicer
-	guard  *service.Guard
 }
 
-func NewBatchServicer(pins *PinsServicer, users *UsersServicer, groups *GroupsServicer, likes *LikesServicer, guard *service.Guard) *BatchServicer {
-	return &BatchServicer{pins: pins, users: users, groups: groups, likes: likes, guard: guard}
+func NewBatchServicer(pins *PinsServicer, users *UsersServicer, groups *GroupsServicer, likes *LikesServicer) *BatchServicer {
+	return &BatchServicer{pins: pins, users: users, groups: groups, likes: likes}
 }
 
 func BatchAPIErrorHandler(w http.ResponseWriter, r *http.Request, err error, result *genserver.ImplResponse) {
@@ -70,22 +69,134 @@ func (s *BatchServicer) BatchRead(ctx context.Context, request genserver.BatchRe
 	}
 
 	userIDs := batchItemIDs(request.Requests, "userProgression")
-	userProgressions := make(map[uuid.UUID]service.AvatarLevelProgression, len(userIDs))
-	if len(userIDs) > 0 {
-		loaded, err := s.users.user.AvatarProgressions(ctx, userIDs)
-		if err != nil {
-			return serviceErrResp(ctx, err), nil
-		}
-		userProgressions = loaded
-	}
 	groupIDs := batchItemIDs(request.Requests, "groupProgression")
-	groupProgressions := make(map[uuid.UUID]service.GroupAvatarProgression, len(groupIDs))
-	if len(groupIDs) > 0 {
-		loaded, err := s.groups.group.AvatarProgressions(ctx, viewerID, groupIDs)
+	pinImageIDs := batchItemIDsForKinds(request.Requests, "pinImage", "pinImageThumbnail")
+	userImageIDs := batchItemIDsForKinds(request.Requests, "userImage", "userImageSmall")
+	groupImageIDs := batchItemIDsForKinds(request.Requests, "groupImage", "groupImageSmall", "groupPinImage")
+	userInfoIDs := batchItemIDs(request.Requests, "user")
+	pinLikeIDs := batchItemIDs(request.Requests, "pinLikes")
+
+	var (
+		userProgressions  map[uuid.UUID]service.AvatarLevelProgression
+		groupProgressions map[uuid.UUID]service.GroupAvatarProgression
+		visiblePins       map[uuid.UUID]bool
+		userPictures      map[uuid.UUID]bool
+		visibleGroups     map[uuid.UUID]bool
+		usersBatch        map[uuid.UUID]db.BatchUserInfo
+		userSeasons       map[uuid.UUID]*db.SeasonItem
+		pinLikesBatch     map[uuid.UUID]db.BatchPinLikes
+
+		prefetchCtx, cancelPrefetch = context.WithCancel(ctx)
+		prefetchErr                 error
+		prefetchErrOnce             sync.Once
+		prefetchWg                  sync.WaitGroup
+	)
+	defer cancelPrefetch()
+	recordPrefetchErr := func(err error) {
 		if err != nil {
-			return serviceErrResp(ctx, err), nil
+			prefetchErrOnce.Do(func() {
+				prefetchErr = err
+				cancelPrefetch()
+			})
 		}
-		groupProgressions = loaded
+	}
+
+	if len(userIDs) > 0 {
+		prefetchWg.Add(1)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.users.user.AvatarProgressions(prefetchCtx, userIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			userProgressions = loaded
+		}()
+	}
+	if len(groupIDs) > 0 {
+		prefetchWg.Add(1)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.groups.group.AvatarProgressions(prefetchCtx, viewerID, groupIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			groupProgressions = loaded
+		}()
+	}
+	if len(pinImageIDs) > 0 {
+		prefetchWg.Add(1)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.pins.q.GetVisiblePinsForBatch(prefetchCtx, viewerID, pinImageIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			visiblePins = loaded
+		}()
+	}
+	if len(userImageIDs) > 0 {
+		prefetchWg.Add(1)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.users.user.ProfilePicturesByIDs(prefetchCtx, userImageIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			userPictures = loaded
+		}()
+	}
+	if len(groupImageIDs) > 0 {
+		prefetchWg.Add(1)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.groups.group.VisibleGroupsByIDs(prefetchCtx, viewerID, groupImageIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			visibleGroups = loaded
+		}()
+	}
+	if len(userInfoIDs) > 0 {
+		prefetchWg.Add(2)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.users.q.GetUsersBatchInfoByIDs(prefetchCtx, userInfoIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			usersBatch = loaded
+		}()
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.users.q.GetBestUserSeasonsByUserIDs(prefetchCtx, userInfoIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			userSeasons = loaded
+		}()
+	}
+	if len(pinLikeIDs) > 0 {
+		prefetchWg.Add(1)
+		go func() {
+			defer prefetchWg.Done()
+			loaded, err := s.likes.like.BatchByPins(prefetchCtx, viewerID, pinLikeIDs)
+			if err != nil {
+				recordPrefetchErr(err)
+				return
+			}
+			pinLikesBatch = loaded
+		}()
+	}
+	prefetchWg.Wait()
+	if prefetchErr != nil {
+		return serviceErrResp(ctx, prefetchErr), nil
 	}
 
 	cache := make(map[string]genserver.BatchReadResult, len(request.Requests))
@@ -102,6 +213,36 @@ func (s *BatchServicer) BatchRead(ctx context.Context, request genserver.BatchRe
 		case "groupProgression":
 			if _, ok := cache[key]; !ok {
 				cache[key] = readGroupProgression(item, groupProgressions)
+			}
+		case "pinImage", "pinImageThumbnail":
+			if _, ok := cache[key]; !ok {
+				id, _ := uuid.Parse(item.Id)
+				hasBlurhash, visible := visiblePins[id]
+				if !visible {
+					cache[key] = genserver.BatchReadResult{Kind: item.Kind, Id: item.Id, Status: http.StatusForbidden}
+				} else if item.Kind == "pinImage" || hasBlurhash {
+					cache[key] = s.readPinImageDirect(ctx, item, id, hasBlurhash)
+				} else if _, seen := uniqueSeen[key]; !seen {
+					uniqueSeen[key] = struct{}{}
+					uniqueItems = append(uniqueItems, item)
+					uniqueKeys = append(uniqueKeys, key)
+				}
+			}
+		case "userImage", "userImageSmall":
+			if _, ok := cache[key]; !ok {
+				cache[key] = s.readUserImageDirect(ctx, item, userPictures)
+			}
+		case "groupImage", "groupImageSmall", "groupPinImage":
+			if _, ok := cache[key]; !ok {
+				cache[key] = s.readGroupImageDirect(ctx, item, visibleGroups)
+			}
+		case "user":
+			if _, ok := cache[key]; !ok {
+				cache[key] = readUserInfoDirect(item, viewerID, usersBatch, userSeasons)
+			}
+		case "pinLikes":
+			if _, ok := cache[key]; !ok {
+				cache[key] = readPinLikesDirect(item, pinLikesBatch)
 			}
 		default:
 			if _, ok := uniqueSeen[key]; !ok {
@@ -165,10 +306,21 @@ func (s *BatchServicer) BatchRead(ctx context.Context, request genserver.BatchRe
 }
 
 func batchItemIDs(items []genserver.BatchReadItem, kind string) []uuid.UUID {
+	return batchItemIDsForKinds(items, kind)
+}
+
+func batchItemIDsForKinds(items []genserver.BatchReadItem, kinds ...string) []uuid.UUID {
 	ids := make([]uuid.UUID, 0)
 	seen := make(map[uuid.UUID]struct{})
 	for _, item := range items {
-		if item.Kind != kind {
+		matched := false
+		for _, kind := range kinds {
+			if item.Kind == kind {
+				matched = true
+				break
+			}
+		}
+		if !matched {
 			continue
 		}
 		id, _ := uuid.Parse(item.Id)
@@ -179,6 +331,78 @@ func batchItemIDs(items []genserver.BatchReadItem, kind string) []uuid.UUID {
 		ids = append(ids, id)
 	}
 	return ids
+}
+
+func (s *BatchServicer) readPinImageDirect(ctx context.Context, item genserver.BatchReadItem, id uuid.UUID, hasBlurhash bool) genserver.BatchReadResult {
+	result := genserver.BatchReadResult{Kind: item.Kind, Id: item.Id}
+	var u *string
+	var err error
+	if item.Kind == "pinImageThumbnail" {
+		u, err = s.pins.pin.ThumbnailImageURLFast(ctx, id, hasBlurhash)
+	} else {
+		u, err = s.pins.pin.ImageURL(ctx, id)
+	}
+	if err != nil {
+		result.Status = int32(serviceErrResp(ctx, err).Code)
+		return result
+	}
+	result.Status = http.StatusOK
+	if u != nil {
+		result.ImageUrl = *u
+	}
+	return result
+}
+
+func (s *BatchServicer) readUserImageDirect(ctx context.Context, item genserver.BatchReadItem, pictures map[uuid.UUID]bool) genserver.BatchReadResult {
+	result := genserver.BatchReadResult{Kind: item.Kind, Id: item.Id}
+	id, _ := uuid.Parse(item.Id)
+	hasPicture, ok := pictures[id]
+	if !ok {
+		result.Status = http.StatusNotFound
+		return result
+	}
+	if !hasPicture {
+		result.Status = http.StatusOK
+		return result
+	}
+	u, err := s.users.user.ProfileImageURLDirect(ctx, id, item.Kind == "userImageSmall")
+	if err != nil {
+		result.Status = int32(serviceErrResp(ctx, err).Code)
+		return result
+	}
+	result.Status = http.StatusOK
+	if u != nil {
+		result.ImageUrl = *u
+	}
+	return result
+}
+
+func (s *BatchServicer) readGroupImageDirect(ctx context.Context, item genserver.BatchReadItem, visibleGroups map[uuid.UUID]bool) genserver.BatchReadResult {
+	result := genserver.BatchReadResult{Kind: item.Kind, Id: item.Id}
+	id, _ := uuid.Parse(item.Id)
+	if !visibleGroups[id] {
+		result.Status = http.StatusForbidden
+		return result
+	}
+	var u *string
+	var err error
+	switch item.Kind {
+	case "groupImageSmall":
+		u, err = s.groups.group.ProfileImageURLDirect(ctx, id, true)
+	case "groupImage":
+		u, err = s.groups.group.ProfileImageURLDirect(ctx, id, false)
+	case "groupPinImage":
+		u, err = s.groups.group.PinImageURLDirect(ctx, id)
+	}
+	if err != nil {
+		result.Status = int32(serviceErrResp(ctx, err).Code)
+		return result
+	}
+	result.Status = http.StatusOK
+	if u != nil {
+		result.ImageUrl = *u
+	}
+	return result
 }
 
 func readUserProgression(item genserver.BatchReadItem, progressions map[uuid.UUID]service.AvatarLevelProgression) genserver.BatchReadResult {
@@ -218,86 +442,69 @@ func progressionDto(progression service.AvatarLevelProgression) *genserver.Profi
 	}
 }
 
-func (s *BatchServicer) readOne(ctx context.Context, item genserver.BatchReadItem) genserver.BatchReadResult {
+func readUserInfoDirect(item genserver.BatchReadItem, viewerID uuid.UUID, users map[uuid.UUID]db.BatchUserInfo, seasons map[uuid.UUID]*db.SeasonItem) genserver.BatchReadResult {
 	result := genserver.BatchReadResult{Kind: item.Kind, Id: item.Id}
-	var response genserver.ImplResponse
-	var err error
-
-	switch item.Kind {
-	case "pinImage":
-		response, err = s.pins.GetPinImage(ctx, item.Id)
-	case "pinImageThumbnail":
-		response, err = s.pins.GetPinImageThumbnail(ctx, item.Id)
-	case "userImageSmall":
-		response, err = s.users.GetUserProfileImageSmall(ctx, item.Id)
-	case "userImage":
-		response, err = s.users.GetUserProfileImage(ctx, item.Id)
-	case "groupImageSmall", "groupImage", "groupPinImage":
-		response = s.readGroupImage(ctx, item)
-	case "user":
-		response, err = s.users.GetUser(ctx, item.Id)
-	case "pinLikes":
-		response, err = s.likes.GetPinLikes(ctx, item.Id)
-	}
-	if err != nil {
-		response = serviceErrResp(ctx, err)
-	}
-	result.Status = int32(response.Code)
-	if response.Code != http.StatusOK || response.Body == nil {
+	id, _ := uuid.Parse(item.Id)
+	u, ok := users[id]
+	if !ok {
+		result.Status = http.StatusNotFound
 		return result
 	}
-
-	switch item.Kind {
-	case "pinImage", "pinImageThumbnail", "userImageSmall", "userImage", "groupImageSmall", "groupImage", "groupPinImage":
-		if image, ok := response.Body.([]byte); ok {
-			result.ImageUrl = string(image)
-		}
-	case "user":
-		if user, ok := response.Body.(genserver.UserInfoDto); ok {
-			result.User = &user
-		}
-	case "pinLikes":
-		if likes, ok := response.Body.(genserver.PinLikeDto); ok {
-			result.Likes = &likes
-		}
+	registered := viewerID == id && u.FirebaseToken != nil
+	color := u.SelectedBatchColor
+	info := &service.UserInfo{
+		ID:                    u.ID,
+		Username:              u.Username,
+		Description:           u.Description,
+		Xp:                    u.XP,
+		ProfilePictureExists:  u.ProfilePictureExists,
+		SelectedBatch:         u.SelectedBatch,
+		SelectedBatchColor:    &color,
+		BestSeason:            seasons[id],
+		IsMessagingRegistered: &registered,
 	}
+	dto := toUserInfoDto(info)
+	result.Status = http.StatusOK
+	result.User = &dto
 	return result
 }
 
-func (s *BatchServicer) readGroupImage(ctx context.Context, item genserver.BatchReadItem) genserver.ImplResponse {
-	groupID, _ := uuid.Parse(item.Id)
-	userID, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil)
+func readPinLikesDirect(item genserver.BatchReadItem, likes map[uuid.UUID]db.BatchPinLikes) genserver.BatchReadResult {
+	result := genserver.BatchReadResult{Kind: item.Kind, Id: item.Id}
+	id, _ := uuid.Parse(item.Id)
+	entry, ok := likes[id]
+	if !ok || !entry.Exists {
+		result.Status = http.StatusNotFound
+		return result
 	}
-	visible, err := s.guard.IsGroupVisible(ctx, groupID, userID)
-	if err != nil {
-		return serviceErrResp(ctx, err)
+	if !entry.Visible {
+		result.Status = http.StatusForbidden
+		return result
 	}
-	if !visible {
-		return genserver.Response(http.StatusForbidden, nil)
+	dto := genserver.PinLikeDto{
+		LikeCount:   int32(entry.LikeCount),
+		LikedByUser: entry.LikedByUser,
 	}
+	result.Status = http.StatusOK
+	result.Likes = &dto
+	return result
+}
 
-	switch item.Kind {
-	case "groupImageSmall":
-		response, err := s.groups.GetGroupProfileImageSmall(ctx, item.Id)
+func (s *BatchServicer) readOne(ctx context.Context, item genserver.BatchReadItem) genserver.BatchReadResult {
+	result := genserver.BatchReadResult{Kind: item.Kind, Id: item.Id}
+	if item.Kind == "pinImageThumbnail" {
+		id, _ := uuid.Parse(item.Id)
+		u, err := s.pins.pin.ThumbnailImageURL(ctx, id)
 		if err != nil {
-			return serviceErrResp(ctx, err)
+			result.Status = int32(serviceErrResp(ctx, err).Code)
+			return result
 		}
-		return response
-	case "groupImage":
-		response, err := s.groups.GetGroupProfileImage(ctx, item.Id)
-		if err != nil {
-			return serviceErrResp(ctx, err)
+		result.Status = http.StatusOK
+		if u != nil {
+			result.ImageUrl = *u
 		}
-		return response
-	case "groupPinImage":
-		response, err := s.groups.GetGroupPinImage(ctx, item.Id)
-		if err != nil {
-			return serviceErrResp(ctx, err)
-		}
-		return response
-	default:
-		return serviceErrResp(ctx, errors.New("unsupported batch resource kind"))
+		return result
 	}
+	result.Status = http.StatusBadRequest
+	return result
 }

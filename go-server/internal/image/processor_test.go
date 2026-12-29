@@ -23,22 +23,25 @@ func makeTestPNG(w, h int, c color.RGBA) []byte {
 	return buf.Bytes()
 }
 
-func TestCompressJPEG(t *testing.T) {
+func TestProcessProfileImages(t *testing.T) {
 	in := makeTestPNG(800, 600, color.RGBA{255, 0, 0, 255})
-	out, err := CompressJPEG(in, 400, 300, 80)
+	large, small, err := ProcessProfileImages(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out) == 0 {
+	if len(large) == 0 || len(small) == 0 {
 		t.Fatal("empty output")
 	}
 }
 
-func TestCompressPinJPEGUsesTaggedDimensions(t *testing.T) {
+func TestProcessPinImageUsesTaggedDimensions(t *testing.T) {
 	in := makeTestPNG(800, 600, color.RGBA{255, 0, 0, 255})
-	out, err := CompressPinJPEG(in)
+	out, thumb, hash, err := ProcessPinImage(in)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(thumb) == 0 || hash == "" {
+		t.Fatalf("expected non-empty thumb (%d) and blurhash (%q)", len(thumb), hash)
 	}
 	img, format, err := image.Decode(bytes.NewReader(out))
 	if err != nil {
@@ -52,13 +55,16 @@ func TestCompressPinJPEGUsesTaggedDimensions(t *testing.T) {
 	}
 }
 
-func TestComposePin(t *testing.T) {
+func TestProcessGroupImages(t *testing.T) {
 	photoColor := color.RGBA{50, 100, 200, 255}
 	photo := makeTestPNG(256, 256, photoColor)
 
-	out, err := ComposePin(photo)
+	out, large, small, err := ProcessGroupImages(photo)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(large) == 0 || len(small) == 0 {
+		t.Fatal("expected non-empty large and small group images")
 	}
 	img, err := png.Decode(bytes.NewReader(out))
 	if err != nil {

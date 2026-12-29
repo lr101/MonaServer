@@ -1,30 +1,22 @@
 -- name: GetGroupAchievementMetrics :one
+WITH creator_pins AS (
+    SELECT p.creator_id, COUNT(*)::int AS pin_count
+    FROM pins p
+    WHERE p.group_id = $1 AND p.is_deleted = FALSE AND p.is_gone = FALSE
+    GROUP BY p.creator_id
+),
+pin_summary AS (
+    SELECT COALESCE(SUM(pin_count), 0)::int AS active_pins,
+           COUNT(*) FILTER (WHERE creator_id IS NOT NULL)::int AS contributors,
+           COUNT(*) FILTER (WHERE creator_id IS NOT NULL AND pin_count >= 3)::int AS contributors_three_pins,
+           COUNT(*) FILTER (WHERE creator_id IS NOT NULL AND pin_count >= 5)::int AS contributors_five_pins
+    FROM creator_pins
+)
 SELECT
-    (SELECT COUNT(*)::int
-     FROM pins p
-     WHERE p.group_id = $1 AND p.is_deleted = FALSE AND p.is_gone = FALSE) AS active_pins,
-    (SELECT COUNT(DISTINCT p.creator_id)::int
-     FROM pins p
-     WHERE p.group_id = $1 AND p.is_deleted = FALSE AND p.is_gone = FALSE
-       AND p.creator_id IS NOT NULL) AS contributors,
-    (SELECT COUNT(*)::int
-     FROM (
-         SELECT p.creator_id
-         FROM pins p
-         WHERE p.group_id = $1 AND p.is_deleted = FALSE AND p.is_gone = FALSE
-           AND p.creator_id IS NOT NULL
-         GROUP BY p.creator_id
-         HAVING COUNT(*) >= 3
-     ) qualified_contributors) AS contributors_three_pins,
-    (SELECT COUNT(*)::int
-     FROM (
-         SELECT p.creator_id
-         FROM pins p
-         WHERE p.group_id = $1 AND p.is_deleted = FALSE AND p.is_gone = FALSE
-           AND p.creator_id IS NOT NULL
-         GROUP BY p.creator_id
-         HAVING COUNT(*) >= 5
-     ) qualified_contributors) AS contributors_five_pins,
+    ps.active_pins,
+    ps.contributors,
+    ps.contributors_three_pins,
+    ps.contributors_five_pins,
     (SELECT COUNT(DISTINCT m.user_id)::int
      FROM members m
      WHERE m.group_id = $1 AND m.is_deleted = FALSE AND m.user_id IS NOT NULL) AS members,
@@ -36,7 +28,8 @@ SELECT
     (SELECT COUNT(DISTINCT report.pin_id)::int
      FROM pin_gone_reports report
      JOIN pins p ON p.id = report.pin_id
-     WHERE p.group_id = $1 AND p.is_deleted = FALSE) AS gone_pins;
+     WHERE p.group_id = $1 AND p.is_deleted = FALSE) AS gone_pins
+FROM pin_summary ps;
 
 -- name: ListGroupAchievementClaims :many
 SELECT achievement_id

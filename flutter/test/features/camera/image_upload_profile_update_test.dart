@@ -14,8 +14,8 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/camera/data/camera_state.dart';
 import 'package:buff_lisa/features/camera/presentation/image_upload.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
@@ -70,7 +70,9 @@ void main() {
         if (loseAccessDuringUpload) api.uploadGate = Completer<void>();
         final container = ProviderContainer(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             accountDatabaseProvider.overrideWithValue(database),
             userIdProvider.overrideWithValue('updater'),
             pinApiProvider.overrideWithValue(api),

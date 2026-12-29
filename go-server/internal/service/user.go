@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -220,6 +221,17 @@ func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*
 	if !u.ProfilePictureExists || s.obj == nil {
 		return nil, nil
 	}
+	return s.ProfileImageURLDirect(ctx, id, small)
+}
+
+func (s *User) ProfilePicturesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.q.GetUsersProfilePictureByIDs(ctx, ids)
+}
+
+func (s *User) ProfileImageURLDirect(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
+	if s.obj == nil {
+		return nil, nil
+	}
 	url, err := s.obj.PresignedGet(ctx, UserProfileKey(id, small))
 	if err != nil {
 		return nil, err
@@ -230,7 +242,23 @@ func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*
 	return &url, nil
 }
 
+type preparedProfileImages struct {
+	large []byte
+	small []byte
+}
+
 func (s *User) Update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*UserUpdateResult, error) {
+	var prepared *preparedProfileImages
+	if len(in.Image) > 0 {
+		if s.obj == nil {
+			return nil, apperrors.ErrUnavailable
+		}
+		large, small, err := image.ProcessProfileImages(in.Image)
+		if err != nil {
+			return nil, apperrors.ErrBadRequest
+		}
+		prepared = &preparedProfileImages{large: large, small: small}
+	}
 	var result *UserUpdateResult
 	err := s.q.InTxRetry(ctx, func(q *db.Queries) error {
 		txService := *s
@@ -242,13 +270,13 @@ func (s *User) Update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 			txService.auth = &txAuth
 		}
 		var err error
-		result, err = txService.update(ctx, id, in)
+		result, err = txService.update(ctx, id, in, prepared)
 		return err
 	})
 	return result, err
 }
 
-func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*UserUpdateResult, error) {
+func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput, prepared *preparedProfileImages) (*UserUpdateResult, error) {
 	var lockedState *db.UserSecurityState
 	if in.Email != nil || in.Password != nil {
 		var err error
@@ -275,23 +303,27 @@ func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 		newGeneration = true
 	}
 
-	if len(in.Image) > 0 {
+	if prepared != nil {
 		if s.obj == nil {
 			return nil, apperrors.ErrUnavailable
 		}
-		large, err := image.CompressProfileJPEG(in.Image, 500)
-		if err != nil {
-			return nil, apperrors.ErrBadRequest
+		var errLarge, errSmall error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			errLarge = s.obj.Put(ctx, UserProfileKey(id, false), prepared.large, "image/jpeg")
+		}()
+		go func() {
+			defer wg.Done()
+			errSmall = s.obj.Put(ctx, UserProfileKey(id, true), prepared.small, "image/jpeg")
+		}()
+		wg.Wait()
+		if errLarge != nil {
+			return nil, errLarge
 		}
-		small, err := image.CompressProfileJPEG(in.Image, 100)
-		if err != nil {
-			return nil, apperrors.ErrBadRequest
-		}
-		if err := s.obj.Put(ctx, UserProfileKey(id, false), large, "image/jpeg"); err != nil {
-			return nil, err
-		}
-		if err := s.obj.Put(ctx, UserProfileKey(id, true), small, "image/jpeg"); err != nil {
-			return nil, err
+		if errSmall != nil {
+			return nil, errSmall
 		}
 		if err := s.q.SetUserProfilePictureExists(ctx, id, true); err != nil {
 			return nil, err

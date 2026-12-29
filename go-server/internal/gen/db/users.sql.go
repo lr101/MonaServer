@@ -130,6 +130,49 @@ func (q *Queries) FindRefreshToken(ctx context.Context, token pgtype.UUID) (Find
 	return i, err
 }
 
+const getPrincipalAuthContext = `-- name: GetPrincipalAuthContext :one
+SELECT u.is_deleted,
+       u.account_activated,
+       u.auth_generation,
+       u.security_state,
+       u.password_disabled,
+       u.password_reset_required,
+       EXISTS (
+           SELECT 1
+           FROM admin_memberships am
+           WHERE am.user_id = u.id
+             AND am.active = TRUE
+             AND am.revoked_at IS NULL
+       )::bool AS is_admin
+FROM users u
+WHERE u.id = $1
+`
+
+type GetPrincipalAuthContextRow struct {
+	IsDeleted             bool   `json:"is_deleted"`
+	AccountActivated      bool   `json:"account_activated"`
+	AuthGeneration        int64  `json:"auth_generation"`
+	SecurityState         string `json:"security_state"`
+	PasswordDisabled      bool   `json:"password_disabled"`
+	PasswordResetRequired bool   `json:"password_reset_required"`
+	IsAdmin               bool   `json:"is_admin"`
+}
+
+func (q *Queries) GetPrincipalAuthContext(ctx context.Context, id pgtype.UUID) (GetPrincipalAuthContextRow, error) {
+	row := q.db.QueryRow(ctx, getPrincipalAuthContext, id)
+	var i GetPrincipalAuthContextRow
+	err := row.Scan(
+		&i.IsDeleted,
+		&i.AccountActivated,
+		&i.AuthGeneration,
+		&i.SecurityState,
+		&i.PasswordDisabled,
+		&i.PasswordResetRequired,
+		&i.IsAdmin,
+	)
+	return i, err
+}
+
 const getUserByDeletionUrl = `-- name: GetUserByDeletionUrl :one
 SELECT id, username, email, code_expiration
 FROM users
@@ -403,6 +446,95 @@ func (q *Queries) GetUsernameByID(ctx context.Context, id pgtype.UUID) (pgtype.T
 	var username pgtype.Text
 	err := row.Scan(&username)
 	return username, err
+}
+
+const getUsersBatchInfoByIDs = `-- name: GetUsersBatchInfoByIDs :many
+SELECT u.id,
+       u.username,
+       u.description,
+       u.xp,
+       u.profile_picture_exists,
+       u.firebase_token,
+       u.selected_batch_color,
+       ua.achievement_id AS selected_batch_achievement_id
+FROM users u
+LEFT JOIN user_achievement ua ON u.selected_batch = ua.id
+    AND ua.claimed = TRUE
+    AND user_achievement_is_current(u.id, ua.achievement_id)
+WHERE u.is_deleted = FALSE
+  AND u.id = ANY($1::uuid[])
+`
+
+type GetUsersBatchInfoByIDsRow struct {
+	ID                         pgtype.UUID `json:"id"`
+	Username                   pgtype.Text `json:"username"`
+	Description                pgtype.Text `json:"description"`
+	Xp                         int32       `json:"xp"`
+	ProfilePictureExists       bool        `json:"profile_picture_exists"`
+	FirebaseToken              pgtype.Text `json:"firebase_token"`
+	SelectedBatchColor         string      `json:"selected_batch_color"`
+	SelectedBatchAchievementID pgtype.Int4 `json:"selected_batch_achievement_id"`
+}
+
+func (q *Queries) GetUsersBatchInfoByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUsersBatchInfoByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getUsersBatchInfoByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUsersBatchInfoByIDsRow
+	for rows.Next() {
+		var i GetUsersBatchInfoByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Username,
+			&i.Description,
+			&i.Xp,
+			&i.ProfilePictureExists,
+			&i.FirebaseToken,
+			&i.SelectedBatchColor,
+			&i.SelectedBatchAchievementID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUsersProfilePictureByIDs = `-- name: GetUsersProfilePictureByIDs :many
+SELECT id, profile_picture_exists
+FROM users
+WHERE is_deleted = FALSE
+  AND id = ANY($1::uuid[])
+`
+
+type GetUsersProfilePictureByIDsRow struct {
+	ID                   pgtype.UUID `json:"id"`
+	ProfilePictureExists bool        `json:"profile_picture_exists"`
+}
+
+func (q *Queries) GetUsersProfilePictureByIDs(ctx context.Context, ids []pgtype.UUID) ([]GetUsersProfilePictureByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getUsersProfilePictureByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUsersProfilePictureByIDsRow
+	for rows.Next() {
+		var i GetUsersProfilePictureByIDsRow
+		if err := rows.Scan(&i.ID, &i.ProfilePictureExists); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const hardDeleteUser = `-- name: HardDeleteUser :exec

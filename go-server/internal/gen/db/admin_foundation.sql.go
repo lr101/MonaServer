@@ -1053,7 +1053,7 @@ INSERT INTO reports
     (id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
      body, legacy_text, status, assignee_user_id, revision, request_id, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open', NULL, 1, $9, now(), now())
-ON CONFLICT (request_id) WHERE request_id IS NOT NULL DO NOTHING
+ON CONFLICT DO NOTHING
 RETURNING id, reporter_user_id, target_id, target_kind, target_name, target_deleted,
           body, legacy_text, status, assignee_user_id, revision, request_id,
           created_at, updated_at, resolved_at

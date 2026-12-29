@@ -18,21 +18,17 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'image_repository.g.dart';
 
-Future<http.Response> _defaultImageHttpGet(
+Future<http.Response> _sendAbortableGet(
+  http.Client client,
   Uri uri,
   ImageRequestCancellation? cancellation,
 ) async {
-  final client = http.Client();
-  try {
-    final request = http.AbortableRequest(
-      'GET',
-      uri,
-      abortTrigger: cancellation?.whenCancelled,
-    );
-    return await http.Response.fromStream(await client.send(request));
-  } finally {
-    client.close();
-  }
+  final request = http.AbortableRequest(
+    'GET',
+    uri,
+    abortTrigger: cancellation?.whenCancelled,
+  );
+  return await http.Response.fromStream(await client.send(request));
 }
 
 class ImageRequestCancellation {
@@ -72,6 +68,18 @@ class _ImageRequestCancelled implements Exception {
   const _ImageRequestCancelled();
 }
 
+class _MemoryImageEntry {
+  _MemoryImageEntry({
+    required this.bytes,
+    required this.ttl,
+    required this.keepAlive,
+  });
+
+  final Uint8List bytes;
+  final DateTime ttl;
+  bool keepAlive;
+}
+
 class _ImageWriteQueue {
   Future<void> tail = Future<void>.value();
   int pending = 0;
@@ -82,8 +90,22 @@ class ImageDownloadScheduler {
     : _maxConcurrent = maxConcurrent < 1 ? 1 : maxConcurrent;
 
   final int _maxConcurrent;
+  http.Client? _httpClient;
+  bool _closed = false;
   final Queue<Completer<void>> _waiting = Queue();
   int _active = 0;
+
+  http.Client get httpClient {
+    if (_closed) return http.Client();
+    return _httpClient ??= http.Client();
+  }
+
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    _httpClient?.close();
+    _httpClient = null;
+  }
 
   Future<T> run<T>(
     Future<T> Function() operation, {
@@ -198,11 +220,12 @@ class ImageRepository extends CacheImpl<ImageEntity>
   final String? Function(String)? getSuppliedImageUrl;
   final void Function(String, String)? invalidateSuppliedImageUrl;
   final bool Function()? isSessionCurrent;
-  final Future<http.Response> Function(Uri, ImageRequestCancellation?) _httpGet;
+  final Future<http.Response> Function(Uri)? _customHttpGet;
   final Duration httpTimeout;
   final Duration negativeTtlDuration;
   final int _maxMemoryCacheItems;
   final ImageDownloadScheduler _downloadScheduler;
+  final bool _ownsDownloadScheduler;
   @override
   final ImageType type;
 
@@ -217,6 +240,9 @@ class ImageRepository extends CacheImpl<ImageEntity>
   void dispose() {
     _disposed = true;
     db.session?.removeListener(dispose);
+    if (_ownsDownloadScheduler) {
+      _downloadScheduler.dispose();
+    }
     for (final request in _activeRequests.values) {
       request.abort.cancel();
       request.clearConsumers();
@@ -238,8 +264,8 @@ class ImageRepository extends CacheImpl<ImageEntity>
   final Map<String, int> _pendingImageRequests = {};
   final Map<String, int> _pendingReplacementOperations = {};
   final Map<String, int> _activeWatchers = {};
-  final LinkedHashMap<String, Uint8List> _bytesCache =
-      LinkedHashMap<String, Uint8List>();
+  final LinkedHashMap<String, _MemoryImageEntry> _bytesCache =
+      LinkedHashMap<String, _MemoryImageEntry>();
   Future<void> _pruneQueue = Future<void>.value();
 
   ImageRepository({
@@ -257,13 +283,12 @@ class ImageRepository extends CacheImpl<ImageEntity>
     ImageDownloadScheduler? downloadScheduler,
     super.maxItems,
     super.ttlDuration,
-  }) : _httpGet = httpGet == null
-           ? _defaultImageHttpGet
-           : ((uri, _) => httpGet(uri)),
-       _maxMemoryCacheItems = maxMemoryCacheItems < 1 ? 1 : maxMemoryCacheItems,
+  }) : _maxMemoryCacheItems = maxMemoryCacheItems < 1 ? 1 : maxMemoryCacheItems,
+       _ownsDownloadScheduler = downloadScheduler == null,
        _downloadScheduler =
            downloadScheduler ??
-           ImageDownloadScheduler(maxConcurrent: maxConcurrentDownloads) {
+           ImageDownloadScheduler(maxConcurrent: maxConcurrentDownloads),
+       _customHttpGet = httpGet {
     db.session?.onRevoke(dispose);
   }
 
@@ -281,7 +306,9 @@ class ImageRepository extends CacheImpl<ImageEntity>
     });
     try {
       if (attempt.isCancelled) throw const _ImageRequestCancelled();
-      final response = await _httpGet(uri, attempt);
+      final response = _customHttpGet != null
+          ? await _customHttpGet(uri)
+          : await _sendAbortableGet(_downloadScheduler.httpClient, uri, attempt);
       if (attempt.isCancelled) throw const _ImageRequestCancelled();
       return response;
     } catch (_) {
@@ -344,13 +371,22 @@ class ImageRepository extends CacheImpl<ImageEntity>
   @override
   int cacheIdFor(String id) => fastHash(_cacheKey(id));
 
-  void _rememberBytes(String id, Uint8List bytes) {
+  void _rememberBytes(
+    String id,
+    Uint8List bytes, {
+    required DateTime ttl,
+    required bool keepAlive,
+  }) {
     if (_disposed || bytes.isEmpty) return;
 
-    final cachedBytes = _bytesCache[id];
-    if (cachedBytes != null && listEquals(cachedBytes, bytes)) {
+    final existing = _bytesCache[id];
+    if (existing != null && listEquals(existing.bytes, bytes)) {
       _bytesCache.remove(id);
-      _bytesCache[id] = cachedBytes;
+      _bytesCache[id] = _MemoryImageEntry(
+        bytes: existing.bytes,
+        ttl: ttl,
+        keepAlive: existing.keepAlive || keepAlive,
+      );
       return;
     }
 
@@ -364,15 +400,21 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
 
     _bytesCache.remove(id);
-    _bytesCache[id] = bytes;
+    _bytesCache[id] = _MemoryImageEntry(
+      bytes: bytes,
+      ttl: ttl,
+      keepAlive: keepAlive,
+    );
   }
 
-  Uint8List? _readMemoryBytes(String id) {
-    final bytes = _bytesCache.remove(id);
-    if (bytes == null) return null;
-    _bytesCache[id] = bytes;
-    return bytes;
+  _MemoryImageEntry? _readMemoryEntry(String id) {
+    final entry = _bytesCache.remove(id);
+    if (entry == null) return null;
+    _bytesCache[id] = entry;
+    return entry;
   }
+
+  Uint8List? _readMemoryBytes(String id) => _readMemoryEntry(id)?.bytes;
 
   void _removeMemoryBytes(String id) {
     _bytesCache.remove(id);
@@ -448,9 +490,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
   Future<void> put(ImageEntity item) async {
     await ready;
     await doPut(item);
-    if (item.image case final image? when image.isNotEmpty) {
-      _rememberBytes(item.id, image);
-    }
     await _enqueuePrune();
   }
 
@@ -459,11 +498,6 @@ class ImageRepository extends CacheImpl<ImageEntity>
     await ready;
     final values = items.toList();
     await doPutMultiple(values);
-    for (final item in values) {
-      if (item.image case final image? when image.isNotEmpty) {
-        _rememberBytes(item.id, image);
-      }
-    }
     await _enqueuePrune();
   }
 
@@ -533,6 +567,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
           (table) => table.type.equalsValue(type) & table.isarId.equals(isarId),
         ))
         .go();
+    _bytesCache.clear();
   }
 
   @override
@@ -540,6 +575,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     await (db.delete(
       db.imageEntities,
     )..where((table) => table.type.equalsValue(type))).go();
+    _bytesCache.clear();
   }
 
   @override
@@ -549,6 +585,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
           (table) => table.type.equalsValue(type) & table.isarId.isIn(isarIds),
         ))
         .go();
+    _bytesCache.clear();
   }
 
   @override
@@ -608,6 +645,16 @@ class ImageRepository extends CacheImpl<ImageEntity>
   @override
   Future<void> doPut(ImageEntity item) async {
     await db.into(db.imageEntities).insertOnConflictUpdate(_toCompanion(item));
+    if (item.image case final image? when image.isNotEmpty) {
+      _rememberBytes(
+        item.id,
+        image,
+        ttl: item.ttl,
+        keepAlive: item.keepAlive,
+      );
+    } else {
+      _removeMemoryBytes(item.id);
+    }
   }
 
   @override
@@ -619,6 +666,18 @@ class ImageRepository extends CacheImpl<ImageEntity>
         items.map(_toCompanion).toList(),
       );
     });
+    for (final item in items) {
+      if (item.image case final image? when image.isNotEmpty) {
+        _rememberBytes(
+          item.id,
+          image,
+          ttl: item.ttl,
+          keepAlive: item.keepAlive,
+        );
+      } else {
+        _removeMemoryBytes(item.id);
+      }
+    }
   }
 
   @override
@@ -692,7 +751,12 @@ class ImageRepository extends CacheImpl<ImageEntity>
     return _watchByCacheKey(cacheKey).map((entity) {
       final image = entity?.image;
       if (image == null || image.isEmpty) return null;
-      _rememberBytes(entity!.id, image);
+      _rememberBytes(
+        entity!.id,
+        image,
+        ttl: entity.ttl,
+        keepAlive: entity.keepAlive,
+      );
       return _readMemoryBytes(entity.id);
     });
   }
@@ -728,13 +792,34 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
 
     final now = DateTime.now();
+    final memoryEntry = _readMemoryEntry(id);
+    if (memoryEntry != null &&
+        memoryEntry.ttl.isAfter(now) &&
+        (!keepAlive || memoryEntry.keepAlive)) {
+      return memoryEntry.bytes;
+    }
+
     final cachedImage = await _getByCacheKey(cacheKey);
+    if (_disposed || cancellation?.isCancelled == true) return null;
     final retainedImage = cachedImage?.keepAlive == true ? cachedImage : null;
     if (cachedImage != null) {
       final image = cachedImage.image;
       if (image != null && image.isNotEmpty) {
-        _rememberBytes(id, image);
-        await _touch(cachedImage, keepAlive: keepAlive);
+        final promotesKeepAlive = keepAlive && !cachedImage.keepAlive;
+        final needsTouch =
+            promotesKeepAlive ||
+            cachedImage.lastAccessedAt == null ||
+            now.difference(cachedImage.lastAccessedAt!).abs() >=
+                const Duration(minutes: 5);
+        _rememberBytes(
+          id,
+          image,
+          ttl: cachedImage.ttl,
+          keepAlive: cachedImage.keepAlive || keepAlive,
+        );
+        if (needsTouch) {
+          await _touch(cachedImage, keepAlive: keepAlive);
+        }
         if (_disposed) return null;
         final bytes = _readMemoryBytes(id)!;
         if (cachedImage.ttl.isAfter(now)) return bytes;
@@ -750,7 +835,13 @@ class ImageRepository extends CacheImpl<ImageEntity>
       }
 
       if (image != null && image.isEmpty && cachedImage.ttl.isAfter(now)) {
-        await _touch(cachedImage, keepAlive: keepAlive);
+        final promotesKeepAlive = keepAlive && !cachedImage.keepAlive;
+        if (promotesKeepAlive ||
+            cachedImage.lastAccessedAt == null ||
+            now.difference(cachedImage.lastAccessedAt!).abs() >=
+                const Duration(minutes: 5)) {
+          await _touch(cachedImage, keepAlive: keepAlive);
+        }
         final suppliedUrl = getSuppliedImageUrl?.call(id);
         if (suppliedUrl == null || suppliedUrl.isEmpty) return null;
         return await _fetchWithDedup(
@@ -853,24 +944,42 @@ class ImageRepository extends CacheImpl<ImageEntity>
     );
   }
 
+  Future<http.Response?> _download(
+    String id,
+    String url,
+    _ActiveImageRequest requestState,
+  ) async {
+    final http.Response? response;
+    try {
+      response = await _downloadScheduler.run<http.Response?>(
+        () => _canContinue(requestState)
+            ? _getHttpResponse(Uri.parse(url), requestState.abort)
+            : Future<http.Response?>.value(),
+        cancellation: requestState.abort,
+      );
+    } catch (_) {
+      if (_canContinue(requestState)) _invalidateSuppliedImageUrl(id, url);
+      rethrow;
+    }
+    if (response == null || !_canContinue(requestState)) return null;
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        response.bodyBytes.isEmpty) {
+      _invalidateSuppliedImageUrl(id, url);
+    }
+    return response;
+  }
+
   Future<Uint8List?> _fetchAndCacheFromUrl(
     String id,
     String imageUrl,
     _ActiveImageRequest requestState,
   ) async {
     try {
-      final response = await _downloadScheduler.run<http.Response?>(
-        () => _canContinue(requestState)
-            ? _getHttpResponse(Uri.parse(imageUrl), requestState.abort)
-            : Future<http.Response?>.value(),
-        cancellation: requestState.abort,
-      );
-      if (response == null || !_canContinue(requestState)) return null;
+      final response = await _download(id, imageUrl, requestState);
+      if (response == null) return null;
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        if (response.bodyBytes.isEmpty) {
-          _invalidateSuppliedImageUrl(id, imageUrl);
-          return null;
-        }
+        if (response.bodyBytes.isEmpty) return null;
         return await _saveAndPrecacheImage(
           id,
           response.bodyBytes,
@@ -879,10 +988,8 @@ class ImageRepository extends CacheImpl<ImageEntity>
           cancellation: requestState.abort,
         );
       }
-      _invalidateSuppliedImageUrl(id, imageUrl);
     } catch (error, stack) {
       if (!_canContinue(requestState)) return null;
-      _invalidateSuppliedImageUrl(id, imageUrl);
       reportFailure(FailureSite.imageDownload, error, stack);
     }
     return null;
@@ -919,13 +1026,8 @@ class ImageRepository extends CacheImpl<ImageEntity>
         return _disposed ? null : fallback;
       }
 
-      final response = await _downloadScheduler.run<http.Response?>(
-        () => _canContinue(requestState)
-            ? _getHttpResponse(Uri.parse(imageUrl), requestState.abort)
-            : Future<http.Response?>.value(),
-        cancellation: requestState.abort,
-      );
-      if (response == null || !_canContinue(requestState)) return null;
+      final response = await _download(id, imageUrl, requestState);
+      if (response == null) return null;
       if (response.statusCode >= 200 && response.statusCode < 300) {
         if (response.bodyBytes.isEmpty) {
           if (fallback == null) {
@@ -991,6 +1093,7 @@ class ImageRepository extends CacheImpl<ImageEntity>
     if (cachedImage != null && !cachedImage.keepAlive) {
       await _touch(cachedImage, keepAlive: true);
     }
+    _bytesCache[id]?.keepAlive = true;
   }
 
   @override
@@ -1136,10 +1239,31 @@ class ImageRepository extends CacheImpl<ImageEntity>
   }
 
   Future<void> _pruneCacheLimits() async {
-    final rows = await (db.select(
-      db.imageEntities,
-    )..where((table) => table.type.equalsValue(type))).get();
-    if (rows.isEmpty) return;
+    final tbl = db.imageEntities;
+    final query = db.selectOnly(tbl)
+      ..addColumns([
+        tbl.cacheKey,
+        tbl.id,
+        tbl.keepAlive,
+        tbl.ttl,
+        tbl.lastAccessedAt,
+        tbl.hits,
+      ])
+      ..where(tbl.type.equalsValue(type));
+    final rawRows = await query.get();
+    if (rawRows.isEmpty) return;
+
+    final rows = [
+      for (final r in rawRows)
+        (
+          cacheKey: r.read(tbl.cacheKey)!,
+          id: r.read(tbl.id)!,
+          keepAlive: r.read(tbl.keepAlive)!,
+          ttl: r.read(tbl.ttl)!,
+          lastAccessedAt: r.read(tbl.lastAccessedAt),
+          hits: r.read(tbl.hits)!,
+        ),
+    ];
 
     final now = DateTime.now();
     final protectedKeys = <String>{
@@ -1176,7 +1300,26 @@ class ImageRepository extends CacheImpl<ImageEntity>
     }
   }
 
-  int _compareEvictionOrder(ImageDb left, ImageDb right) {
+  int _compareEvictionOrder(
+    ({
+      String cacheKey,
+      String id,
+      bool keepAlive,
+      DateTime ttl,
+      DateTime? lastAccessedAt,
+      int hits,
+    })
+    left,
+    ({
+      String cacheKey,
+      String id,
+      bool keepAlive,
+      DateTime ttl,
+      DateTime? lastAccessedAt,
+      int hits,
+    })
+    right,
+  ) {
     final leftAccess =
         left.lastAccessedAt ??
         DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
@@ -1194,102 +1337,73 @@ class ImageRepository extends CacheImpl<ImageEntity>
 
 final imageDownloadSchedulerProvider = Provider<ImageDownloadScheduler>((ref) {
   watchSession(ref);
-  return ImageDownloadScheduler();
+  final scheduler = ImageDownloadScheduler();
+  ref.onDispose(scheduler.dispose);
+  return scheduler;
 });
 
 @Riverpod(keepAlive: true)
-IImageRepository groupProfileRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.group,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.groupImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.groupImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.groupImage, id, url),
-    maxItems: 400,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository groupProfileRepo(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.group,
+  kind: BatchReadKind.groupImage,
+  maxItems: 400,
+  ttlDuration: const Duration(days: 7),
+);
 
 @Riverpod(keepAlive: true)
-IImageRepository groupProfileSmallRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.groupSmall,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) =>
-        _resolveImageUrl(ref, BatchReadKind.groupImageSmall, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.groupImageSmall, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.groupImageSmall, id, url),
-    maxItems: 400,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository groupProfileSmallRepo(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.groupSmall,
+  kind: BatchReadKind.groupImageSmall,
+  maxItems: 400,
+  ttlDuration: const Duration(days: 7),
+);
 
 @Riverpod(keepAlive: true)
-IImageRepository userImageRepo(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.user,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.userImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.userImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.userImage, id, url),
-    maxItems: 200,
-    ttlDuration: const Duration(days: 7),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository userImageRepo(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.user,
+  kind: BatchReadKind.userImage,
+  maxItems: 200,
+  ttlDuration: const Duration(days: 7),
+);
 
 @Riverpod(keepAlive: true)
-IImageRepository pinImageRepository(Ref ref) {
-  final repository = ImageRepository(
-    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
-    db: ref.watch(accountDatabaseProvider),
-    type: ImageType.pin,
-    isSessionCurrent: _sessionGuard(ref),
-    getImageUrl: (id) => _resolveImageUrl(ref, BatchReadKind.pinImage, id),
-    getSuppliedImageUrl: (id) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .lookup(BatchReadKind.pinImage, id),
-    invalidateSuppliedImageUrl: (id, url) => ref
-        .read(suppliedImageUrlRegistryProvider)
-        .invalidate(BatchReadKind.pinImage, id, url),
-    maxItems: 800,
-    ttlDuration: const Duration(days: 14),
-  );
-  ref.onDispose(repository.dispose);
-  return repository;
-}
+IImageRepository pinImageRepository(Ref ref) => _sessionImages(
+  ref,
+  type: ImageType.pin,
+  kind: BatchReadKind.pinImage,
+  maxItems: 800,
+  ttlDuration: const Duration(days: 14),
+);
 
-bool Function() _sessionGuard(Ref ref) {
+ImageRepository _sessionImages(
+  Ref ref, {
+  required ImageType type,
+  required BatchReadKind kind,
+  required int maxItems,
+  required Duration ttlDuration,
+}) {
   final session = watchSession(ref);
-  return () => isCurrentSession(ref, session);
-}
-
-Future<String?> _resolveImageUrl(Ref ref, BatchReadKind kind, String id) async {
-  final result = await ref
-      .read(batchReadCoalescerProvider)
-      .readKey(BatchReadKey(kind, id));
-  return result.imageUrl;
+  final repository = ImageRepository(
+    downloadScheduler: ref.watch(imageDownloadSchedulerProvider),
+    db: ref.watch(accountDatabaseProvider),
+    type: type,
+    isSessionCurrent: () => isCurrentSession(ref, session),
+    getImageUrl: (id) async {
+      final result = await ref
+          .read(batchReadCoalescerProvider)
+          .readKey(BatchReadKey(kind, id));
+      return result.imageUrl;
+    },
+    getSuppliedImageUrl: (id) =>
+        ref.read(suppliedImageUrlRegistryProvider).lookup(kind, id),
+    invalidateSuppliedImageUrl: (id, url) =>
+        ref.read(suppliedImageUrlRegistryProvider).invalidate(kind, id, url),
+    maxItems: maxItems,
+    ttlDuration: ttlDuration,
+  );
+  ref.onDispose(repository.dispose);
+  return repository;
 }

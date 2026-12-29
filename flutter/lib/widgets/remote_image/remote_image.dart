@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/pin_image_placeholder.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -13,7 +12,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _maxPinnedImageStreams = 120;
+const _maxPinnedImageStreamsNative = 120;
+const _maxPinnedImageStreamsWeb = 48;
+
+int get _maxPinnedImageStreams =>
+    kIsWeb ? _maxPinnedImageStreamsWeb : _maxPinnedImageStreamsNative;
 
 class _PinnedImageStream {
   _PinnedImageStream(this.stream, this.listener);
@@ -197,17 +200,6 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
         if (isEvenAttempt && !preview) continue;
         if (!isEvenAttempt && !full) continue;
       }
-      if (reference.kind == RemoteImageKind.pin) {
-        ref.invalidate(
-          pinImageSourceProvider((
-            pinId: reference.id,
-            photoId: reference.photoId,
-            thumbnailUrl: reference.thumbnailUrl,
-            imageUrl: reference.imageUrl,
-            attempt: attempt,
-          )),
-        );
-      }
       ref.invalidate(
         remoteImageSourceProvider((image: reference, attempt: attempt)),
       );
@@ -245,8 +237,9 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
       (_, next) {
         if (!next.hasValue) return;
         final key = next.value!.key;
-        final registry = ref.read(pinImageSourcesProvider).registry;
+        final registry = ref.read(remoteImageSourcesProvider).registry;
         final nextUrl = registry.lookup(key.kind, key.id);
+        if (nextUrl == null) return;
         final nextObject = _urlObjectPath(nextUrl);
         final isSmall = _isSmallKind(key.kind);
 
@@ -420,6 +413,7 @@ class _RemoteImageStage extends ConsumerStatefulWidget {
 
 class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   late int _attempt = widget.initialAttempt;
+  late bool Function() _removed;
   bool _scheduled = false;
   bool _reportedReady = false;
   bool _reportedFailed = false;
@@ -428,8 +422,21 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   ImageProvider<Object>? _retainedProvider;
   ImageProvider<Object>? _transitionBackdrop;
   String? _activeCacheKey;
-  PinImageSource? _displayedSource;
+  RemoteImageSource? _displayedSource;
   Timer? _retryTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _removed = _watchRemoval();
+  }
+
+  bool Function() _watchRemoval() {
+    final image = widget.image.image;
+    return image.kind == RemoteImageKind.pin
+        ? ref.read(suppliedImageUrlRegistryProvider).pinRemoval(image.id)
+        : () => false;
+  }
 
   @override
   void dispose() {
@@ -455,6 +462,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         _activeCacheKey = null;
       }
       _attempt = widget.initialAttempt;
+      _removed = _watchRemoval();
       _scheduled = _reportedReady = _reportedFailed = false;
       _generation++;
     }
@@ -467,7 +475,7 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
     });
   }
 
-  void _evictFailedProvider(PinImageSource? source, int? cacheWidth) {
+  void _evictFailedProvider(RemoteImageSource? source, int? cacheWidth) {
     if (source == null) return;
     final provider = remoteImageProvider(source, cacheWidth: cacheWidth);
     final cache = PaintingBinding.instance.imageCache;
@@ -491,11 +499,11 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   }
 
   Widget _failed({
-    PinImageSource? failedSource,
+    RemoteImageSource? failedSource,
     int? cacheWidth,
     bool backoff = false,
   }) {
-    if (_attempt + widget.step <= 3) {
+    if (!_removed() && _attempt + widget.step <= 3) {
       if (!_scheduled) {
         _scheduled = true;
         final generation = _generation;
@@ -505,6 +513,10 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         void advance() {
           if (!mounted || generation != _generation) return;
           _retryTimer = null;
+          if (_removed()) {
+            setState(() => _scheduled = false);
+            return;
+          }
           _evictFailedProvider(failedSource, cacheWidth);
           setState(() {
             _attempt += widget.step;
@@ -548,6 +560,10 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   @override
   Widget build(BuildContext context) {
     final image = widget.image;
+    ref.listen(
+      suppliedImageUrlRegistryProvider,
+      (_, _) => _removed = _watchRemoval(),
+    );
     final state = ref.watch(
       remoteImageSourceProvider((image: image.image, attempt: _attempt)),
     );
@@ -568,9 +584,13 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
   Widget _networkImage(
     BuildContext context,
     BoxConstraints constraints,
-    PinImageSource source,
+    RemoteImageSource source,
   ) {
-    _prunePinnedImageStreams();
+    final imageCache = PaintingBinding.instance.imageCache;
+    if (_pinnedImageStreams.isNotEmpty &&
+        (imageCache.currentSize == 0 || imageCache.maximumSize <= 0)) {
+      clearPinnedRemoteImages();
+    }
     final image = widget.image;
     if (_activeCacheKey != source.cacheKey) {
       _transitionBackdrop = _retainedProvider;
@@ -606,7 +626,9 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
       useOldImageOnUrlChange: _retainedProvider != null,
       placeholder: (_, _) => backdrop,
       imageBuilder: (context, provider) {
-        final resized = ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
+        final resized = provider is ResizeImage
+            ? provider
+            : ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
         _pinDecodedImageStream(resized);
         _retainedProvider = resized;
         _displayedSource = source;

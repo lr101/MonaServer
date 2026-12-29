@@ -59,6 +59,7 @@ void main() {
     fetchHistory: history ?? (_) async => [photo('pin'), photo('update')],
     resolvePhotos: resolve ?? (_) async => {},
     publish: publish ?? (_, _) {},
+    publishRenewed: (_, _) {},
     revokePinUrls: revokePinUrls,
   );
   test('gallery reaches the network when local hydration fails', () async {
@@ -1418,6 +1419,7 @@ void main() {
       fetchHistory: (_) async => const [],
       resolvePhotos: (_) async => const {},
       publish: (id, _) => published.add(id),
+      publishRenewed: (_, _) {},
       clock: () => staleNow,
     );
     addTearDown(owner.dispose);

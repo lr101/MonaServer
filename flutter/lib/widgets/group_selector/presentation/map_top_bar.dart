@@ -89,7 +89,7 @@ class _PlayerProgressionPill extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = colors.brightness == Brightness.light;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final surface = isLight
         ? colors.surfaceContainerLowest
         : colors.surfaceContainerHigh;
@@ -286,7 +286,7 @@ class _HudAvatarWithXpRing extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = colors.brightness == Brightness.light;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     const size = 42.0;
 
     final trackColor = colors.onSurface.withValues(

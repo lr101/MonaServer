@@ -7,7 +7,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_overview.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
@@ -79,7 +79,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              pinImageSourcesProvider.overrideWithValue(
+              remoteImageSourcesProvider.overrideWithValue(
                 createTestImageSources(),
               ),
               userIdProvider.overrideWithValue('viewer'),

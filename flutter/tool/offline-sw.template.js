@@ -5,7 +5,43 @@ const ASSETS = __OFFLINE_ASSETS__;
 const ASSET_PATHS = new Set(Object.keys(ASSETS));
 const INSTALL_BATCH = 8;
 
+const SUPPORTS_DART2WASM = (() => {
+  try {
+    return typeof WebAssembly === 'object' &&
+      WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,95,1,120,0])) &&
+      WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11])) &&
+      !WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,2,23,1,14,119,97,115,109,58,106,115,45,115,116,114,105,110,103,4,99,97,115,116,0,0]), { builtins: ['js-string'] }) &&
+      WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,13,1,11,0,2,64,31,64,1,2,0,11,11,11]));
+  } catch {
+    return false;
+  }
+})();
+
+let cachePromise = null;
+function openAppCache() {
+  return cachePromise || (cachePromise = caches.open(CACHE_NAME));
+}
+
 let reloadLegacyClients = false;
+
+function shouldPrecache(path) {
+  if (path === '/assets/NOTICES') return false;
+  if (SUPPORTS_DART2WASM) {
+    if (path === '/main.dart.js') return false;
+    if (path.startsWith('/canvaskit/')) {
+      return path === '/canvaskit/skwasm.js' || path === '/canvaskit/skwasm.wasm';
+    }
+    return true;
+  }
+  if (path === '/main.dart.wasm' || path === '/main.dart.mjs') return false;
+  if (path.startsWith('/canvaskit/')) {
+    return path === '/canvaskit/canvaskit.js' ||
+      path === '/canvaskit/canvaskit.wasm' ||
+      path === '/canvaskit/chromium/canvaskit.js' ||
+      path === '/canvaskit/chromium/canvaskit.wasm';
+  }
+  return true;
+}
 
 function assetUrl(path) {
   return new URL(path, self.registration.scope).href;
@@ -45,11 +81,11 @@ async function cacheAsset(cache, previousCaches, path) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await openAppCache();
     const previousCaches = await Promise.all((await caches.keys())
       .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
       .map((name) => caches.open(name)));
-    const paths = Object.keys(ASSETS);
+    const paths = Object.keys(ASSETS).filter(shouldPrecache);
     let alreadyCached = 0;
     for (let index = 0; index < paths.length; index += INSTALL_BATCH) {
       const batch = paths.slice(index, index + INSTALL_BATCH);
@@ -106,7 +142,8 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
-      const shell = await caches.match(assetUrl('/index.html'), { cacheName: CACHE_NAME });
+      const cache = await openAppCache();
+      const shell = await cache.match(assetUrl('/index.html'));
       return shell || fetch(request);
     })());
     return;
@@ -114,7 +151,15 @@ self.addEventListener('fetch', (event) => {
 
   if (!ASSET_PATHS.has(url.pathname)) return;
   event.respondWith((async () => {
-    const cached = await caches.match(assetUrl(url.pathname), { cacheName: CACHE_NAME });
-    return cached || fetch(request);
+    const cache = await openAppCache();
+    const cached = await cache.match(assetUrl(url.pathname));
+    if (cached) return cached;
+    try {
+      const response = await download(url.pathname);
+      await cache.put(assetUrl(url.pathname), response.clone());
+      return response;
+    } catch {
+      return fetch(request);
+    }
   })());
 });

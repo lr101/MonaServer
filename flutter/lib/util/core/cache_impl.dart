@@ -128,17 +128,19 @@ abstract class CacheImpl<T extends CacheEntity> implements CacheApi<T> {
     final entries = await doGetSortedByHits();
 
     final itemsToDelete = size - maxItems!;
-    int itemsDeleted = 0;
     final duration = ttlDuration != null
         ? (ttlDuration!.inSeconds * 0.1).toInt()
         : 3600;
     final ttlTime = DateTime.now().subtract(Duration(seconds: duration));
 
-    for (int i = 0; i < entries.length && itemsDeleted < itemsToDelete; i++) {
+    final toDelete = <int>[];
+    for (int i = 0; i < entries.length && toDelete.length < itemsToDelete; i++) {
       if (entries[i].keepAlive == false && entries[i].ttl.isBefore(ttlTime)) {
-        await doDelete(entries[i].isarId);
-        itemsDeleted++;
+        toDelete.add(entries[i].isarId);
       }
+    }
+    if (toDelete.isNotEmpty) {
+      await doDeleteMultiple(toDelete);
     }
   }
 }

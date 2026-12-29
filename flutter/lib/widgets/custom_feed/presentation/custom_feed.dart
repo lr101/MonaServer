@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_item_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_snapshot.dart';
@@ -330,31 +331,45 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     final idList = _pins.getRange(pageKey, end).toList();
     if (idList.isEmpty) return idList;
     final coalescer = ref.read(batchReadCoalescerProvider);
-    for (final pin in idList) {
-      if (!pin.isPhotoUpdate) {
-        if (!widget.thumbnailsOnly) {
-          _prefetchKey(coalescer, BatchReadKind.pinImage, pin.pinId);
-        }
-        _prefetchKey(coalescer, BatchReadKind.pinImageThumbnail, pin.pinId);
-      }
-      _prefetchKey(coalescer, BatchReadKind.userImageSmall, pin.creator);
-      if (pin.creator.isNotEmpty) ref.read(userServiceProvider(pin.creator));
-      ref.read(likeServiceProvider(pin.entryId));
-    }
+    _prefetchPinsMetadata(coalescer, idList);
     _prefetchNextPageMetadata(end, pageSize);
     return idList;
   }
 
   void _prefetchNextPageMetadata(int start, int pageSize) {
     final end = (start + pageSize).clamp(0, _pins.length);
+    if (start >= end) return;
     final coalescer = ref.read(batchReadCoalescerProvider);
     final pins = _pins.getRange(start, end).toList(growable: false);
+    _prefetchPinsMetadata(coalescer, pins);
+  }
+
+  void _prefetchPinsMetadata(
+    BatchReadCoalescer coalescer,
+    List<PinEntity> pins,
+  ) {
+    final registry = ref.read(suppliedImageUrlRegistryProvider);
+    PhotoLibrary? photoLibrary;
     for (final pin in pins) {
       if (!pin.isPhotoUpdate) {
-        if (!widget.thumbnailsOnly) {
-          _prefetchKey(coalescer, BatchReadKind.pinImage, pin.pinId);
+        final missingThumb =
+            registry.lookup(BatchReadKind.pinImageThumbnail, pin.pinId) == null;
+        final missingFull =
+            !widget.thumbnailsOnly &&
+            registry.lookup(BatchReadKind.pinImage, pin.pinId) == null;
+        if (missingThumb || missingFull) {
+          final PhotoLibrary library =
+              photoLibrary ?? ref.read(photoLibraryProvider);
+          photoLibrary = library;
+          unawaited(
+            library.renew(pin.pinId).then<void>(
+              (_) {},
+              onError: (Object error, StackTrace stack) {
+                reportFailure(FailureSite.feedPrefetch, error, stack);
+              },
+            ),
+          );
         }
-        _prefetchKey(coalescer, BatchReadKind.pinImageThumbnail, pin.pinId);
       }
       _prefetchKey(coalescer, BatchReadKind.userImageSmall, pin.creator);
       if (pin.creator.isNotEmpty) ref.read(userServiceProvider(pin.creator));

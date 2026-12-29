@@ -262,12 +262,14 @@ class OpenApiConfig extends _$OpenApiConfig {
       refreshAccessToken: () async {
         final refreshToken = session.refreshToken;
         if (refreshToken == null || refreshToken.isEmpty) return null;
-        final response = await AuthApi(refreshApiClient).refreshToken(
-          refreshTokenRequestDto: RefreshTokenRequestDto(
-            refreshToken: refreshToken,
-            userId: session.userId,
-          ),
-        );
+        final response = await AuthApi(refreshApiClient)
+            .refreshToken(
+              refreshTokenRequestDto: RefreshTokenRequestDto(
+                refreshToken: refreshToken,
+                userId: session.userId,
+              ),
+            )
+            .timeout(const Duration(seconds: 15));
         return response?.accessToken;
       },
     );
@@ -294,7 +296,7 @@ class OpenApiConfig extends _$OpenApiConfig {
 class OpenApiClientFactory {
   OpenApiClientFactory({
     HttpClientFactory? httpClientFactory,
-    this.maxConcurrentRequests = 4,
+    this.maxConcurrentRequests = 8,
     this.rateLimitDelay = Duration.zero,
   }) : _httpClientFactory = httpClientFactory ?? http.Client.new;
 
@@ -411,7 +413,9 @@ class RateLimitedAuthClient extends http.BaseClient {
           request.headers['Authorization'] = 'Bearer $accessToken';
         }
 
-        final response = await inner.send(request);
+        final response = await inner
+            .send(request)
+            .timeout(const Duration(seconds: 45));
         if (rateLimitDelay > Duration.zero) {
           try {
             await Future<void>.delayed(rateLimitDelay);

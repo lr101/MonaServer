@@ -7,7 +7,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
@@ -95,7 +95,7 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
-                pinImageSourcesProvider.overrideWithValue(sources),
+                remoteImageSourcesProvider.overrideWithValue(sources),
                 userIdProvider.overrideWithValue('viewer'),
                 profileGridEntriesProvider(userId)
                     .overrideWith((ref) => Stream.value([entry])),

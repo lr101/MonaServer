@@ -8,7 +8,7 @@ import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/group_edit/presentation/group_edit.dart';
 import 'package:buff_lisa/features/group_overview/presentation/group_settings_page.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
@@ -307,7 +307,7 @@ Future<void> _pumpGroupOverview(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+        remoteImageSourcesProvider.overrideWithValue(createTestImageSources()),
         globalDataServiceProvider.overrideWithValue(
           GlobalDataDto(
             userId: admin ? 'alice' : 'member',

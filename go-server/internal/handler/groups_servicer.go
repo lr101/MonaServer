@@ -54,11 +54,21 @@ func (s *GroupsServicer) GetGroupsByIds(ctx context.Context, ids []string, searc
 	}
 	items := make([]genserver.GroupDto, 0, len(result.Groups))
 	caller, hasCaller := ctxUserID(ctx)
-	for _, g := range result.Groups {
-		includePrivate := g.Visibility == 0
-		if !includePrivate && hasCaller {
-			includePrivate, _ = s.guard.IsGroupMember(ctx, g.ID, caller)
+	allCallerMember := hasCaller && uidPtr != nil && withUserPtr != nil && *withUserPtr && *uidPtr == caller
+	var visiblePrivate map[uuid.UUID]bool
+	if !allCallerMember && hasCaller {
+		privateIDs := make([]uuid.UUID, 0)
+		for _, g := range result.Groups {
+			if g.Visibility != 0 {
+				privateIDs = append(privateIDs, g.ID)
+			}
 		}
+		if len(privateIDs) > 0 {
+			visiblePrivate, _ = s.group.VisibleGroupsByIDs(ctx, caller, privateIDs)
+		}
+	}
+	for _, g := range result.Groups {
+		includePrivate := g.Visibility == 0 || allCallerMember || visiblePrivate[g.ID]
 		items = append(items, toGroupDto(g, includePrivate))
 	}
 	deleted := make([]string, 0, len(result.Deleted))
@@ -164,7 +174,7 @@ func (s *GroupsServicer) GetGroupAchievements(ctx context.Context, groupID strin
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
-	group, err := s.group.Progression(ctx, id)
+	group, err := s.group.Get(ctx, id)
 	if err != nil {
 		return serviceErrResp(ctx, err), nil
 	}

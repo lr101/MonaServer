@@ -435,9 +435,9 @@ void main() {
     final pinsApi = _FakePinsApi(
       getPinsPageOverride: (page) async => page == 0
           ? PinsSyncDto(
-              items: List.generate(20, (index) => _groupPin(id: 'pin-$index')),
+              items: List.generate(100, (index) => _groupPin(id: 'pin-$index')),
             )
-          : PinsSyncDto(items: [_groupPin(id: 'pin-20')]),
+          : PinsSyncDto(items: [_groupPin(id: 'pin-100')]),
     );
     final service = await _createService(
       membersApi: _FakeMembersApi(_groupWithImages()),

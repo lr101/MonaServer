@@ -13,9 +13,12 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
+const bootstrapPresignedPinsLimit = 30
+
 type BootstrapServicer struct {
 	user       *service.User
 	group      *service.Group
+	pin        *service.Pin
 	like       *service.Like
 	pinDesigns *service.GroupPinDesignCatalogService
 	q          *db.Queries
@@ -24,6 +27,7 @@ type BootstrapServicer struct {
 func NewBootstrapServicer(
 	user *service.User,
 	group *service.Group,
+	pin *service.Pin,
 	like *service.Like,
 	pinDesigns *service.GroupPinDesignCatalogService,
 	q *db.Queries,
@@ -31,6 +35,7 @@ func NewBootstrapServicer(
 	return &BootstrapServicer{
 		user:       user,
 		group:      group,
+		pin:        pin,
 		like:       like,
 		pinDesigns: pinDesigns,
 		q:          q,
@@ -97,14 +102,28 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			return
 		}
 		info := service.ToPublicUserInfo(u)
-		info.SelectedBatch, err = s.q.GetSelectedUserAchievementID(workCtx, uid)
-		if err != nil {
-			recordErr(err)
-			return
-		}
-		info.BestSeason, err = s.q.GetBestUserSeason(workCtx, uid)
-		if err != nil {
-			recordErr(err)
+		var userSubWg sync.WaitGroup
+		userSubWg.Add(2)
+		go func() {
+			defer userSubWg.Done()
+			selectedBatch, err := s.q.GetSelectedUserAchievementID(workCtx, uid)
+			if err != nil {
+				recordErr(err)
+				return
+			}
+			info.SelectedBatch = selectedBatch
+		}()
+		go func() {
+			defer userSubWg.Done()
+			bestSeason, err := s.q.GetBestUserSeason(workCtx, uid)
+			if err != nil {
+				recordErr(err)
+				return
+			}
+			info.BestSeason = bestSeason
+		}()
+		userSubWg.Wait()
+		if workCtx.Err() != nil {
 			return
 		}
 		registered := u.FirebaseToken != nil
@@ -119,10 +138,10 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			NextLevelXp:    progress.NextLevel,
 		}
 		if u.ProfilePictureExists {
-			if img, err := s.user.ProfileImageURL(workCtx, uid, false); err == nil && img != nil {
+			if img, err := s.user.ProfileImageURLDirect(workCtx, uid, false); err == nil && img != nil {
 				userProfileImage = *img
 			}
-			if small, err := s.user.ProfileImageURL(workCtx, uid, true); err == nil && small != nil {
+			if small, err := s.user.ProfileImageURLDirect(workCtx, uid, true); err == nil && small != nil {
 				userProfileImageSmall = *small
 			}
 		}
@@ -184,6 +203,40 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		ids, err := s.q.ListUserProfilePinIDs(workCtx, uid)
+		if err != nil {
+			recordErr(err)
+			return
+		}
+		out := make([]string, len(ids))
+		for i, id := range ids {
+			out[i] = id.String()
+		}
+		profilePinIDs = out
+	}()
+
+	if !fullSync {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ids, err := s.q.ListDeletedPinsAfter(workCtx, since.UTC())
+			if err != nil {
+				recordErr(err)
+				return
+			}
+			out := make([]string, len(ids))
+			for i, id := range ids {
+				out[i] = id.String()
+			}
+			deletedPinIDs = out
+		}()
+	} else {
+		deletedPinIDs = []string{}
+	}
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		withUser := true
 		groups, err := s.group.Search(workCtx, nil, &uid, &withUser, true, 0, 0, nil)
 		if err != nil {
@@ -209,24 +262,20 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			}
 			out := make([]genserver.PinWithOptionalImageDto, len(pins))
 			for i, p := range pins {
-				out[i] = pinToDto(p)
+				dto := pinToDto(p)
+				if i < bootstrapPresignedPinsLimit {
+					if imgURL, _ := s.pin.ImageURL(workCtx, p.ID); imgURL != nil {
+						dto.Image = *imgURL
+					}
+					if p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+						if thumbURL, _ := s.pin.ThumbnailImageURLFast(workCtx, p.ID, true); thumbURL != nil {
+							dto.ImageThumbnail = *thumbURL
+						}
+					}
+				}
+				out[i] = dto
 			}
 			pinDtos = out
-		}()
-
-		subWg.Add(1)
-		go func() {
-			defer subWg.Done()
-			ids, err := s.q.ListUserProfilePinIDs(workCtx, uid)
-			if err != nil {
-				recordErr(err)
-				return
-			}
-			out := make([]string, len(ids))
-			for i, id := range ids {
-				out[i] = id.String()
-			}
-			profilePinIDs = out
 		}()
 
 		subWg.Add(1)
@@ -247,25 +296,6 @@ func (s *BootstrapServicer) SyncBootstrap(ctx context.Context, since time.Time) 
 			}
 			pinDesignDtos = catalogs
 		}()
-
-		if !fullSync {
-			subWg.Add(1)
-			go func() {
-				defer subWg.Done()
-				ids, err := s.q.ListDeletedPinsAfter(workCtx, since.UTC())
-				if err != nil {
-					recordErr(err)
-					return
-				}
-				out := make([]string, len(ids))
-				for i, id := range ids {
-					out[i] = id.String()
-				}
-				deletedPinIDs = out
-			}()
-		} else {
-			deletedPinIDs = []string{}
-		}
 
 		subWg.Wait()
 	}()
