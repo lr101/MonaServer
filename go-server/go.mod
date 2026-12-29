@@ -4,10 +4,10 @@ go 1.26.10
 
 require (
 	firebase.google.com/go/v4 v4.23.0
-	github.com/aws/aws-sdk-go-v2 v1.51.3
-	github.com/aws/aws-sdk-go-v2/config v1.34.4
-	github.com/aws/aws-sdk-go-v2/credentials v1.22.4
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.4
+	github.com/aws/aws-sdk-go-v2 v1.51.4
+	github.com/aws/aws-sdk-go-v2/config v1.34.5
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.5
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.5
 	github.com/aws/smithy-go v1.33.1
 	github.com/bbrks/go-blurhash v1.2.0
 	github.com/disintegration/imaging v1.6.2
@@ -42,19 +42,19 @@ require (
 	github.com/GoogleCloudPlatform/opentelemetry-operations-go/internal/resourcemapping v0.63.0 // indirect
 	github.com/MicahParks/keyfunc v1.9.0 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
-	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.3 // indirect
-	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.18 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.21 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.21 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.21 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.33 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.22 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.21 // indirect
-	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.3 // indirect
-	github.com/aws/aws-sdk-go-v2/service/signin v1.16.4 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sso v1.41.4 // indirect
-	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.4 // indirect
-	github.com/aws/aws-sdk-go-v2/service/sts v1.57.4 // indirect
+	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.8.4 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.22 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.22 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.22 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.34 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.23 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.22 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.21.4 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.5 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.5 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect
