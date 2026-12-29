@@ -2,9 +2,12 @@ package handler
 
 import (
 	"context"
+	"sync"
+
 	"github.com/google/uuid"
 	"github.com/lrprojects/monaserver/internal/db"
 	genserver "github.com/lrprojects/monaserver/internal/gen/server"
+	"github.com/lrprojects/monaserver/internal/service"
 )
 
 func (s *PinsServicer) GetGalleryPhotos(ctx context.Context, userID, groupID, cursor string, limit int32) (genserver.ImplResponse, error) {
@@ -39,11 +42,38 @@ func (s *PinsServicer) GetGalleryPhotos(ctx context.Context, userID, groupID, cu
 			return genserver.Response(403, nil), nil
 		}
 	}
-	photos, next, err := s.pin.Gallery(ctx, in, cursor, scope)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		photos   []service.GalleryPhoto
+		next     string
+		photoErr error
+		count    int32
+		countErr error
+	)
+	if cursor == "" {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			photos, next, photoErr = s.pin.Gallery(ctx, in, cursor, scope)
+		}()
+		go func() {
+			defer wg.Done()
+			count, countErr = s.pin.GalleryPinCount(ctx, in)
+		}()
+		wg.Wait()
+	} else {
+		photos, next, photoErr = s.pin.Gallery(ctx, in, cursor, scope)
+	}
+	if photoErr != nil {
+		return serviceErrResp(ctx, photoErr), nil
+	}
+	if countErr != nil {
+		return serviceErrResp(ctx, countErr), nil
 	}
 	result := genserver.GalleryPhotoPageDto{Items: make([]genserver.GalleryPhotoDto, 0, len(photos)), NextCursor: next}
+	if cursor == "" {
+		result.PinCount = &count
+	}
 	for _, item := range photos {
 		result.Items = append(result.Items, genserver.GalleryPhotoDto{Pin: pinToDto(item.Pin), Photo: pinPhotoToDto(item.Photo)})
 	}
@@ -64,7 +94,6 @@ func (s *PinsServicer) ResolvePhotos(ctx context.Context, request genserver.Phot
 		}
 	}
 	result := genserver.PhotoResolveResponseDto{Items: make([]genserver.PhotoResolveItemDto, 0, len(request.PhotoIds))}
-	// An all-invalid batch must not turn into the query's unrestricted discovery.
 	if len(ids) == 0 {
 		for _, raw := range request.PhotoIds {
 			result.Items = append(result.Items, genserver.PhotoResolveItemDto{PhotoId: raw, Status: 400})

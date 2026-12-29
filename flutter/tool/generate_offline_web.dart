@@ -3,18 +3,8 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-/// Build identifier served without caching; see [generateOfflineWeb].
 const versionFile = 'app-version.json';
 
-/// Page-side update protocol injected into the release `index.html`.
-///
-/// The page reads [versionFile] with a unique URL, so no HTTP cache between
-/// browser and server can hide a deployment, and registers the worker under
-/// `offline-sw.js?v=<build>`. A changed URL makes the browser install the new
-/// worker even if an intermediary still holds the old script. The installed
-/// worker waits until the app is safe to replace: before Flutter draws its
-/// first frame, or while the page is hidden. Activation then reloads every
-/// open page onto the new build.
 const _registrationScript = r'''
 (function () {
   if (!('serviceWorker' in navigator)) return;
@@ -24,12 +14,29 @@ const _registrationScript = r'''
   var reloading = false;
   var registration = null;
   var checkInterval = 15 * 60 * 1000;
+  var listeners = [];
 
-  container.addEventListener('controllerchange', function () {
-    if (!controlled) { controlled = true; return; }
+  function reload() {
     if (reloading) return;
     reloading = true;
     window.location.reload();
+  }
+
+  function isReady() {
+    return Boolean(started && container.controller &&
+      registration && registration.waiting);
+  }
+
+  function notifyReady() {
+    if (!isReady()) return;
+    listeners.slice().forEach(function (listener) {
+      try { listener(); } catch (_) {}
+    });
+  }
+
+  container.addEventListener('controllerchange', function () {
+    if (!controlled) { controlled = true; return; }
+    reload();
   });
 
   function activateWaiting() {
@@ -37,8 +44,27 @@ const _registrationScript = r'''
     if (!waiting || !container.controller) return;
     if (!started || document.visibilityState === 'hidden') {
       waiting.postMessage({ type: 'activate-update' });
+    } else {
+      notifyReady();
     }
   }
+
+  window.__stickItAppUpdate = {
+    isReady: isReady,
+    subscribe: function (listener) {
+      listeners.push(listener);
+      return function () {
+        listeners = listeners.filter(function (item) { return item !== listener; });
+      };
+    },
+    // Activation triggers controllerchange, which reloads. The timer covers a
+    // worker that another tab already activated or that never responds.
+    apply: function () {
+      var waiting = registration && registration.waiting;
+      if (waiting) waiting.postMessage({ type: 'activate-update' });
+      setTimeout(reload, waiting ? 5000 : 0);
+    }
+  };
 
   function track(worker) {
     if (!worker) return;
@@ -74,7 +100,10 @@ const _registrationScript = r'''
       .catch(function () {});
   }
 
-  window.addEventListener('flutter-first-frame', function () { started = true; });
+  window.addEventListener('flutter-first-frame', function () {
+    started = true;
+    if (!controlled) register();
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') activateWaiting();
     else register();
@@ -83,15 +112,16 @@ const _registrationScript = r'''
   setInterval(function () {
     if (document.visibilityState === 'visible') register();
   }, checkInterval);
-  register();
+  if (controlled) {
+    register();
+  } else {
+    setTimeout(function () {
+      if (!registration) register();
+    }, 8000);
+  }
 })();
 ''';
 
-/// Writes a service worker for the exact Flutter release bundle in [build].
-///
-/// The worker caches every file of this build under a content-derived version
-/// and verifies each file's SHA-256 while installing, so a stale copy from any
-/// intermediate cache cannot mix builds. [versionFile] publishes that version.
 Future<void> generateOfflineWeb(Directory build, {File? workerTemplate}) async {
   final index = File('${build.path}/index.html');
   final source = await index.readAsString();
@@ -121,7 +151,8 @@ Future<void> generateOfflineWeb(Directory build, {File? workerTemplate}) async {
         relative == versionFile ||
         relative == 'flutter_service_worker.js' ||
         relative.endsWith('.map') ||
-        relative.endsWith('.symbols')) {
+        relative.endsWith('.symbols') ||
+        relative.endsWith('.gz')) {
       continue;
     }
     assets['/$relative'] = sha256.convert(await file.readAsBytes()).toString();
@@ -156,7 +187,6 @@ Future<void> generateOfflineWeb(Directory build, {File? workerTemplate}) async {
         jsonEncode({for (final path in paths) path: assets[path]}),
       );
   await File('${build.path}/offline-sw.js').writeAsString(worker);
-  // Open pages poll this uncached file to learn about a newer deployment.
   await File('${build.path}/$versionFile')
       .writeAsString('${jsonEncode({'version': version})}\n');
 }

@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/user_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
-import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/data/service/view_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
@@ -15,9 +14,9 @@ import 'package:buff_lisa/util/theme/data/material_theme.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/map_top_bar.dart';
 import 'package:buff_lisa/widgets/group_selector/service/group_order_service.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
 final Uint8List _avatarBytes = base64Decode(
@@ -65,8 +64,6 @@ void main() {
             onlySession: false,
           ),
         ),
-        getUserProfileSmallProvider('alice')
-            .overrideWith((ref) => Stream.value(_avatarBytes)),
         defaultErrorImageProvider.overrideWithValue(_avatarBytes),
         userXpProvider('alice').overrideWith((ref) => xp),
         achievementsProvider.overrideWith(

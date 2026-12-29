@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
@@ -9,10 +11,10 @@ import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -30,9 +32,41 @@ class UserService extends _$UserService {
     _global = ref.watch(globalDataServiceProvider);
     final userApi = ref.watch(userApiProvider);
 
-    _updateRemoteIfMissing(_repo, _global, userApi);
+    _loadUntilAvailable(_repo, _global, userApi);
 
     return _repo.watchById(userId);
+  }
+
+  static const _retryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 15),
+    Duration(seconds: 30),
+    Duration(seconds: 60),
+  ];
+
+  void _loadUntilAvailable(
+    IUserRepository repo,
+    GlobalDataDto global,
+    UsersApi userApi,
+  ) {
+    final owner = ref;
+    Timer? retry;
+    owner.onDispose(() => retry?.cancel());
+    Future<void> attempt(int failures) async {
+      try {
+        await _updateRemoteIfMissing(repo, global, userApi);
+      } catch (error) {
+        if (!owner.mounted) return;
+        if (error is ApiException && (error.code == 403 || error.code == 404)) {
+          return;
+        }
+        final delay = _retryDelays[failures.clamp(0, _retryDelays.length - 1)];
+        retry = Timer(delay, () => unawaited(attempt(failures + 1)));
+      }
+    }
+
+    unawaited(attempt(0));
   }
 
   Future<void> _updateRemoteIfMissing(
@@ -42,9 +76,16 @@ class UserService extends _$UserService {
   ) async {
     final isCurrent = accountOperation(ref);
     try {
+      final bool isCurrentUser = this.userId == global.userId;
+      if (isCurrentUser) {
+        final seedCache = ref.read(bootstrapSeedCacheProvider);
+        if (seedCache.isBootstrapping) {
+          await seedCache.waitForPendingBootstrap();
+          if (!isCurrent()) return;
+        }
+      }
       final localUser = await repo.get(this.userId);
       if (!isCurrent() || localUser != null) return;
-      final bool isCurrentUser = this.userId == global.userId;
       UserInfoDto? userDto;
       try {
         final result = await ref
@@ -52,9 +93,6 @@ class UserService extends _$UserService {
             .readKey(BatchReadKey(BatchReadKind.user, this.userId));
         userDto = result.user;
       } catch (_) {
-        // Keep profile hydration available while an older server is being
-        // upgraded or when a batch item is temporarily unavailable. The
-        // fallback is only used after the coalesced request fails.
         if (!isCurrent()) return;
         userDto = await userApi.getUser(this.userId);
       }
@@ -80,7 +118,6 @@ class UserService extends _$UserService {
     final operationRef = ref;
     final isCurrent = accountOperation(ref);
     final images = ref.read(userImageRepoProvider);
-    final smallImages = ref.read(userImageSmallRepoProvider);
     try {
       final userApi = ref.watch(userApiProvider);
       final result = await userApi.updateUser(
@@ -115,8 +152,16 @@ class UserService extends _$UserService {
             imageUrl: result.profileImage,
           );
           if (!operationRef.mounted || !isCurrent()) return null;
-          images.overrideUrl(this.userId, result.profileImage!, true);
-          smallImages.overrideUrl(this.userId, result.profileImageSmall!, true);
+          unawaited(
+            images
+                .overrideUrl(this.userId, result.profileImage!, true)
+                .then<void>(
+                  (_) {},
+                  onError: (Object error, StackTrace stack) {
+                    reportFailure(FailureSite.profileImages, error, stack);
+                  },
+                ),
+          );
         }
       }
       return null;
@@ -155,7 +200,8 @@ Future<SeasonEntity?> userByIdBestSeason(Ref ref, String userId) async {
 }
 
 @riverpod
-Future<UserEntity?> currentUser(Ref ref) async {
+FutureOr<UserEntity?> currentUser(Ref ref) {
+  if (!ref.watch(accountSessionProvider).isActive) return null;
   final userId = ref.watch(userIdProvider);
-  return ref.watch(userServiceProvider(userId)).value;
+  return ref.watch(userServiceProvider(userId)).asData?.value;
 }

@@ -44,37 +44,37 @@ class RemoteRoundImage extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.grey.withValues(alpha: 0.4),
-            ),
-          ),
-          ClipOval(
-            child: RemoteImage(
-              image: image,
-              policy: progressive
-                  ? RemoteImagePolicy.previewThenFull
-                  : RemoteImagePolicy.thumbnail,
-              placeholder: fallback,
-              errorWidget: fallback,
-            ),
-          ),
-          if (isDark)
-            IgnorePointer(
-              child: DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.72,
-                    ),
-                    width: 1,
-                  ),
+                  color: Colors.grey.withValues(alpha: 0.4),
                 ),
               ),
-            ),
-          if (child != null) child!,
+              ClipOval(
+                child: RemoteImage(
+                  image: image,
+                  policy: progressive
+                      ? RemoteImagePolicy.previewThenFull
+                      : RemoteImagePolicy.thumbnail,
+                  placeholder: fallback,
+                  errorWidget: fallback,
+                ),
+              ),
+              if (isDark)
+                IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.72,
+                        ),
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              ?child,
             ],
           ),
         );

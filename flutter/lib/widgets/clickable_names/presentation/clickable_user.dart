@@ -1,7 +1,7 @@
 import 'package:buff_lisa/data/service/global_data_service.dart';
+import 'package:buff_lisa/features/profile/presentation/open_profile.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:buff_lisa/features/profile/presentation/open_profile.dart';
 
 class ClickableUser extends ConsumerWidget {
   final String userId;

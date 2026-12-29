@@ -239,7 +239,7 @@ void main() {
     addTearDown(paging.dispose);
     paging.value = PagingState(
       pages: [List.generate(30, (index) => index)],
-      keys: [0],
+      keys: const [0],
       hasNextPage: false,
     );
     await tester.pumpWidget(

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/image_entity.dart';
 import 'package:buff_lisa/data/repository/image_repository.dart';
+import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:openapi/api.dart';
@@ -13,22 +14,18 @@ import 'package:openapi/api.dart';
 @JS('document.body.setAttribute')
 external void setProbeAttribute(String name, String value);
 
-// Browser-only entry point: real HTTP, browser database, and image decoding.
-// The runner provides loopback API/storage fixtures and blocks external traffic.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   var database = AppDatabase();
   final client = ApiClient(basePath: Uri.base.origin);
-  final groups = GroupsApi(client);
-  final users = UsersApi(client);
-  final pins = PinsApi(client);
-  final endpoints = <ImageType, Future<String?> Function(String)>{
-    ImageType.pin: pins.getPinImage,
-    ImageType.user: users.getUserProfileImage,
-    ImageType.userSmall: users.getUserProfileImageSmall,
-    ImageType.group: groups.getGroupProfileImage,
-    ImageType.groupSmall: groups.getGroupProfileImageSmall,
-    ImageType.groupPin: groups.getGroupPinImage,
+  final batchReads = BatchReadCoalescer(
+    read: BatchReadApiTransport(BatchApi(client)).call,
+  );
+  const kinds = {
+    ImageType.pin: BatchReadKind.pinImage,
+    ImageType.user: BatchReadKind.userImage,
+    ImageType.group: BatchReadKind.groupImage,
+    ImageType.groupSmall: BatchReadKind.groupImageSmall,
   };
   final mode = Uri.base.queryParameters['mode'] ?? 'fresh';
   var result = 'passed';
@@ -68,17 +65,24 @@ Future<void> main() async {
         'ALTER TABLE pin_entities DROP COLUMN is_gone',
       );
       await database.customStatement(
+        'ALTER TABLE pin_entities DROP COLUMN title',
+      );
+      await database.customStatement(
+        'ALTER TABLE user_entities DROP COLUMN selected_batch_color',
+      );
+      await database.customStatement(
         'ALTER TABLE group_entities DROP COLUMN pin_style',
       );
       await database.customStatement('PRAGMA user_version = 1');
       await database.close();
       database = AppDatabase();
     }
-    for (final entry in endpoints.entries) {
+    for (final entry in kinds.entries) {
       final repo = ImageRepository(
         db: database,
         type: entry.key,
-        getImageUrl: entry.value,
+        getImageUrl: (id) async =>
+            (await batchReads.readKey(BatchReadKey(entry.value, id))).imageUrl,
       );
       await repo.ready;
       if (mode == 'retained-empty') {
@@ -117,7 +121,6 @@ Future<void> main() async {
         debugPrint('IMAGE PROBE: ${entry.key.name} passed');
       } finally {
         await subscription.cancel();
-        // Drain pruning scheduled by watcher cancellation before closing the DB.
         await repo.deleteOldestItems();
       }
     }
@@ -125,6 +128,7 @@ Future<void> main() async {
     debugPrint('IMAGE PROBE FAILED: $e\n$stack');
     result = 'failed: $e';
   } finally {
+    batchReads.dispose();
     client.client.close();
     await database.close();
   }

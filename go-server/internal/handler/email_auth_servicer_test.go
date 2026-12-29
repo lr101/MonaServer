@@ -54,8 +54,6 @@ func TestPublicAuthServicerMapsRequestExchangeAndRecovery(t *testing.T) {
 		t.Fatalf("request body = %#v, want generic accepted", requestResponse.Body)
 	}
 
-	// Obtain a token through the service boundary to exercise the handler's
-	// response conversion without exposing it from the public request body.
 	issued, err := login.RequestEmailLink(ctx, service.EmailLoginRequest{Email: email, ClientIP: "192.0.2.100"})
 	if err != nil || issued.Action == nil {
 		t.Fatalf("issue test token = %#v, err=%v", issued, err)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -212,7 +211,7 @@ func TestRegisterTypedHandlerDecodesPayloadAndCompletesLease(t *testing.T) {
 	}
 
 	job := testJob(emailPayload{To: "person@example.test"}, 1, 3)
-	if err := w.process(context.Background(), job); err != nil {
+	if err := w.Process(context.Background(), job); err != nil {
 		t.Fatalf("process job: %v", err)
 	}
 	if got != "person@example.test" {
@@ -240,7 +239,7 @@ func TestTransientHandlerResultUsesExponentialBackoffAndStopsAtAttemptLimit(t *t
 	}
 
 	first := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
-	if err := w.process(context.Background(), first); err != nil {
+	if err := w.Process(context.Background(), first); err != nil {
 		t.Fatalf("first process: %v", err)
 	}
 	if len(store.released) != 1 || !store.released[0].availableAt.Equal(now.Add(2*time.Second)) {
@@ -249,7 +248,7 @@ func TestTransientHandlerResultUsesExponentialBackoffAndStopsAtAttemptLimit(t *t
 
 	second := first
 	second.AttemptCount = 2
-	if err := w.process(context.Background(), second); err != nil {
+	if err := w.Process(context.Background(), second); err != nil {
 		t.Fatalf("second process: %v", err)
 	}
 	if len(store.released) != 2 || !store.released[1].availableAt.Equal(now.Add(4*time.Second)) {
@@ -258,7 +257,7 @@ func TestTransientHandlerResultUsesExponentialBackoffAndStopsAtAttemptLimit(t *t
 
 	third := first
 	third.AttemptCount = 3
-	if err := w.process(context.Background(), third); err != nil {
+	if err := w.Process(context.Background(), third); err != nil {
 		t.Fatalf("final process: %v", err)
 	}
 	if len(store.finished) != 1 || store.finished[0].status != StatusFailed {
@@ -281,7 +280,7 @@ func TestWorkerCancellationReleasesInFlightLease(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
 	done := make(chan error, 1)
-	go func() { done <- w.process(ctx, job) }()
+	go func() { done <- w.Process(ctx, job) }()
 	<-started
 	cancel()
 	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
@@ -307,7 +306,7 @@ func TestProcessHeartbeatsLeaseDuringLongHandler(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	job := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
 	done := make(chan error, 1)
-	go func() { done <- w.process(ctx, job) }()
+	go func() { done <- w.Process(ctx, job) }()
 	<-started
 	deadline := time.After(250 * time.Millisecond)
 	for {
@@ -351,7 +350,7 @@ func TestProcessFencesHandlerWhenLeaseHeartbeatFails(t *testing.T) {
 
 	job := testJob(map[string]string{"to": "person@example.test"}, 1, 3)
 	done := make(chan error, 1)
-	go func() { done <- w.process(context.Background(), job) }()
+	go func() { done <- w.Process(context.Background(), job) }()
 	<-started
 	select {
 	case <-cancelled:
@@ -381,7 +380,7 @@ func TestCancelledProcessUsesIndependentCleanupContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- w.process(ctx, testJob(map[string]string{"to": "person@example.test"}, 1, 3)) }()
+	go func() { done <- w.Process(ctx, testJob(map[string]string{"to": "person@example.test"}, 1, 3)) }()
 	<-started
 	cancel()
 	if err := <-done; err != nil {
@@ -612,13 +611,12 @@ func TestShutdownWaitsForHandlerBeforeReturning(t *testing.T) {
 }
 
 type fakeEnqueueStore struct {
-	mu       sync.Mutex
-	jobs     map[uuid.UUID]db.DurableJob
-	outboxes map[uuid.UUID]db.OutboxEvent
+	mu   sync.Mutex
+	jobs map[uuid.UUID]db.DurableJob
 }
 
 func newFakeEnqueueStore() *fakeEnqueueStore {
-	return &fakeEnqueueStore{jobs: make(map[uuid.UUID]db.DurableJob), outboxes: make(map[uuid.UUID]db.OutboxEvent)}
+	return &fakeEnqueueStore{jobs: make(map[uuid.UUID]db.DurableJob)}
 }
 
 func (f *fakeEnqueueStore) CreateDurableJob(_ context.Context, p db.DurableJobParams) error {
@@ -629,7 +627,7 @@ func (f *fakeEnqueueStore) CreateDurableJob(_ context.Context, p db.DurableJobPa
 			return nil
 		}
 	}
-	f.jobs[p.ID] = db.DurableJob{ID: p.ID, Kind: p.Kind, IdempotencyKey: p.IdempotencyKey, Payload: append([]byte(nil), p.Payload...), Priority: p.Priority, AvailableAt: p.AvailableAt, MaxAttempts: p.MaxAttempts, Status: StatusPending}
+	f.jobs[p.ID] = db.DurableJob{ID: p.ID, Kind: p.Kind, IdempotencyKey: p.IdempotencyKey, Payload: append([]byte(nil), p.Payload...), Priority: p.Priority, AvailableAt: p.AvailableAt, MaxAttempts: p.MaxAttempts, Status: "pending"}
 	return nil
 }
 
@@ -653,18 +651,6 @@ func (f *fakeEnqueueStore) GetDurableJobByIdempotencyKey(_ context.Context, kind
 		}
 	}
 	return nil, nil
-}
-
-func (f *fakeEnqueueStore) CreateOutboxEvent(_ context.Context, p db.OutboxEventParams) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, existing := range f.outboxes {
-		if existing.IdempotencyKey == p.IdempotencyKey {
-			return nil
-		}
-	}
-	f.outboxes[p.ID] = db.OutboxEvent{ID: p.ID, Topic: p.Topic, AggregateID: p.AggregateID, IdempotencyKey: p.IdempotencyKey, Payload: append([]byte(nil), p.Payload...), AvailableAt: p.AvailableAt, Status: "pending"}
-	return nil
 }
 
 func TestEnqueueDurableJobIsIdempotentAndRejectsPayloadConflicts(t *testing.T) {
@@ -712,42 +698,5 @@ func TestNewWorkerAppliesDefaultJitterAndSupportsDeterministicOverride(t *testin
 	deterministicWorker := NewWorker(&fakeJobStore{}, Config{WorkerID: "worker-b", DisableJitter: true})
 	if deterministicWorker.cfg.Jitter != 0 {
 		t.Fatalf("deterministic jitter = %v, want zero", deterministicWorker.cfg.Jitter)
-	}
-}
-
-func TestSafeErrorReturnsOnlyAllowlistedDiagnostics(t *testing.T) {
-	secret := "opaque-token-value"
-	for _, tc := range []struct {
-		name string
-		err  error
-		want string
-	}{
-		{name: "timeout", err: errors.New("smtp timeout token=" + secret), want: "timeout"},
-		{name: "database conflict", err: errors.New("serialization failure password=hunter2"), want: "database_conflict"},
-		{name: "unknown", err: errors.New("provider returned secret=" + secret), want: "worker_error"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got := safeError(tc.err)
-			if got != tc.want {
-				t.Fatalf("safe error = %q, want %q", got, tc.want)
-			}
-			if len(got) > 64 || strings.Contains(got, secret) {
-				t.Fatalf("safe error exposed unbounded/secret text: %q", got)
-			}
-		})
-	}
-}
-
-func TestEnqueueOutboxUsesCallerOwnedStoreAndDeduplicates(t *testing.T) {
-	store := newFakeEnqueueStore()
-	req := OutboxRequest{ID: uuid.New(), Topic: "account.recovery", IdempotencyKey: "outbox-1", Payload: json.RawMessage(`{"account":"id"}`), AvailableAt: time.Unix(200, 0)}
-	if err := EnqueueOutboxEvent(context.Background(), store, req); err != nil {
-		t.Fatalf("first outbox enqueue: %v", err)
-	}
-	if err := EnqueueOutboxEvent(context.Background(), store, req); err != nil {
-		t.Fatalf("duplicate outbox enqueue: %v", err)
-	}
-	if len(store.outboxes) != 1 {
-		t.Fatalf("outbox rows = %d, want one idempotent row", len(store.outboxes))
 	}
 }

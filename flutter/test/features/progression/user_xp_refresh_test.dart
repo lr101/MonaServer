@@ -155,7 +155,6 @@ void main() {
     () async {
       final fixture = await _Fixture.create(_Mutation.pin, pauseMutation: true);
       addTearDown(fixture.dispose);
-      // The fixture server has no group pin endpoint, so every refresh fails.
       fixture.keep(
         fixture.container.listen(
           pinGroupServiceProvider('group-id'),
@@ -179,9 +178,12 @@ void main() {
       );
       final deadline = DateTime.now().add(const Duration(seconds: 2));
       while (DateTime.now().isBefore(deadline) &&
-          !fixture.container
-              .read(pinGroupLocalPinsProvider('group-id'))
-              .any((pin) => pin.pinId == 'draft-pin')) {
+          (!fixture.container
+                  .read(pinGroupLocalPinsProvider('group-id'))
+                  .any((pin) => pin.pinId == 'draft-pin') ||
+              !fixture.container
+                  .read(pinGroupServiceProvider('group-id'))
+                  .hasError)) {
         await Future<void>.delayed(const Duration(milliseconds: 5));
       }
 
@@ -329,8 +331,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // Let Drift's query streams finish their zero-delay cancellation after
-    // the approval route unmounts.
     await tester.pump(const Duration(milliseconds: 1));
     expect(find.text('Root screen'), findsOneWidget);
     expect(find.text('Upload'), findsNothing);
@@ -340,8 +340,6 @@ void main() {
       reason: 'the pending upload remains durable after navigation',
     );
 
-    // The HTTP request remains unresolved, proving that navigation only waits
-    // for the local save and not for the server.
     fixture.completeMutationSuccess();
     await tester.runAsync(
       () =>
@@ -597,8 +595,7 @@ class _Fixture {
     if (action == _Mutation.achievement) {
       await container.read(achievementsProvider.future);
     }
-    // Keep providers used by mutations alive as a visible page would.
-    _subscriptions.addAll([groups, xp, if (achievements != null) achievements]);
+    _subscriptions.addAll([groups, xp, ?achievements]);
   }
 
   Future<void> waitForPinUpload() async {
@@ -620,7 +617,7 @@ class _Fixture {
       if (row?.lastError != null) return row;
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
-    return database.select(database.pendingPinCreates).getSingleOrNull();
+    return await database.select(database.pendingPinCreates).getSingleOrNull();
   }
 
   final _subscriptions = <ProviderSubscription<dynamic>>[];
@@ -638,14 +635,12 @@ class _Fixture {
       container
           .read(userGroupServiceProvider.notifier)
           .createGroup(
-            CreateGroupDto(
-              description: '',
-              name: 'New group',
-              profileImage: '',
-              visibility: 0,
-              groupAdmin: 'alice',
-              userId: 'alice',
-            ),
+            name: 'New group',
+            description: '',
+            link: null,
+            profileImage: Uint8List(0),
+            visibility: 0,
+            groupAdmin: 'alice',
           ),
     _Mutation.achievement =>
       container.read(achievementsProvider.notifier).claimAchievement(3),
@@ -707,7 +702,7 @@ class _Fixture {
       if (!mutationRequestStarted.isCompleted) {
         mutationRequestStarted.complete();
       }
-      if (pauseMutation) return mutationResponse.future;
+      if (pauseMutation) return await mutationResponse.future;
       return _mutationResponse(mutationStatus);
     }
     return http.Response('Not found', 404);

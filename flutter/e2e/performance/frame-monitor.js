@@ -1,4 +1,4 @@
-// Serialized by Playwright: keep this function free of module dependencies.
+// External: Playwright serializes this function, so it cannot use imports.
 export function startFrameMonitor() {
   const gaps = [];
   let previous;

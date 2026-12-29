@@ -63,7 +63,7 @@ final class UserXpProvider
   }
 }
 
-String _$userXpHash() => r'e70caf000563e2bfac10a566c4720b8acc36c86a';
+String _$userXpHash() => r'902680ba3cacbaaa0138e3e083d4b2481885e6ef';
 
 final class UserXpFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<UserXpDto?>, String> {

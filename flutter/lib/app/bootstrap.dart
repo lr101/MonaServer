@@ -1,33 +1,39 @@
 import 'package:buff_lisa/app/app_configuration.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Gates all platform/storage work on valid configuration and completed restore.
-/// Dependencies are supplied by the composition root, so startup can be tested
-/// without invoking plugins or contacting the configured backend.
 Future<Widget> bootstrapApplication<T>({
   required Future<Map<String, String>> Function() loadConfiguration,
   required Future<Widget> Function(AppConfiguration) initialize,
   Future<Widget> Function(AppConfiguration, T?)? initializeWithLaunchData,
   Future<T?> Function()? captureLaunchData,
-  String apiHostOverride = '',
+  required String apiHostOverride,
 }) async {
-  T? launchData;
-  try {
-    if (captureLaunchData != null) launchData = await captureLaunchData();
-  } catch (_) {
-    // Capture failure must not prevent the existing password-login startup.
+  Future<T?> captureLaunch() async {
+    if (captureLaunchData == null) return null;
+    try {
+      return await captureLaunchData();
+    } catch (error, stack) {
+      reportFailure(FailureSite.launchLink, error, stack);
+      return null;
+    }
   }
+
+  final launchFuture = captureLaunch();
   try {
+    final configFuture = loadConfiguration();
+    final env = await configFuture;
+    final launchData = await launchFuture;
     final configuration = AppConfiguration.fromEnvironment(
-      await loadConfiguration(),
+      env,
       apiHostOverride: apiHostOverride,
     );
     if (initializeWithLaunchData != null) {
       return await initializeWithLaunchData(configuration, launchData);
     }
     return await initialize(configuration);
-  } catch (_) {
-    // Exception messages from storage/plugins may include credentials or data.
+  } catch (error, stack) {
+    reportFailure(FailureSite.startup, error, stack);
     return const MaterialApp(
       home: Scaffold(
         body: SafeArea(

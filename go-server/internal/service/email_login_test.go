@@ -214,8 +214,7 @@ func TestAdminIssuedLoginLinkQueuesToVerifiedEmailAndAudits(t *testing.T) {
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := pair.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ByAdmin: true})
 	if err != nil || issued == nil || !issued.Issued || len(enqueuer.requests) != 1 || enqueuer.requests[0].To != email {
 		t.Fatalf("admin link issue failed: issued=%t deliveries=%d err=%v", issued != nil && issued.Issued, len(enqueuer.requests), err)
 	}
@@ -225,7 +224,7 @@ func TestAdminIssuedLoginLinkQueuesToVerifiedEmailAndAudits(t *testing.T) {
 	}
 	found := false
 	for _, event := range events {
-		if event.Action == "admin_login_link_queued" && event.ActorID != nil && *event.ActorID == actorID {
+		if event.Action == "admin_login_link_queued" && event.ActorID == nil && event.TargetAccountID != nil && *event.TargetAccountID == pair.UserID {
 			found = true
 		}
 	}
@@ -252,8 +251,7 @@ func TestAdminIssuedLoginLinkQueuesForUnverifiedEmailAndRedeems(t *testing.T) {
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := pair.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ByAdmin: true})
 	if err != nil || issued == nil || !issued.Issued || len(enqueuer.requests) != 1 || enqueuer.requests[0].To != email {
 		t.Fatalf("admin link issue for unverified email failed: issued=%t deliveries=%d err=%v", issued != nil && issued.Issued, len(enqueuer.requests), err)
 	}
@@ -286,8 +284,7 @@ func TestAdminIssuedLoginLinkRejectsPendingSignup(t *testing.T) {
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := pair.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: pair.UserID, ByAdmin: true})
 	if !errors.Is(err, ErrInvalidEmailLink) || issued != nil || len(enqueuer.requests) != 0 {
 		t.Fatalf("pending-signup admin link issue = %#v, deliveries=%d, err=%v", issued, len(enqueuer.requests), err)
 	}
@@ -318,8 +315,7 @@ func TestAdminIssuedLoginLinkRejectsUnverifiedEmailOwnedByAnotherAccount(t *test
 	}
 	enqueuer := &recordingLoginLinkEnqueuer{}
 	login := NewEmailLogin(q, auth.Security(), authTokenHelper(auth), EmailLoginConfig{HMACKeyID: "test-v1", HMACKey: uniqueQuotaKey()}, enqueuer)
-	actorID := owner.UserID
-	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: duplicate.UserID, ActorID: &actorID})
+	issued, err := login.IssueLoginLink(ctx, LoginLinkIssueRequest{AccountID: duplicate.UserID, ByAdmin: true})
 	if !errors.Is(err, ErrInvalidEmailLink) || issued != nil || len(enqueuer.requests) != 0 {
 		t.Fatalf("duplicate unverified email issue = %#v, deliveries=%d, err=%v", issued, len(enqueuer.requests), err)
 	}
@@ -408,8 +404,6 @@ func TestEmailLoginExchangeRejectsExpiredAndWrongPurposeTokens(t *testing.T) {
 		t.Fatalf("expired exchange error = %v, want generic 400", err)
 	}
 
-	// A valid hash with a different purpose must be indistinguishable from an
-	// unknown token at the public exchange boundary.
 	wrongRaw := "wrong-purpose-token"
 	wrongHash := sha256.Sum256([]byte(wrongRaw))
 	state, err := q.GetUserSecurityState(ctx, issued.AccountID)
@@ -673,7 +667,7 @@ func TestValidatedDeliveryAttemptStoreClassifiesExpiredPayloadForDispatcher(t *t
 	assertClassifiedDeliveryPayloadError(t, err, "delivery_payload_expired", ErrDeliveryPayloadExpired)
 
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return now })
 	result := dispatcher.handleEmail(ctx, jobs.Job{}, DeliveryJobPayload{AttemptID: attemptID})
 	if result.Status != jobs.StatusFailed || result.ErrorCode != "delivery_payload_expired" {
 		t.Fatalf("expired dispatcher result = %#v, want terminal classified failure", result)
@@ -702,7 +696,7 @@ func TestValidatedDeliveryAttemptStoreClassifiesMissingKeyForDispatcher(t *testi
 	assertClassifiedDeliveryPayloadError(t, err, "delivery_key_unavailable", ErrDeliveryKeyUnavailable)
 
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
-	dispatcher := NewDeliveryDispatcher(store, missingKeyRing, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, missingKeyRing, NewEmailDelivery(provider), func() time.Time { return now })
 	result := dispatcher.handleEmail(ctx, jobs.Job{}, DeliveryJobPayload{AttemptID: attemptID})
 	if result.Status != jobs.StatusFailed || result.ErrorCode != "delivery_key_unavailable" {
 		t.Fatalf("missing-key dispatcher result = %#v, want terminal classified failure", result)
@@ -727,7 +721,7 @@ func TestValidatedDeliveryAttemptStoreClassifiesCorruptPayloadForDispatcher(t *t
 	assertClassifiedDeliveryPayloadError(t, err, "delivery_payload_invalid", ErrInvalidDeliveryPayload)
 
 	provider := &fakeEmailProvider{result: ProviderResult{Outcome: ProviderAccepted}}
-	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), nil, func() time.Time { return now })
+	dispatcher := NewDeliveryDispatcher(store, ring, NewEmailDelivery(provider), func() time.Time { return now })
 	result := dispatcher.handleEmail(ctx, jobs.Job{}, DeliveryJobPayload{AttemptID: attemptID})
 	if result.Status != jobs.StatusFailed || result.ErrorCode != "delivery_payload_invalid" {
 		t.Fatalf("corrupt dispatcher result = %#v, want terminal classified failure", result)
@@ -953,6 +947,4 @@ func TestEmailLoginExchangeRollsBackConsumptionWhenRefreshInsertionFails(t *test
 	}
 }
 
-// authTokenHelper keeps the test coupled to the same helper used by Auth
-// without requiring any production accessor on Auth.
 func authTokenHelper(_ *Auth) *token.Helper { return token.NewHelper("test-secret", time.Minute) }

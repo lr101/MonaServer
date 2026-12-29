@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 import { cpus, hostname } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { startTrace, finishTrace } from '../performance/trace-capture';
 import { dataPath } from '../test-data-path.js';
 import { startFrameMonitor, summarizeFrames } from '../performance/frame-monitor.js';
+import { test } from '../local-test.js';
 
 declare global {
   interface Window {
@@ -57,11 +58,9 @@ test('repeated navigation and feed scrolling stay within the frame-stall budget'
   await page.mouse.wheel(0, 400);
   await page.waitForTimeout(600);
   await page.mouse.wheel(0, -400);
-  // Never benchmark an empty feed or a login/loading screen.
   await expect(page.getByRole('button', { name: /^Show map(?:\s|$)/ }).first()).toBeVisible({ timeout: 60_000 });
 
   const session = await page.context().newCDPSession(page);
-  // Fixed stress level, not a claim to emulate a particular phone.
   await session.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const destinations = ['Groups', 'Map', 'Profile', 'Feed'];
   const results: { phase: string; gapsMs: number[]; summary: ReturnType<typeof summarizeFrames> }[] = [];
@@ -73,8 +72,6 @@ test('repeated navigation and feed scrolling stay within the frame-stall budget'
       name === 'Map' ? 'My location' : name === 'Profile' ? 'Settings' : /^Show map(?:\s|$)/;
     await expect(page.getByRole('button', { name: ready, exact: typeof ready === 'string' }).first()).toBeVisible();
   }
-  // One unmeasured pass pays initial compilation/loading costs. Subsequent
-  // eviction/recreation is intentionally part of the measured workload.
   for (const name of destinations) {
     await navigate(name);
     await page.waitForTimeout(600);

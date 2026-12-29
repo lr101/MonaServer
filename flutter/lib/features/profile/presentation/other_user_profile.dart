@@ -11,8 +11,8 @@ import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_sca
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class OtherUserProfile extends ConsumerWidget {
   const OtherUserProfile({super.key, required this.userId});
@@ -120,9 +120,7 @@ class OtherUserProfile extends ConsumerWidget {
           children: [
             ImageGrid(
               pinProvider: profileGridEntriesProvider(userId),
-              onRefresh: () => ref
-                  .read(photoLibraryProvider)
-                  .refreshGallery(PhotoScope(userId: userId)),
+              scope: PhotoScope(userId: userId),
             ),
             OtherUserAchievementsTab(userId: userId),
           ],
@@ -141,11 +139,8 @@ class OtherUserProfile extends ConsumerWidget {
         Consumer(
           builder: (context, ref, _) {
             final sticks = ref.watch(
-              profileGridEntriesProvider(userId).select(
-                (pins) => pins.hasValue
-                    ? countUniqueContributedSticks(pins.value!)
-                    : null,
-              ),
+              galleryStatusProvider(PhotoScope(userId: userId))
+                  .select((gallery) => gallery.value?.pinCount),
             );
             return _statItem(
               context,
@@ -158,9 +153,8 @@ class OtherUserProfile extends ConsumerWidget {
         Consumer(
           builder: (context, ref, _) {
             final likeCount = ref.watch(
-              userLikeServiceProvider(
-                userId,
-              ).select((value) => value.value?.likeCount),
+              userLikeServiceProvider(userId)
+                  .select((value) => value.value?.likeCount),
             );
             return _statItem(
               context,

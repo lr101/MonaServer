@@ -1,7 +1,6 @@
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A centered, bounded group carousel with a fixed shutter target.
 class CameraGroupSelector extends StatelessWidget {
   const CameraGroupSelector({
     required this.controller,

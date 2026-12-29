@@ -219,13 +219,7 @@ enum Achievement {
     Colors.deepPurple,
   );
 
-  const Achievement(
-    this.id,
-    this.name,
-    this.description,
-    this.imagePath,
-    this.color,
-  );
+  Achievement(this.id, this.name, this.description, this.imagePath, this.color);
 
   final int id;
   final String name;

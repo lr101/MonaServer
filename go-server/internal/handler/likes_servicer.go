@@ -10,7 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// LikesServicer implements genserver.LikesAPIServicer.
 type LikesServicer struct {
 	like  *service.Like
 	guard *service.Guard
@@ -66,7 +65,7 @@ func (s *LikesServicer) CreateOrUpdateLike(ctx context.Context, pinID string, dt
 	if ok2, _ := s.guard.IsPinPublicOrMember(ctx, parentID, uid); !ok2 {
 		return genserver.Response(http.StatusForbidden, nil), nil
 	}
-	result, err := s.like.CreateOrUpdate(ctx, pid, service.CreateLikeInput{
+	result, err := s.like.CreateOrUpdateWithParent(ctx, pid, parentID, service.CreateLikeInput{
 		UserID: uid,
 		Like:   dto.Like,
 	})

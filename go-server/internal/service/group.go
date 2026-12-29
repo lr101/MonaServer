@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,10 +16,8 @@ import (
 	"github.com/lrprojects/monaserver/internal/image"
 )
 
-// XP awarded for creating a group — mirrors XpType.CREATE_GROUP_XP.
 const CreateGroupXP = 10
 
-// Group service — mirrors GroupServiceImpl.
 type Group struct {
 	q    *db.Queries
 	obj  groupObjectStore
@@ -40,7 +39,6 @@ func NewGroup(q *db.Queries, obj *Object, user *User) *Group {
 	return group
 }
 
-// GroupDTO is the shape returned by group endpoints.
 type GroupDTO struct {
 	ID           uuid.UUID      `json:"id"`
 	Name         string         `json:"name"`
@@ -97,7 +95,6 @@ func (s *Group) toDTO(ctx context.Context, g *db.Group, withImages bool) (*Group
 	return out, nil
 }
 
-// CreateGroupInput mirrors CreateGroupDto.
 type CreateGroupInput struct {
 	Name         string    `json:"name"`
 	Description  *string   `json:"description,omitempty"`
@@ -138,7 +135,7 @@ func (s *Group) Create(ctx context.Context, in CreateGroupInput) (*GroupDTO, err
 		if err := q.AddMember(ctx, gid, in.GroupAdmin); err != nil {
 			return err
 		}
-		if err := s.storeGroupImages(ctx, gid, images); err != nil {
+		if err := s.storeNewGroupImages(ctx, gid, images); err != nil {
 			return err
 		}
 		return q.AddUserXp(ctx, in.GroupAdmin, CreateGroupXP)
@@ -162,19 +159,44 @@ func prepareGroupImages(raw []byte) (*preparedGroupImages, error) {
 	if len(raw) == 0 {
 		return nil, nil
 	}
-	pin, err := image.ComposePin(raw)
-	if err != nil {
-		return nil, apperrors.ErrBadRequest
-	}
-	large, err := image.CompressProfileJPEG(raw, 500)
-	if err != nil {
-		return nil, apperrors.ErrBadRequest
-	}
-	small, err := image.CompressProfileJPEG(raw, 100)
+	pin, large, small, err := image.ProcessGroupImages(raw)
 	if err != nil {
 		return nil, apperrors.ErrBadRequest
 	}
 	return &preparedGroupImages{pin: pin, large: large, small: small}, nil
+}
+
+func (s *Group) storeNewGroupImages(ctx context.Context, id uuid.UUID, images *preparedGroupImages) error {
+	if images == nil || s.obj == nil {
+		return nil
+	}
+	writes := []groupObjectWrite{
+		{key: GroupPinKey(id), data: images.pin, contentType: "image/png"},
+		{key: GroupProfileKey(id, false), data: images.large, contentType: "image/jpeg"},
+		{key: GroupProfileKey(id, true), data: images.small, contentType: "image/jpeg"},
+	}
+	errs := make([]error, len(writes))
+	var wg sync.WaitGroup
+	wg.Add(len(writes))
+	for i, write := range writes {
+		go func(idx int, w groupObjectWrite) {
+			defer wg.Done()
+			errs[idx] = s.obj.Put(ctx, w.key, w.data, w.contentType)
+		}(i, write)
+	}
+	wg.Wait()
+	var firstErr error
+	for _, err := range errs {
+		if err != nil {
+			firstErr = err
+			break
+		}
+	}
+	if firstErr != nil {
+		backups := make([]groupObjectBackup, len(writes))
+		return errors.Join(firstErr, s.restoreGroupImages(ctx, writes, backups))
+	}
+	return nil
 }
 
 func (s *Group) storeGroupImages(ctx context.Context, id uuid.UUID, images *preparedGroupImages) error {
@@ -287,7 +309,6 @@ func (s *Group) GetAdminUsername(ctx context.Context, id uuid.UUID) (string, err
 	return s.q.GetGroupAdminUsername(ctx, id)
 }
 
-// UpdateGroupInput mirrors UpdateGroupDto.
 type UpdateGroupInput struct {
 	Name         *string    `json:"name,omitempty"`
 	Description  *string    `json:"description,omitempty"`
@@ -409,13 +430,33 @@ func (s *Group) Delete(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
-// GroupsSync mirrors GroupsSyncDto.
 type GroupsSync struct {
 	Groups  []*GroupDTO `json:"groups"`
 	Deleted []uuid.UUID `json:"deleted"`
 }
 
-// Search mirrors getGroupsByIds.
+func (s *Group) toDTOWithPreloaded(ctx context.Context, g *db.Group, memberCount int64, bestSeason *db.SeasonItem, withImages bool) *GroupDTO {
+	out := &GroupDTO{
+		ID: g.ID, Name: g.Name, Description: g.Description, Link: g.Link,
+		Visibility: g.Visibility, AdminID: g.AdminID, InviteUrl: g.InviteUrl,
+		PinStyle:     g.PinStyle,
+		CreationDate: g.CreationDate, UpdateDate: g.UpdateDate, Members: memberCount,
+		BestSeason: bestSeason,
+	}
+	if withImages && s.obj != nil {
+		if u, err := s.obj.PresignedGet(ctx, GroupProfileKey(g.ID, false)); err == nil && u != "" {
+			out.ProfileImage = &u
+		}
+		if u, err := s.obj.PresignedGet(ctx, GroupProfileKey(g.ID, true)); err == nil && u != "" {
+			out.ProfileSmall = &u
+		}
+		if u, err := s.obj.PresignedGet(ctx, GroupPinKey(g.ID)); err == nil && u != "" {
+			out.PinImage = &u
+		}
+	}
+	return out
+}
+
 func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, withUser *bool, withImages bool, page int32, size int32, updatedAfter *time.Time, ids ...uuid.UUID) (*GroupsSync, error) {
 	if (withUser != nil && userID == nil) || (withUser == nil && userID != nil) {
 		return nil, apperrors.ErrBadRequest
@@ -427,12 +468,37 @@ func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, w
 	if err != nil {
 		return nil, err
 	}
+	groupIDs := make([]uuid.UUID, len(groups))
+	for i := range groups {
+		groupIDs[i] = groups[i].ID
+	}
+	var (
+		memberCounts map[uuid.UUID]int64
+		bestSeasons  map[uuid.UUID]*db.SeasonItem
+		countErr     error
+		seasonErr    error
+		wg           sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		memberCounts, countErr = s.q.CountGroupMembersByGroupIDs(ctx, groupIDs)
+	}()
+	go func() {
+		defer wg.Done()
+		bestSeasons, seasonErr = s.q.GetBestGroupSeasonsByGroupIDs(ctx, groupIDs)
+	}()
+	wg.Wait()
+	if countErr != nil {
+		return nil, countErr
+	}
+	if seasonErr != nil {
+		return nil, seasonErr
+	}
 	out := make([]*GroupDTO, len(groups))
 	for i := range groups {
-		out[i], err = s.toDTO(ctx, &groups[i], withImages)
-		if err != nil {
-			return nil, err
-		}
+		g := &groups[i]
+		out[i] = s.toDTOWithPreloaded(ctx, g, memberCounts[g.ID], bestSeasons[g.ID], withImages)
 	}
 	var deleted []uuid.UUID
 	if updatedAfter != nil {
@@ -444,11 +510,25 @@ func (s *Group) Search(ctx context.Context, search *string, userID *uuid.UUID, w
 	return &GroupsSync{Groups: out, Deleted: deleted}, nil
 }
 
-// ProfileImageURL / PinImageURL return presigned URLs.
 func (s *Group) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
 	if _, err := s.Get(ctx, id); err != nil {
 		return nil, err
 	}
+	return s.ProfileImageURLDirect(ctx, id, small)
+}
+
+func (s *Group) PinImageURL(ctx context.Context, id uuid.UUID) (*string, error) {
+	if _, err := s.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	return s.PinImageURLDirect(ctx, id)
+}
+
+func (s *Group) VisibleGroupsByIDs(ctx context.Context, viewerID uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.q.GetVisibleGroupsByIDs(ctx, viewerID, ids)
+}
+
+func (s *Group) ProfileImageURLDirect(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
 	if s.obj == nil {
 		return nil, nil
 	}
@@ -459,10 +539,7 @@ func (s *Group) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (
 	return &u, nil
 }
 
-func (s *Group) PinImageURL(ctx context.Context, id uuid.UUID) (*string, error) {
-	if _, err := s.Get(ctx, id); err != nil {
-		return nil, err
-	}
+func (s *Group) PinImageURLDirect(ctx context.Context, id uuid.UUID) (*string, error) {
 	if s.obj == nil {
 		return nil, nil
 	}
@@ -472,8 +549,6 @@ func (s *Group) PinImageURL(ctx context.Context, id uuid.UUID) (*string, error) 
 	}
 	return &u, nil
 }
-
-// helpers
 
 func randomAlpha(n int) string {
 	b := make([]byte, n)

@@ -2,15 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#191919">
     <meta name="description" content="MonaServer administrator workspace">
     <title>MonaServer Admin</title>
-    <link rel="stylesheet" href="./src/styles.css">
   </head>
   <body>
-    <main id="app" class="app-shell" aria-live="polite">
-      <div class="loading">Loading admin session…</div>
-    </main>
-    <script type="module" src="./src/main.js"></script>
+    <div id="app"></div>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

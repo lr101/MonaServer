@@ -41,7 +41,7 @@ final class GroupOrderServiceProvider
   }
 }
 
-String _$groupOrderServiceHash() => r'2790ab3a56c80bb1f4c415e95c0d37481d115ba6';
+String _$groupOrderServiceHash() => r'f0fd5351929f975e73b8236789821015960fdaa5';
 
 abstract class _$GroupOrderService extends $Notifier<List<String>> {
   List<String> build();
@@ -60,47 +60,6 @@ abstract class _$GroupOrderService extends $Notifier<List<String>> {
     return element.handleCreate(ref, build);
   }
 }
-
-@ProviderFor(roundGroupId)
-final roundGroupIdProvider = RoundGroupIdProvider._();
-
-final class RoundGroupIdProvider
-    extends $FunctionalProvider<String, String, String>
-    with $Provider<String> {
-  RoundGroupIdProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'roundGroupIdProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$roundGroupIdHash();
-
-  @$internal
-  @override
-  $ProviderElement<String> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  String create(Ref ref) {
-    return roundGroupId(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(String value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<String>(value),
-    );
-  }
-}
-
-String _$roundGroupIdHash() => r'dd926cf843566b1db3f10083769172177a6cd74e';
 
 @ProviderFor(GroupActiveService)
 final groupActiveServiceProvider = GroupActiveServiceProvider._();
@@ -135,7 +94,7 @@ final class GroupActiveServiceProvider
 }
 
 String _$groupActiveServiceHash() =>
-    r'c0d5841b812c687a6e41987bfce5b341ebdc3476';
+    r'd9f474792fcc9544601ddd115a8cb20f4e784e47';
 
 abstract class _$GroupActiveService extends $Notifier<List<String>> {
   List<String> build();

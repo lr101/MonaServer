@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/camera/data/camera_state.dart';
 import 'package:buff_lisa/features/camera/presentation/camera_group_selector.dart';
@@ -13,7 +14,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mutex/mutex.dart';
@@ -27,7 +27,6 @@ class Camera extends ConsumerStatefulWidget {
     this.isActive = true,
   });
 
-  /// Kept for compatibility with older callers. It no longer changes the UI.
   @Deprecated('Photo updates now use the regular camera approval flow.')
   final bool pinPhotoMode;
   final bool isActive;
@@ -37,7 +36,6 @@ class Camera extends ConsumerStatefulWidget {
 }
 
 class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
-  // Keep these dimensions aligned with the compact row and the web app shell.
   static const double _compactPreviewWidthFraction = .4;
   static const double _compactPreviewPanelGap = 12;
   static const double _minimumPortraitPreviewHeight = 180;
@@ -175,7 +173,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = theme.brightness == Brightness.light;
-    final galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
+    const galleryLabel = kIsWeb ? 'Choose a photo' : 'Choose from gallery';
     final retryButton = onRetry == null
         ? null
         : SizedBox(
@@ -202,7 +200,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
           ? FilledButton.icon(
               onPressed: uploadFileImage,
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(galleryLabel),
+              label: const Text(galleryLabel),
             )
           : OutlinedButton.icon(
               onPressed: uploadFileImage,
@@ -211,7 +209,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                 side: BorderSide(color: colors.outline),
               ),
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: Text(galleryLabel),
+              label: const Text(galleryLabel),
             ),
     );
     return _cameraDiscoveryStatus(
@@ -474,11 +472,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                                 child: Center(
                                   child: Column(
                                     mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      controlRail,
-                                      if (groupSelector case final selector?)
-                                        selector,
-                                    ],
+                                    children: [controlRail, ?groupSelector],
                                   ),
                                 ),
                               ),
@@ -494,7 +488,7 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
                 Expanded(child: previewLayer),
                 const SizedBox(height: 12),
                 controlRail,
-                if (groupSelector case final selector?) selector,
+                ?groupSelector,
                 const SizedBox(height: 5),
               ],
             );
@@ -634,15 +628,16 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
   }
 
   void handleZoom(ScaleUpdateDetails scale, CameraState state) {
+    if (state.minZoom == state.maxZoom) return;
     if (scale.scale * basScaleFactor <= state.maxZoom &&
         scale.scale * basScaleFactor >= state.minZoom) {
       scaleFactor = basScaleFactor * scale.scale;
       unawaited(
         _zoomUpdates.update(scaleFactor).catchError((
           Object error,
-          StackTrace stackTrace,
+          StackTrace stack,
         ) {
-          debugPrint('Could not update camera zoom: $error');
+          reportFailure(FailureSite.cameraZoom, error, stack);
         }),
       );
     }
@@ -716,8 +711,8 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
       final image = await controller.takePicture();
       if (!mounted) return;
       await _handleImage(image, fromGallery: false);
-    } catch (e) {
-      if (kDebugMode) print(e);
+    } catch (error, stack) {
+      reportFailure(FailureSite.cameraCapture, error, stack);
     } finally {
       _m.release();
       if (mounted) {
@@ -731,39 +726,49 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
     var openedReview = false;
     try {
       if (controller != null && controller.value.isInitialized) {
-        await controller.pausePreview().catchError((_) {});
+        await controller.pausePreview().catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.cameraPreview, error, stack);
+        });
       }
       if (!mounted) return;
       final croppedImage = await CustomImagePicker.autoCrop(res: file);
       if (croppedImage == null) {
         if (controller != null && controller.value.isInitialized) {
-          await controller.resumePreview().catchError((_) {});
+          await controller.resumePreview().catchError((
+            Object error,
+            StackTrace stack,
+          ) {
+            reportFailure(FailureSite.cameraPreview, error, stack);
+          });
         }
         return;
       }
 
       LatLng? coords;
       if (fromGallery) {
-        try {
-          final exif = await Exif.fromPath(file.path);
-          final coord = await exif.getLatLong();
-          if (coord != null) coords = LatLng(coord.latitude, coord.longitude);
-        } catch (e) {
-          debugPrint("Exif error: $e");
+        if (!kIsWeb) {
+          try {
+            final exif = await Exif.fromPath(file.path);
+            final coord = await exif.getLatLong();
+            if (coord != null) coords = LatLng(coord.latitude, coord.longitude);
+          } catch (error, stack) {
+            reportFailure(FailureSite.photoLocation, error, stack);
+          }
         }
       } else {
         try {
           final position = await Geolocator.getCurrentPosition();
           coords = LatLng(position.latitude, position.longitude);
-        } catch (e) {
-          debugPrint("Location error: $e");
+        } catch (error, stack) {
+          reportFailure(FailureSite.photoLocation, error, stack);
         }
       }
 
       if (!mounted) return;
-      // Browser history can remove a pushed route without completing its
-      // Future. End capture when review opens; didChangeDependencies resumes
-      // the preview when the camera route becomes current again.
+      // External: browser history can remove a route without completing its Future.
       if (coords != null && !fromGallery) {
         unawaited(
           context.pushNamed<void>(
@@ -790,22 +795,23 @@ class _CameraState extends ConsumerState<Camera> with WidgetsBindingObserver {
         );
       }
       openedReview = true;
-    } catch (e) {
+    } catch (error, stack) {
       CustomErrorSnackBar.message(message: "Could not load or crop image");
-      debugPrint(e.toString());
+      reportFailure(FailureSite.cameraCapture, error, stack);
     } finally {
       if (!openedReview &&
           mounted &&
           controller != null &&
           controller.value.isInitialized) {
-        await controller.resumePreview().catchError((_) {});
+        await controller.resumePreview().catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.cameraPreview, error, stack);
+        });
       }
     }
   }
-}
-
-Future<XFile?> pickCameraImage({required BuildContext context}) {
-  return CustomImagePicker.pick(context: context, source: ImageSource.camera);
 }
 
 Widget cameraPreviewViewport(CameraController controller, {bool? isWeb}) {
@@ -824,17 +830,14 @@ Widget cameraPreviewViewport(CameraController controller, {bool? isWeb}) {
             Size(constraints.maxWidth, constraints.maxHeight),
           );
           if (frameSize == Size.zero) return const SizedBox.shrink();
-          // Browser video is already upright. Keep its orientation and crop
-          // both platforms to the same centered 3:4 frame used on capture.
+          // External: browsers deliver camera video already upright.
           final sourceAspectRatio = useWebPreview
               ? previewSize!.width / previewSize.height
               : cameraPreviewAspectRatio(
                   sensorAspectRatio: value.aspectRatio,
                   orientation: value.deviceOrientation,
                 );
-          // The browser video already uses object-fit: cover. Keep its
-          // platform view at the visible frame's actual size instead of
-          // scaling the HTML view with a FittedBox.
+          // External: camera_web renders its video with object-fit: cover.
           final preview = useWebPreview
               ? KeyedSubtree(
                   key: const ValueKey('camera-platform-preview'),

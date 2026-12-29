@@ -61,23 +61,11 @@ func (c *RankingAPIController) Routes() Routes {
 			"/api/v2/ranking/user",
 			c.UserRanking,
 		},
-		"SearchRanking": Route{
-			"SearchRanking",
-			strings.ToUpper("Get"),
-			"/api/v2/ranking/search",
-			c.SearchRanking,
-		},
 		"GetMapInfo": Route{
 			"GetMapInfo",
 			strings.ToUpper("Get"),
 			"/api/v2/map",
 			c.GetMapInfo,
-		},
-		"GetGeoJson": Route{
-			"GetGeoJson",
-			strings.ToUpper("Get"),
-			"/api/v2/map/geojson",
-			c.GetGeoJson,
 		},
 	}
 }
@@ -98,22 +86,10 @@ func (c *RankingAPIController) OrderedRoutes() []Route {
 			c.UserRanking,
 		},
 		Route{
-			"SearchRanking",
-			strings.ToUpper("Get"),
-			"/api/v2/ranking/search",
-			c.SearchRanking,
-		},
-		Route{
 			"GetMapInfo",
 			strings.ToUpper("Get"),
 			"/api/v2/map",
 			c.GetMapInfo,
-		},
-		Route{
-			"GetGeoJson",
-			strings.ToUpper("Get"),
-			"/api/v2/map/geojson",
-			c.GetGeoJson,
 		},
 	}
 }
@@ -308,60 +284,6 @@ func (c *RankingAPIController) UserRanking(w http.ResponseWriter, r *http.Reques
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
-// SearchRanking - Search for a location
-func (c *RankingAPIController) SearchRanking(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	var searchParam string
-	if query.Has("search") {
-		param := query.Get("search")
-
-		searchParam = param
-	} else {
-	}
-	var pageParam int32
-	if query.Has("page") {
-		param, err := parseNumericParameter[int32](
-			query.Get("page"),
-			WithParse[int32](parseInt32),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "page", Err: err}, nil)
-			return
-		}
-
-		pageParam = param
-	} else {
-	}
-	var sizeParam int32
-	if query.Has("size") {
-		param, err := parseNumericParameter[int32](
-			query.Get("size"),
-			WithParse[int32](parseInt32),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "size", Err: err}, nil)
-			return
-		}
-
-		sizeParam = param
-	} else {
-		var param int32 = 20
-		sizeParam = param
-	}
-	result, err := c.service.SearchRanking(r.Context(), searchParam, pageParam, sizeParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
 // GetMapInfo -
 func (c *RankingAPIController) GetMapInfo(w http.ResponseWriter, r *http.Request) {
 	query, err := parseQuery(r.URL.RawQuery)
@@ -402,44 +324,6 @@ func (c *RankingAPIController) GetMapInfo(w http.ResponseWriter, r *http.Request
 	} else {
 	}
 	result, err := c.service.GetMapInfo(r.Context(), latitudeParam, longitudeParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// GetGeoJson -
-func (c *RankingAPIController) GetGeoJson(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	var gid2Param string
-	if query.Has("gid2") {
-		param := query.Get("gid2")
-
-		gid2Param = param
-	} else {
-	}
-	var gid1Param string
-	if query.Has("gid1") {
-		param := query.Get("gid1")
-
-		gid1Param = param
-	} else {
-	}
-	var gid0Param string
-	if query.Has("gid0") {
-		param := query.Get("gid0")
-
-		gid0Param = param
-	} else {
-	}
-	result, err := c.service.GetGeoJson(r.Context(), gid0Param, gid1Param, gid2Param)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

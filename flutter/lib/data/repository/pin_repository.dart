@@ -8,7 +8,6 @@ import 'package:buff_lisa/util/core/cache_api.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
 import 'package:buff_lisa/util/core/fast_hash.dart';
 import 'package:drift/drift.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'pin_repository.g.dart';
@@ -123,7 +122,7 @@ class PinRepository extends CacheImpl<PinEntity> implements IPinRepository {
     final countExp = db.pinEntities.isarId.count();
     final query = db.selectOnly(db.pinEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override
@@ -165,12 +164,37 @@ class PinRepository extends CacheImpl<PinEntity> implements IPinRepository {
         .map((res) => res.map(_fromDb).toList());
   }
 
+  Stream<List<PinEntity>> getPinsByGroups(List<String> groupIds) {
+    if (groupIds.isEmpty) return Stream.value(const <PinEntity>[]);
+    return (db.select(db.pinEntities)
+          ..where((tbl) => tbl.groupId.isIn(groupIds)))
+        .watch()
+        .map((res) => res.map(_fromDb).toList());
+  }
+
   @override
   Stream<List<PinEntity>> getPinsByUser(String userId) {
     return (db.select(db.pinEntities)
           ..where((tbl) => tbl.creator.equals(userId)))
         .watch()
         .map((res) => res.map(_fromDb).toList());
+  }
+
+  Future<List<PinEntity>> getUnsyncedByCreator(String creator) async {
+    await ready;
+    final res = await (db.select(db.pinEntities)
+          ..where((tbl) => tbl.lastSynced.isNull() & tbl.creator.equals(creator)))
+        .get();
+    return res.map(_fromDb).toList();
+  }
+
+  Future<List<String>> getPinIdsByGroup(String groupId) async {
+    await ready;
+    final query = db.selectOnly(db.pinEntities)
+      ..addColumns([db.pinEntities.pinId])
+      ..where(db.pinEntities.groupId.equals(groupId));
+    final rows = await query.get();
+    return [for (final row in rows) row.read(db.pinEntities.pinId)!];
   }
 
   @override
@@ -454,7 +478,7 @@ class PinLikeRepository extends CacheImpl<PinLikeEntity>
     final countExp = db.pinLikeEntities.isarId.count();
     final query = db.selectOnly(db.pinLikeEntities)..addColumns([countExp]);
     final result = await query.getSingleOrNull();
-    return result?.read(countExp) ?? 0;
+    return await result?.read(countExp) ?? 0;
   }
 
   @override

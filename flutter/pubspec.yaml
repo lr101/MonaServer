@@ -18,11 +18,9 @@ dependencies:
   camera_web: ^0.3.6
   camera_platform_interface: ^2.12.0
   web: ^1.1.1
-  camera_avfoundation: ^0.11.1
   collection:
   crypto: ^3.0.7
   drift: ^2.34.3
-  drift_dev: ^2.34.5
   drift_flutter: ^0.3.1
   easy_localization:
   flutter:
@@ -30,16 +28,12 @@ dependencies:
   flutter_blurhash: ^0.9.1
   flutter_cache_manager:
   flutter_dotenv:
-  flutter_login:
   flutter_map:
   flutter_map_location_marker: ^10.3.0
-  flutter_map_marker_cluster:
   flutter_map_tile_caching:
-  flutter_native_splash:
   flutter_riverpod: ^3.4.2
   flutter_secure_storage: ^11.0.0
   fluttertoast: ^10.0.0
-  freezed_annotation:
   gal: ^3.0.1
   geocoding:
   geolocator: ^14.0.3
@@ -49,9 +43,6 @@ dependencies:
   in_app_review:
   in_app_update: ^5.0.0
   infinite_scroll_pagination: ^6.0.0
-  intl: ^0.20.3
-  json_annotation: ^4.9.0
-  json_serializable: ^6.14.1
   latlong2:
   like_button:
   mutex:
@@ -62,9 +53,7 @@ dependencies:
   path_provider:
   permission_handler:
   riverpod_annotation: ^4.0.6
-  riverpod_generator: ^4.0.8
   select_dialog:
-  sliding_up_panel:
   string_validator:
   transparent_image:
   url_launcher:
@@ -73,27 +62,23 @@ dependencies:
   shared_preferences: ^2.5.5
   firebase_messaging: ^17.0.1
   firebase_core: ^5.0.0
-  logger: 
   go_router: ^18.0.0
   image: ^4.8.0
-  sqlite3_flutter_libs: ^0.6.0+eol
-  font_awesome_flutter: ^11.0.0
   share_plus: ^13.3.0
   material_ui: ^1.11.1
   cupertino_ui: ^1.1.7
+  connectivity_plus: ^7.3.1
 
 dev_dependencies:
   analyzer: ^14.0.0
   build_runner: ^2.16.0
-  change_app_package_name:
-  flutter_launcher_icons:
-  flutter_lints:
+  drift_dev: ^2.34.5
+  flutter_native_splash:
   flutter_test:
     sdk: flutter
-  freezed: ^4.0.0
+  riverpod_generator: ^4.0.8
   riverpod_lint: ^3.1.8
   lint:
-  meta:
   shared_preferences_platform_interface: ^2.4.2
   sqlite3: ^3.5.2
   flutter_web_plugins:
@@ -114,7 +99,7 @@ flutter:
   assets:
     - assets/image/
     - assets/achievements/
-    - assets/icon/
+    - assets/icon/logo-rounded-corners.png
     - config
     - config.dev
   uses-material-design: true
@@ -122,12 +107,6 @@ flutter:
     - family: Signika
       fonts:
         - asset: assets/fonts/Signika-VariableFont.ttf
-
-flutter_icons:
-  android: true
-  ios: true
-  image_path: "images/pinGui.png"
-  adaptive_icon_background: "#FFFFFF"
 
 flutter_native_splash:
   color: "#FFFFFF"

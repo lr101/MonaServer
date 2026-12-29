@@ -122,6 +122,155 @@ func (q *Queries) GetUserAchievement(ctx context.Context, arg GetUserAchievement
 	return i, err
 }
 
+const getUserAchievementMetrics = `-- name: GetUserAchievementMetrics :one
+SELECT
+  CASE WHEN $1::text IN ('', 'places') THEN (
+    SELECT COUNT(DISTINCT b.gid_0)
+    FROM (
+      SELECT p.state_province_id FROM pins p
+      WHERE p.creator_id = $2::uuid AND p.is_deleted = FALSE AND p.state_province_id IS NOT NULL
+      UNION
+      SELECT p.state_province_id FROM pin_photos pp
+      JOIN pins p ON p.id = pp.pin_id
+      WHERE pp.contributor_id = $2::uuid AND pp.is_original = FALSE
+        AND p.is_deleted = FALSE AND p.state_province_id IS NOT NULL
+    ) sp
+    JOIN admin2_boundaries b ON b.id = sp.state_province_id
+    WHERE b.gid_0 IS NOT NULL AND b.gid_0 <> ''
+  ) ELSE 0 END::int AS places,
+  CASE WHEN $1::text IN ('', 'groups') THEN (
+    SELECT COUNT(DISTINCT m.group_id) FROM members m
+    JOIN groups g ON g.id = m.group_id
+    WHERE m.user_id = $2::uuid AND m.is_deleted = FALSE AND g.is_deleted = FALSE
+  ) ELSE 0 END::int AS joined_groups,
+  CASE WHEN $1::text IN ('', 'sticks') THEN (
+    SELECT COUNT(*) FROM (
+      SELECT p.id FROM pins p
+      WHERE p.creator_id = $2::uuid AND p.is_deleted = FALSE
+      UNION
+      SELECT pp.pin_id FROM pin_photos pp
+      JOIN pins p ON p.id = pp.pin_id
+      WHERE pp.contributor_id = $2::uuid AND pp.is_original = FALSE AND p.is_deleted = FALSE
+    ) contributed_pins
+  ) ELSE 0 END::int AS sticks,
+  CASE WHEN $1::text IN ('', 'likes_given') THEN (
+    SELECT COUNT(*) FROM likes l
+    JOIN pins p ON p.id = l.pin_id
+    LEFT JOIN pin_photos pp ON pp.id = l.photo_id
+    WHERE l.user_id = $2::uuid
+      AND CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END IS DISTINCT FROM l.user_id
+      AND p.is_deleted = FALSE AND l.like_all = TRUE
+  ) ELSE 0 END::int AS likes_given,
+  CASE WHEN $1::text IN ('', 'likes_received') THEN (
+    (SELECT COUNT(*)
+     FROM pin_photos pp
+     JOIN pins p ON p.id = pp.pin_id
+     JOIN likes l ON l.photo_id = pp.id
+     WHERE pp.contributor_id = $2::uuid
+       AND l.user_id <> $2::uuid
+       AND p.is_deleted = FALSE AND l.like_all = TRUE)
+    +
+    (SELECT COUNT(*)
+     FROM pins p
+     JOIN likes l ON l.pin_id = p.id
+     WHERE p.creator_id = $2::uuid
+       AND l.user_id <> $2::uuid
+       AND p.is_deleted = FALSE AND l.like_all = TRUE
+       AND NOT EXISTS (SELECT 1 FROM pin_photos pp WHERE pp.id = l.photo_id))
+  ) ELSE 0 END::int AS likes_received,
+  CASE WHEN $1::text IN ('', 'contributing_groups') THEN (
+    SELECT COUNT(DISTINCT cg.group_id)
+    FROM (
+      SELECT p.group_id FROM pins p
+      WHERE p.creator_id = $2::uuid AND p.is_deleted = FALSE AND p.is_gone = FALSE
+      UNION
+      SELECT p.group_id FROM pin_photos pp
+      JOIN pins p ON p.id = pp.pin_id
+      WHERE pp.contributor_id = $2::uuid AND pp.is_original = FALSE
+        AND p.is_deleted = FALSE AND p.is_gone = FALSE
+    ) cg
+    JOIN groups g ON g.id = cg.group_id
+    WHERE g.is_deleted = FALSE
+  ) ELSE 0 END::int AS contributing_groups,
+  CASE WHEN $1::text IN ('', 'photos') THEN (
+    SELECT COUNT(DISTINCT pp.pin_id) FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    WHERE p.creator_id = $2::uuid AND p.is_deleted = FALSE AND p.is_gone = FALSE
+  ) ELSE 0 END::int AS photos,
+  CASE WHEN $1::text IN ('', 'updates') THEN (
+    SELECT COUNT(*) FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    WHERE pp.contributor_id = $2::uuid AND pp.is_original = FALSE AND p.is_deleted = FALSE
+  ) ELSE 0 END::int AS updates,
+  CASE WHEN $1::text IN ('', 'gone_pins') THEN (
+    SELECT COUNT(DISTINCT report.pin_id) FROM pin_gone_reports report
+    JOIN pins p ON p.id = report.pin_id
+    WHERE report.user_id = $2::uuid AND p.is_deleted = FALSE
+  ) ELSE 0 END::int AS gone_pins
+`
+
+type GetUserAchievementMetricsParams struct {
+	Track  string      `json:"track"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+type GetUserAchievementMetricsRow struct {
+	Places             int32 `json:"places"`
+	JoinedGroups       int32 `json:"joined_groups"`
+	Sticks             int32 `json:"sticks"`
+	LikesGiven         int32 `json:"likes_given"`
+	LikesReceived      int32 `json:"likes_received"`
+	ContributingGroups int32 `json:"contributing_groups"`
+	Photos             int32 `json:"photos"`
+	Updates            int32 `json:"updates"`
+	GonePins           int32 `json:"gone_pins"`
+}
+
+func (q *Queries) GetUserAchievementMetrics(ctx context.Context, arg GetUserAchievementMetricsParams) (GetUserAchievementMetricsRow, error) {
+	row := q.db.QueryRow(ctx, getUserAchievementMetrics, arg.Track, arg.UserID)
+	var i GetUserAchievementMetricsRow
+	err := row.Scan(
+		&i.Places,
+		&i.JoinedGroups,
+		&i.Sticks,
+		&i.LikesGiven,
+		&i.LikesReceived,
+		&i.ContributingGroups,
+		&i.Photos,
+		&i.Updates,
+		&i.GonePins,
+	)
+	return i, err
+}
+
+const hasUserAchievementActivitySince = `-- name: HasUserAchievementActivitySince :one
+SELECT (
+  EXISTS (SELECT 1 FROM pins WHERE creator_id = $1::uuid AND update_date > $2::timestamptz)
+  OR EXISTS (SELECT 1 FROM pin_photos WHERE contributor_id = $1::uuid AND observed_at > $2::timestamptz)
+  OR EXISTS (SELECT 1 FROM members WHERE user_id = $1::uuid AND update_date > $2::timestamptz)
+  OR EXISTS (SELECT 1 FROM user_achievement WHERE user_id = $1::uuid AND update_date > $2::timestamptz)
+  OR EXISTS (SELECT 1 FROM likes WHERE user_id = $1::uuid AND update_date > $2::timestamptz)
+  OR EXISTS (
+    SELECT 1 FROM likes l
+    JOIN pins p ON p.id = l.pin_id
+    WHERE p.creator_id = $1::uuid AND l.update_date > $2::timestamptz)
+  OR EXISTS (SELECT 1 FROM pin_gone_reports WHERE user_id = $1::uuid AND reported_at > $2::timestamptz)
+  OR EXISTS (SELECT 1 FROM delete_log WHERE creation_date > $2::timestamptz)
+)::bool AS changed
+`
+
+type HasUserAchievementActivitySinceParams struct {
+	UserID pgtype.UUID        `json:"user_id"`
+	Since  pgtype.Timestamptz `json:"since"`
+}
+
+func (q *Queries) HasUserAchievementActivitySince(ctx context.Context, arg HasUserAchievementActivitySinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasUserAchievementActivitySince, arg.UserID, arg.Since)
+	var changed bool
+	err := row.Scan(&changed)
+	return changed, err
+}
+
 const listCurrentClaimedUserAchievementIDs = `-- name: ListCurrentClaimedUserAchievementIDs :many
 SELECT achievement_id
 FROM user_achievement
@@ -152,55 +301,29 @@ func (q *Queries) ListCurrentClaimedUserAchievementIDs(ctx context.Context, user
 }
 
 const listUserAchievementRewardAwards = `-- name: ListUserAchievementRewardAwards :many
-SELECT achievement_id
+SELECT achievement_id, definition_version
 FROM user_achievement_reward_ledger
 WHERE user_id = $1
 `
 
-func (q *Queries) ListUserAchievementRewardAwards(ctx context.Context, userID pgtype.UUID) ([]int32, error) {
+type ListUserAchievementRewardAwardsRow struct {
+	AchievementID     int32 `json:"achievement_id"`
+	DefinitionVersion int32 `json:"definition_version"`
+}
+
+func (q *Queries) ListUserAchievementRewardAwards(ctx context.Context, userID pgtype.UUID) ([]ListUserAchievementRewardAwardsRow, error) {
 	rows, err := q.db.Query(ctx, listUserAchievementRewardAwards, userID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []int32
+	var items []ListUserAchievementRewardAwardsRow
 	for rows.Next() {
-		var achievement_id int32
-		if err := rows.Scan(&achievement_id); err != nil {
+		var i ListUserAchievementRewardAwardsRow
+		if err := rows.Scan(&i.AchievementID, &i.DefinitionVersion); err != nil {
 			return nil, err
 		}
-		items = append(items, achievement_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUserAchievementRewardAwardsBeforeVersion = `-- name: ListUserAchievementRewardAwardsBeforeVersion :many
-SELECT achievement_id
-FROM user_achievement_reward_ledger
-WHERE user_id = $1 AND definition_version < $2
-`
-
-type ListUserAchievementRewardAwardsBeforeVersionParams struct {
-	UserID            pgtype.UUID `json:"user_id"`
-	DefinitionVersion int32       `json:"definition_version"`
-}
-
-func (q *Queries) ListUserAchievementRewardAwardsBeforeVersion(ctx context.Context, arg ListUserAchievementRewardAwardsBeforeVersionParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, listUserAchievementRewardAwardsBeforeVersion, arg.UserID, arg.DefinitionVersion)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int32
-	for rows.Next() {
-		var achievement_id int32
-		if err := rows.Scan(&achievement_id); err != nil {
-			return nil, err
-		}
-		items = append(items, achievement_id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -261,37 +384,4 @@ type ReconcileUserAchievementClaimParams struct {
 func (q *Queries) ReconcileUserAchievementClaim(ctx context.Context, arg ReconcileUserAchievementClaimParams) error {
 	_, err := q.db.Exec(ctx, reconcileUserAchievementClaim, arg.ID, arg.AchievementID)
 	return err
-}
-
-const upsertUserAchievement = `-- name: UpsertUserAchievement :one
-INSERT INTO user_achievement (id, user_id, achievement_id, claimed, creation_date, update_date)
-VALUES ($1, $2, $3, FALSE, NOW(), NOW())
-ON CONFLICT (user_id, achievement_id) DO UPDATE
-  SET update_date = NOW()
-RETURNING id, user_id, achievement_id, claimed
-`
-
-type UpsertUserAchievementParams struct {
-	ID            pgtype.UUID `json:"id"`
-	UserID        pgtype.UUID `json:"user_id"`
-	AchievementID int32       `json:"achievement_id"`
-}
-
-type UpsertUserAchievementRow struct {
-	ID            pgtype.UUID `json:"id"`
-	UserID        pgtype.UUID `json:"user_id"`
-	AchievementID int32       `json:"achievement_id"`
-	Claimed       bool        `json:"claimed"`
-}
-
-func (q *Queries) UpsertUserAchievement(ctx context.Context, arg UpsertUserAchievementParams) (UpsertUserAchievementRow, error) {
-	row := q.db.QueryRow(ctx, upsertUserAchievement, arg.ID, arg.UserID, arg.AchievementID)
-	var i UpsertUserAchievementRow
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.AchievementID,
-		&i.Claimed,
-	)
-	return i, err
 }

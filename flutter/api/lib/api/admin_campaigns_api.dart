@@ -10,9 +10,9 @@
 
 part of openapi.api;
 
-
 class AdminCampaignsApi {
-  AdminCampaignsApi([ApiClient? apiClient]) : apiClient = apiClient ?? defaultApiClient;
+  AdminCampaignsApi([ApiClient? apiClient])
+      : apiClient = apiClient ?? defaultApiClient;
 
   final ApiClient apiClient;
 
@@ -25,14 +25,14 @@ class AdminCampaignsApi {
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignRevisionRequestDto] adminCampaignRevisionRequestDto (required):
-  Future<Response> archiveAdminCampaignWithHttpInfo(String campaignId, String xCSRFToken, AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,) async {
+  Future<Response> archiveAdminCampaignWithHttpInfo(
+    String campaignId,
+    AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/campaigns/{campaignId}/archive'
-      .replaceAll('{campaignId}', campaignId);
+        .replaceAll('{campaignId}', campaignId);
 
     // ignore: prefer_final_locals
     Object? postBody = adminCampaignRevisionRequestDto;
@@ -41,10 +41,7 @@ class AdminCampaignsApi {
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
 
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
-
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -64,21 +61,27 @@ class AdminCampaignsApi {
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignRevisionRequestDto] adminCampaignRevisionRequestDto (required):
-  Future<AdminCampaignDto?> archiveAdminCampaign(String campaignId, String xCSRFToken, AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,) async {
-    final response = await archiveAdminCampaignWithHttpInfo(campaignId, xCSRFToken, adminCampaignRevisionRequestDto,);
+  Future<AdminCampaignDto?> archiveAdminCampaign(
+    String campaignId,
+    AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,
+  ) async {
+    final response = await archiveAdminCampaignWithHttpInfo(
+      campaignId,
+      adminCampaignRevisionRequestDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminCampaignDto',) as AdminCampaignDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminCampaignDto',
+      ) as AdminCampaignDto;
     }
     return null;
   }
@@ -89,11 +92,10 @@ class AdminCampaignsApi {
   ///
   /// Parameters:
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignCreateRequestDto] adminCampaignCreateRequestDto (required):
-  Future<Response> createAdminCampaignWithHttpInfo(String xCSRFToken, AdminCampaignCreateRequestDto adminCampaignCreateRequestDto,) async {
+  Future<Response> createAdminCampaignWithHttpInfo(
+    AdminCampaignCreateRequestDto adminCampaignCreateRequestDto,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/campaigns';
 
@@ -104,10 +106,7 @@ class AdminCampaignsApi {
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
 
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
-
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -124,21 +123,25 @@ class AdminCampaignsApi {
   ///
   /// Parameters:
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignCreateRequestDto] adminCampaignCreateRequestDto (required):
-  Future<AdminCampaignDto?> createAdminCampaign(String xCSRFToken, AdminCampaignCreateRequestDto adminCampaignCreateRequestDto,) async {
-    final response = await createAdminCampaignWithHttpInfo(xCSRFToken, adminCampaignCreateRequestDto,);
+  Future<AdminCampaignDto?> createAdminCampaign(
+    AdminCampaignCreateRequestDto adminCampaignCreateRequestDto,
+  ) async {
+    final response = await createAdminCampaignWithHttpInfo(
+      adminCampaignCreateRequestDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminCampaignDto',) as AdminCampaignDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminCampaignDto',
+      ) as AdminCampaignDto;
     }
     return null;
   }
@@ -152,14 +155,14 @@ class AdminCampaignsApi {
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignRevisionRequestDto] adminCampaignRevisionRequestDto (required):
-  Future<Response> deleteAdminCampaignWithHttpInfo(String campaignId, String xCSRFToken, AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,) async {
+  Future<Response> deleteAdminCampaignWithHttpInfo(
+    String campaignId,
+    AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/campaigns/{campaignId}'
-      .replaceAll('{campaignId}', campaignId);
+        .replaceAll('{campaignId}', campaignId);
 
     // ignore: prefer_final_locals
     Object? postBody = adminCampaignRevisionRequestDto;
@@ -168,10 +171,7 @@ class AdminCampaignsApi {
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
 
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
-
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -191,12 +191,15 @@ class AdminCampaignsApi {
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignRevisionRequestDto] adminCampaignRevisionRequestDto (required):
-  Future<void> deleteAdminCampaign(String campaignId, String xCSRFToken, AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,) async {
-    final response = await deleteAdminCampaignWithHttpInfo(campaignId, xCSRFToken, adminCampaignRevisionRequestDto,);
+  Future<void> deleteAdminCampaign(
+    String campaignId,
+    AdminCampaignRevisionRequestDto adminCampaignRevisionRequestDto,
+  ) async {
+    final response = await deleteAdminCampaignWithHttpInfo(
+      campaignId,
+      adminCampaignRevisionRequestDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
@@ -210,10 +213,12 @@ class AdminCampaignsApi {
   ///
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
-  Future<Response> getAdminCampaignWithHttpInfo(String campaignId,) async {
+  Future<Response> getAdminCampaignWithHttpInfo(
+    String campaignId,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/campaigns/{campaignId}'
-      .replaceAll('{campaignId}', campaignId);
+        .replaceAll('{campaignId}', campaignId);
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -223,7 +228,6 @@ class AdminCampaignsApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>[];
-
 
     return apiClient.invokeAPI(
       path,
@@ -242,17 +246,24 @@ class AdminCampaignsApi {
   ///
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
-  Future<AdminCampaignDto?> getAdminCampaign(String campaignId,) async {
-    final response = await getAdminCampaignWithHttpInfo(campaignId,);
+  Future<AdminCampaignDto?> getAdminCampaign(
+    String campaignId,
+  ) async {
+    final response = await getAdminCampaignWithHttpInfo(
+      campaignId,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminCampaignDto',) as AdminCampaignDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminCampaignDto',
+      ) as AdminCampaignDto;
     }
     return null;
   }
@@ -268,7 +279,10 @@ class AdminCampaignsApi {
   ///
   /// * [int] limit:
   ///   Maximum number of records in the page; defaults to 25 and is capped at 100.
-  Future<Response> listAdminCampaignsWithHttpInfo({ String? cursor, int? limit, }) async {
+  Future<Response> listAdminCampaignsWithHttpInfo({
+    String? cursor,
+    int? limit,
+  }) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/campaigns';
 
@@ -288,7 +302,6 @@ class AdminCampaignsApi {
 
     const contentTypes = <String>[];
 
-
     return apiClient.invokeAPI(
       path,
       'GET',
@@ -309,17 +322,26 @@ class AdminCampaignsApi {
   ///
   /// * [int] limit:
   ///   Maximum number of records in the page; defaults to 25 and is capped at 100.
-  Future<AdminCampaignPageDto?> listAdminCampaigns({ String? cursor, int? limit, }) async {
-    final response = await listAdminCampaignsWithHttpInfo( cursor: cursor, limit: limit, );
+  Future<AdminCampaignPageDto?> listAdminCampaigns({
+    String? cursor,
+    int? limit,
+  }) async {
+    final response = await listAdminCampaignsWithHttpInfo(
+      cursor: cursor,
+      limit: limit,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminCampaignPageDto',) as AdminCampaignPageDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminCampaignPageDto',
+      ) as AdminCampaignPageDto;
     }
     return null;
   }
@@ -333,14 +355,14 @@ class AdminCampaignsApi {
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignUpdateRequestDto] adminCampaignUpdateRequestDto (required):
-  Future<Response> updateAdminCampaignWithHttpInfo(String campaignId, String xCSRFToken, AdminCampaignUpdateRequestDto adminCampaignUpdateRequestDto,) async {
+  Future<Response> updateAdminCampaignWithHttpInfo(
+    String campaignId,
+    AdminCampaignUpdateRequestDto adminCampaignUpdateRequestDto,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/campaigns/{campaignId}'
-      .replaceAll('{campaignId}', campaignId);
+        .replaceAll('{campaignId}', campaignId);
 
     // ignore: prefer_final_locals
     Object? postBody = adminCampaignUpdateRequestDto;
@@ -349,10 +371,7 @@ class AdminCampaignsApi {
     final headerParams = <String, String>{};
     final formParams = <String, String>{};
 
-    headerParams[r'X-CSRF-Token'] = parameterToString(xCSRFToken);
-
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -372,21 +391,27 @@ class AdminCampaignsApi {
   /// * [String] campaignId (required):
   ///   Stable campaign identifier.
   ///
-  /// * [String] xCSRFToken (required):
-  ///   Double-submit CSRF value issued by the admin session bootstrap and rotated after MFA or reauthentication.
-  ///
   /// * [AdminCampaignUpdateRequestDto] adminCampaignUpdateRequestDto (required):
-  Future<AdminCampaignDto?> updateAdminCampaign(String campaignId, String xCSRFToken, AdminCampaignUpdateRequestDto adminCampaignUpdateRequestDto,) async {
-    final response = await updateAdminCampaignWithHttpInfo(campaignId, xCSRFToken, adminCampaignUpdateRequestDto,);
+  Future<AdminCampaignDto?> updateAdminCampaign(
+    String campaignId,
+    AdminCampaignUpdateRequestDto adminCampaignUpdateRequestDto,
+  ) async {
+    final response = await updateAdminCampaignWithHttpInfo(
+      campaignId,
+      adminCampaignUpdateRequestDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminCampaignDto',) as AdminCampaignDto;
-
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminCampaignDto',
+      ) as AdminCampaignDto;
     }
     return null;
   }

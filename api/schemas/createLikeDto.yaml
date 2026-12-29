@@ -1,9 +1,0 @@
-type: object
-required:
-    - userId
-properties:
-  like:
-    type: boolean
-    nullable: true
-  userId:
-    $ref: '../parameters/id.yaml'

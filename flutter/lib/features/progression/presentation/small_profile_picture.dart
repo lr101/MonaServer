@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
@@ -11,7 +12,6 @@ import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A compact, consistently sized user or group avatar.
 class SmallProfilePicture extends ConsumerWidget {
   const SmallProfilePicture.user({
     super.key,
@@ -75,7 +75,7 @@ class SmallProfilePicture extends ConsumerWidget {
               data: (xp) => xp == null
                   ? avatar
                   : UserXpAvatarIndicator(
-                      progress: XpLevelProgress.fromDto(xp),
+                      progress: xp.toLevelProgress(),
                       avatar: avatar,
                       radius: radius,
                     ),
@@ -91,8 +91,6 @@ class SmallProfilePicture extends ConsumerWidget {
 
   Widget _buildAvatar(AsyncValue<Uint8List?> image) {
     if (!loadImage && placeholderAvatar != null) return placeholderAvatar!;
-    // Keep compact avatars at the same outside size as the top-bar progress
-    // indicator, which reserves a 3 px margin around its image.
     final imageRadius = radius + 3;
     if (cachedImageOnly) {
       return RoundCachedImage(image: image.value, size: imageRadius);
@@ -101,15 +99,13 @@ class SmallProfilePicture extends ConsumerWidget {
   }
 }
 
-/// The XP ring and level badge reserved for the signed-in user's top bar.
 class UserXpAvatarIndicator extends StatelessWidget {
   const UserXpAvatarIndicator({
     super.key,
-    required XpLevelProgress progress,
+    required XpLevelProgress this.progress,
     required this.avatar,
     this.radius = 17,
-  }) : progress = progress,
-       level = null,
+  }) : level = null,
        fraction = null;
 
   const UserXpAvatarIndicator.public({
@@ -129,7 +125,7 @@ class UserXpAvatarIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final displayLevel = progress?.level ?? level!;
     final progressFraction = progress?.fraction ?? fraction!;
     final avatarDiameter = radius * 2;

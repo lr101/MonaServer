@@ -50,12 +50,12 @@ void main() {
       pagedResponse: (page) async => page == 0
           ? PinsSyncDto(
               items: List.generate(
-                20,
+                100,
                 (index) => _remotePin(id: '$index', userId: 'profile-user'),
               ),
             )
           : PinsSyncDto(
-              items: [_remotePin(id: '20', userId: 'profile-user')],
+              items: [_remotePin(id: '100', userId: 'profile-user')],
             ),
     );
     final container = ProviderContainer(
@@ -77,8 +77,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(api.requestedPages, [0, 1]);
-    expect(api.requestedBeforeIds, [null, '19']);
-    expect(repository.putItems, hasLength(21));
+    expect(api.requestedBeforeIds, [null, '99']);
+    expect(repository.putItems, hasLength(101));
   });
 
   test('completes a partially populated user gallery', () async {
@@ -89,13 +89,13 @@ void main() {
       pagedResponse: (page) async => page == 0
           ? PinsSyncDto(
               items: List.generate(
-                20,
+                100,
                 (index) =>
                     _remotePin(id: 'user-$index', userId: 'profile-user'),
               ),
             )
           : PinsSyncDto(
-              items: [_remotePin(id: 'user-20', userId: 'profile-user')],
+              items: [_remotePin(id: 'user-100', userId: 'profile-user')],
             ),
     );
     final container = ProviderContainer(
@@ -185,10 +185,10 @@ void main() {
     final api = RecordingPinsApi(
       pagedResponse: (page) async => page == 0
           ? PinsSyncDto(
-              items: List.generate(20, (index) => _remotePin(id: '$index')),
+              items: List.generate(100, (index) => _remotePin(id: '$index')),
             )
           : page == 1
-          ? PinsSyncDto(items: [_remotePin(id: '20')])
+          ? PinsSyncDto(items: [_remotePin(id: '100')])
           : PinsSyncDto(),
     );
     final container = ProviderContainer(
@@ -214,7 +214,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(api.requestedPages, [0, 1]);
-    expect(repository.putItems.map((pin) => pin.pinId), hasLength(21));
+    expect(repository.putItems.map((pin) => pin.pinId), hasLength(101));
   });
 
   test(
@@ -224,7 +224,7 @@ void main() {
         {},
         pinsByGroup: {
           'group': [
-            _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024, 1, 1)),
+            _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024)),
           ],
         },
       );
@@ -315,7 +315,7 @@ void main() {
       pagedResponse: (page) async {
         if (page == 0) {
           return PinsSyncDto(
-            items: List.generate(20, (i) => _remotePin(id: 'pin-$i')),
+            items: List.generate(100, (i) => _remotePin(id: 'pin-$i')),
           );
         }
         secondPage.complete();
@@ -355,7 +355,7 @@ void main() {
       {},
       pinsByGroup: {
         'group': [
-          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024, 1, 1)),
+          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024)),
         ],
       },
     );
@@ -424,7 +424,7 @@ void main() {
       {},
       pinsByGroup: {
         'group': [
-          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024, 1, 1)),
+          _pin('cached-pin', 'creator', lastSynced: DateTime.utc(2024)),
         ],
       },
     );
@@ -495,7 +495,6 @@ void main() {
             longitude: 0.0,
             creationUser: 'creator',
             groupId: 'group',
-            description: null,
           ),
         ],
       ),
@@ -792,8 +791,8 @@ class RecordingPinsApi extends PinsApi {
     requestedBeforeIds.add(beforeId);
     if (!requestStarted.isCompleted) requestStarted.complete();
     if (error != null) throw error!;
-    if (responseOverride != null) return responseOverride!();
-    if (pagedResponse != null) return pagedResponse!(page);
+    if (responseOverride != null) return await responseOverride!();
+    if (pagedResponse != null) return await pagedResponse!(page);
     return response ?? PinsSyncDto();
   }
 }

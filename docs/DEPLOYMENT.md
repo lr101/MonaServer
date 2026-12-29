@@ -7,20 +7,23 @@ PostGIS and RustFS remain separate stateful containers.
 Traefik routes port 8081 publicly at `app.lr-projects.de` and port 8083 only
 through its private entrypoint at `admin.thinkpad.lr-project.de`. The Go
 listener is never published. A second admin web listener binds to host
-loopback at `127.0.0.1:8082` for local access. Both admin listeners proxy
-only `/api/v3/admin/` to the internal Go listener. The private listener
-preserves Traefik's sanitized client IP chain for admin quotas and audit logs;
-the loopback listener discards caller-supplied forwarding headers. Admin API
-CORS allows credentialed requests from any origin, so keep the private admin
-listener restricted to the trusted network. The public web listener proxies
-consumer `/api/` requests, rejects admin API paths, and serves signed object
-downloads at `/monaserver/` on the same public origin.
+loopback at `127.0.0.1:8082` for local access and answers only to `localhost`
+and `127.0.0.1`. Both proxy `/api/v3/admin/` to a separate Go admin listener on
+port 8090 inside the container. The public web listener proxies consumer `/api/`
+requests, rejects admin API paths, and serves signed object downloads at
+`/monaserver/` on the same public origin.
+
+**The admin UI has no login.** Everyone who can open it can read user emails,
+change accounts, and send emails. Only the network protects it: bind
+`ADMIN_TRAEFIK_ENTRYPOINT` to the VPN address, never to a public one. Other
+containers on `TRAEFIK_NETWORK` can also reach port 8083 directly, so attach
+only trusted services to that network.
 
 1. Create a Docker network shared with your existing Traefik instance:
    `docker network create traefik` (skip if it already exists). Set
    `TRAEFIK_NETWORK` if its name differs. Traefik needs its Docker provider,
    a public `websecure` entrypoint and a separate `websecure-internal`
-   entrypoint bound only to the ThinkPad/private network. Configure TLS
+   entrypoint bound only to the VPN address. Configure TLS
    certificates for both hostnames. Private DNS alone is insufficient to
    restrict access to the admin router. Keep
    Traefik's default forwarding-header trust policy, so untrusted clients
@@ -53,8 +56,15 @@ applies migrations at startup.
 Presigned image URLs use `https://WEB_HOST/monaserver/...`; the proxy preserves
 the signed Host and path. The public object route permits GET and HEAD only.
 The API needs the RustFS credentials from `.env`; the RustFS container receives
-only its own keys. Admin bootstrap secrets can be placed in `.env` temporarily
-and removed after enrollment. Keep the admin encryption and HMAC keys stable.
+only its own keys. Keep `REPORT_HMAC_KEY` stable.
+
+To send emails with 24-hour sign-in links from the admin UI, set
+`PUBLIC_EMAIL_LOGIN=true` with the email login, delivery, and `MAIL_*` settings
+shown in `.env.example`.
+
+When upgrading from a version with an admin login, the existing
+`ADMIN_SESSION_HMAC_KEY` keeps working as the report key. Remove
+`ADMIN_TOTP_ENCRYPTION_KEY` and any `ADMIN_BOOTSTRAP_*` values from `.env`.
 
 For upgrades, run `docker compose pull` and `docker compose up -d --wait`.
 Back up both named volumes before replacing the image. Do not run

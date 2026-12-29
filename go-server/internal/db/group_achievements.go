@@ -97,6 +97,15 @@ var groupAchievementDefs = []GroupAchievementDef{
 	},
 }
 
+func RewardPinStyleForGroupAchievementID(achievementID int32) string {
+	for _, def := range groupAchievementDefs {
+		if def.ID == achievementID {
+			return def.RewardPinStyle
+		}
+	}
+	return ""
+}
+
 var groupPinStyleOrder = []string{
 	"classic", "moss", "sunset", "aurora", "seafoam", "honey", "orchid",
 	"copper", "jade", "ember", "glacier", "rose", "midnight",

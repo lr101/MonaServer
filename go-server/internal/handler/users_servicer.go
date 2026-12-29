@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -12,7 +13,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// UsersServicer implements genserver.UsersAPIServicer.
 type UsersServicer struct {
 	user  *service.User
 	guard *service.Guard
@@ -36,14 +36,31 @@ func (s *UsersServicer) GetUser(ctx context.Context, userID string) (genserver.I
 		return genserver.Response(http.StatusNotFound, nil), nil
 	}
 	info := service.ToPublicUserInfo(u)
-	info.SelectedBatch, err = s.q.GetSelectedUserAchievementID(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		selectedBatch *int32
+		bestSeason    *db.SeasonItem
+		batchErr      error
+		seasonErr     error
+		wg            sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		selectedBatch, batchErr = s.q.GetSelectedUserAchievementID(ctx, id)
+	}()
+	go func() {
+		defer wg.Done()
+		bestSeason, seasonErr = s.q.GetBestUserSeason(ctx, id)
+	}()
+	wg.Wait()
+	if batchErr != nil {
+		return serviceErrResp(ctx, batchErr), nil
 	}
-	info.BestSeason, err = s.q.GetBestUserSeason(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	if seasonErr != nil {
+		return serviceErrResp(ctx, seasonErr), nil
 	}
+	info.SelectedBatch = selectedBatch
+	info.BestSeason = bestSeason
 	registered := false
 	if caller, ok := ctxUserID(ctx); ok && caller == id {
 		registered = u.FirebaseToken != nil
@@ -119,7 +136,7 @@ func (s *UsersServicer) DeleteUser(ctx context.Context, userID string, code int3
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -131,13 +148,10 @@ func (s *UsersServicer) GetUserProfileImageSmall(ctx context.Context, userID str
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(userID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -148,9 +162,6 @@ func (s *UsersServicer) GetUserProfileImage(ctx context.Context, userID string, 
 	}
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
-	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
 	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
@@ -212,8 +223,6 @@ func (s *UsersServicer) GetUserAchievements(ctx context.Context, userID string) 
 	dtos := make([]genserver.UserAchievementsDtoInner, 0, len(items))
 	for _, a := range items {
 		if !isOwner {
-			// Public profiles show earned achievements only. Hide live activity
-			// progress and reward details from other users.
 			dtos = append(dtos, genserver.UserAchievementsDtoInner{
 				AchievementId:  a.ID,
 				Name:           a.Name,

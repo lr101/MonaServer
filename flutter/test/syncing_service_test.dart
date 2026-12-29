@@ -20,6 +20,7 @@ import 'package:buff_lisa/data/repository/pin_photo_history_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/repository/user_pins_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/pending_pin_uploader.dart';
@@ -281,7 +282,6 @@ void main() {
       final f = await _fixture(recordProfileImages: true);
       final imageBytes = Completer<Uint8List?>();
       f.profileImages!.imageResponse = imageBytes;
-      f.profileThumbnailImages!.imageResponse = imageBytes;
       f.api.profilePins = [
         PinWithOptionalImageDto(
           id: 'updated-location',
@@ -310,8 +310,7 @@ void main() {
           .syncToBackend();
       try {
         await sync.timeout(const Duration(seconds: 2));
-        expect(f.profileThumbnailImages!.imageUrls, isEmpty);
-        expect(f.profileImages!.imageUrls, isEmpty);
+        expect(f.profileImages!.fetchedIds, isEmpty);
       } finally {
         imageBytes.complete(null);
         await sync;
@@ -359,7 +358,7 @@ void main() {
   );
 
   test(
-    'cache facade rebuild keeps coordinator ownership and serializes restart',
+    'cache facade rebuild keeps coordinator ownership and serializes sessions',
     () async {
       final f = await _fixture();
       final coordinator = f.container.read(syncCoordinatorProvider);
@@ -371,7 +370,7 @@ void main() {
       f.container.invalidate(accountDatabaseProvider);
       await f.container.pump();
       expect(f.container.read(syncCoordinatorProvider), same(coordinator));
-      final next = coordinator.restart();
+      final next = coordinator.setSession(AccountSession(true));
       expect(f.api.calls, 1);
       f.api.response!.complete(SyncDto(groupUpdates: []));
       await Future.wait([old, next]);
@@ -852,7 +851,6 @@ void main() {
           registry.lookup(BatchReadKind.pinImage, 'photo:server-pin:update'),
           isNotNull,
         );
-        // No later gallery request can mask a missing purge by clearing metadata.
         f.api.galleryErrors[const PhotoScope(userId: 'alice')] = ApiException(
           503,
           'offline',
@@ -1077,7 +1075,7 @@ class _Pins extends PinsApi {
     calls++;
     if (!started.isCompleted) started.complete();
     if (syncError != null) throw syncError!;
-    if (response != null) return response!.future;
+    if (response != null) return await response!.future;
     return SyncDto(groupUpdates: []);
   }
 }
@@ -1121,6 +1119,10 @@ class _Groups extends GroupsApi {
 
 class _Users extends UsersApi {
   @override
+  Future<UserInfoDto?> getUser(String userId) async =>
+      UserInfoDto(userId: userId, username: 'Alice');
+
+  @override
   Future<UserXpDto?> getUserXp(String userId) async => UserXpDto(
     totalXp: 0,
     currentLevel: 1,
@@ -1137,7 +1139,6 @@ Future<
     _Groups groups,
     PendingPinRepository pending,
     _RecordingProfileImageRepository? profileImages,
-    _RecordingProfileImageRepository? profileThumbnailImages,
   })
 >
 _fixture({
@@ -1158,9 +1159,6 @@ _fixture({
   final profileImages = recordProfileImages
       ? _RecordingProfileImageRepository(db, ImageType.pin)
       : null;
-  final profileThumbnailImages = recordProfileImages
-      ? _RecordingProfileImageRepository(db, ImageType.pinThumbnail)
-      : null;
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
@@ -1175,10 +1173,6 @@ _fixture({
         ),
       if (profileImages != null)
         pinImageRepositoryProvider.overrideWithValue(profileImages),
-      if (profileThumbnailImages != null)
-        pinThumbnailRepositoryProvider.overrideWithValue(
-          profileThumbnailImages,
-        ),
       globalDataOnceProvider.overrideWithValue(
         const GlobalDataDto(
           userId: 'alice',
@@ -1187,6 +1181,7 @@ _fixture({
         ),
       ),
       pinApiProvider.overrideWithValue(api),
+      bootstrapSyncApiProvider.overrideWithValue(null),
       photoApiProvider.overrideWithValue(_GalleryApi(api)),
       userApiProvider.overrideWithValue(_Users()),
       pendingPinRepositoryProvider.overrideWithValue(pending),
@@ -1203,7 +1198,6 @@ _fixture({
     groups: groups,
     pending: pending,
     profileImages: profileImages,
-    profileThumbnailImages: profileThumbnailImages,
   );
 }
 
@@ -1211,23 +1205,16 @@ class _RecordingProfileImageRepository extends ImageRepository {
   _RecordingProfileImageRepository(AppDatabase db, ImageType type)
     : super(db: db, getImageUrl: (_) async => null, type: type);
 
-  final imageUrls = <String, String>{};
-  final endpointFallbacks = <String, bool>{};
-  final imageRequestStarted = Completer<void>();
+  final fetchedIds = <String>[];
   Completer<Uint8List?>? imageResponse;
 
   @override
-  Future<Uint8List?> fetchImageFromUrl(
+  Future<Uint8List?> fetchImage(
     String id,
-    String url,
     bool keepAlive, {
-    bool fallbackToEndpoint = true,
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) {
-    imageUrls[id] = url;
-    endpointFallbacks[id] = fallbackToEndpoint;
-    if (!imageRequestStarted.isCompleted) imageRequestStarted.complete();
+    fetchedIds.add(id);
     return imageResponse?.future ?? Future.value(Uint8List.fromList([1]));
   }
 }

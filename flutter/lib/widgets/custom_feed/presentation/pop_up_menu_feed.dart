@@ -24,14 +24,15 @@ class PopUpMenuFeed extends ConsumerWidget {
   final VoidCallback? onDownloadPhoto;
   final VoidCallback? onCopyCoordinates;
 
-  /// Closes the current route stack and focuses the pin on the Map tab.
   final VoidCallback? onShowOnMap;
   final bool isDownloadingPhoto;
   final String tooltip;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userId = ref.watch(globalDataServiceProvider).userId!;
+    final userId = ref.watch(
+      globalDataServiceProvider.select((data) => data.userId),
+    )!;
     final adminId = ref
         .watch(groupMetadataProvider(pinDto.groupId))
         .whenOrNull(data: (d) => d?.groupAdmin);

@@ -12,8 +12,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-// Header geometry: drag handle, then a leading badge beside a two-line
-// title ("Rankings" overline above the full-width region name).
 const double _headerTopPadding = 8;
 const double _handleHeight = 4;
 const double _handleGap = 8;
@@ -27,14 +25,40 @@ TextStyle? _rankingOverlineStyle(ThemeData theme) => theme.textTheme.labelSmall
 TextStyle? _rankingRegionStyle(ThemeData theme) =>
     theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
 
-/// Reserve room for the two-line rankings header at the active text scale.
+typedef _RankingHeaderHeightKey = ({
+  TextStyle? overlineStyle,
+  TextStyle? regionStyle,
+  TextDirection textDirection,
+  TextScaler textScaler,
+  double minimum,
+});
+
+_RankingHeaderHeightKey? _lastRankingHeaderHeightKey;
+double? _lastRankingHeaderHeightValue;
+
 double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   final theme = Theme.of(context);
+  final overlineStyle = _rankingOverlineStyle(theme);
+  final regionStyle = _rankingRegionStyle(theme);
+  final textDirection = Directionality.of(context);
+  final textScaler = MediaQuery.textScalerOf(context);
+  final key = (
+    overlineStyle: overlineStyle,
+    regionStyle: regionStyle,
+    textDirection: textDirection,
+    textScaler: textScaler,
+    minimum: minimum,
+  );
+  if (_lastRankingHeaderHeightKey == key &&
+      _lastRankingHeaderHeightValue != null) {
+    return _lastRankingHeaderHeightValue!;
+  }
+
   double lineHeight(String text, TextStyle? style) {
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
+      textDirection: textDirection,
+      textScaler: textScaler,
       maxLines: 1,
     )..layout();
     final height = painter.height;
@@ -43,9 +67,9 @@ double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
   }
 
   final textHeight =
-      lineHeight('RANKINGS', _rankingOverlineStyle(theme)) +
+      lineHeight('RANKINGS', overlineStyle) +
       _headerLineGap +
-      lineHeight('Region', _rankingRegionStyle(theme));
+      lineHeight('Region', regionStyle);
   final rowHeight = textHeight > _headerBadgeSize
       ? textHeight
       : _headerBadgeSize;
@@ -55,7 +79,10 @@ double rankingHeaderHeight(BuildContext context, {double minimum = 42}) {
       _handleGap +
       rowHeight +
       _headerBottomPadding;
-  return required > minimum ? required : minimum;
+  final result = required > minimum ? required : minimum;
+  _lastRankingHeaderHeightKey = key;
+  _lastRankingHeaderHeightValue = result;
+  return result;
 }
 
 class RankingSlidingPanel extends ConsumerStatefulWidget {
@@ -68,7 +95,6 @@ class RankingSlidingPanel extends ConsumerStatefulWidget {
 
   final double headerPixelHeight;
 
-  /// Space occupied by navigation overlaid on this tray.
   final double navigationClearance;
   final FutureOr<void> Function()? onRefreshRegion;
 
@@ -106,12 +132,10 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     if (MediaQuery.disableAnimationsOf(context)) {
       _sheetController.jumpTo(size);
     } else {
-      unawaited(
-        _sheetController.animateTo(
-          size,
-          duration: navigationTransitionDuration,
-          curve: Curves.easeOutCubic,
-        ),
+      _sheetController.animateTo(
+        size,
+        duration: navigationTransitionDuration,
+        curve: Curves.easeOutCubic,
       );
     }
   }
@@ -220,37 +244,23 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                         : widget.navigationClearance > 0
                         ? navigationDockWidth(constraints.maxWidth)
                         : constraints.maxWidth,
-                    child: Container(
+                    child: Material(
                       key: const ValueKey('ranking-tray'),
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: traySurface,
-                        borderRadius: trayRadius,
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isLight ? 0.08 : 0.34,
-                            ),
-                            blurRadius: 16,
-                            offset: const Offset(0, -3),
-                          ),
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: isLight ? 0.04 : 0.18,
-                            ),
-                            blurRadius: 4,
-                            offset: const Offset(0, -1),
-                          ),
-                        ],
+                      color: traySurface,
+                      surfaceTintColor: Colors.transparent,
+                      elevation: isLight ? 4 : 6,
+                      shadowColor: Colors.black.withValues(
+                        alpha: isLight ? 0.16 : 0.45,
                       ),
-                      foregroundDecoration: BoxDecoration(
+                      shape: RoundedRectangleBorder(
                         borderRadius: trayRadius,
-                        border: Border.all(
+                        side: BorderSide(
                           color: theme.colorScheme.outlineVariant.withValues(
                             alpha: isLight ? 0.65 : 0.60,
                           ),
                         ),
                       ),
+                      clipBehavior: Clip.antiAlias,
                       child: Column(
                         children: [
                           Semantics(
@@ -266,7 +276,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
                                   onVerticalDragUpdate: (details) {
-                                    // Convert pixel drag to percentage change
                                     final double delta =
                                         details.primaryDelta! / screenHeight;
                                     final double newSize =
@@ -277,7 +286,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                                     _sheetController.jumpTo(newSize);
                                   },
                                   onVerticalDragEnd: (details) {
-                                    // Simple snap logic on release
                                     final double currentSize =
                                         _sheetController.size;
                                     final double velocity =
@@ -285,11 +293,10 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
 
                                     double target = minSize;
                                     if (velocity < -500) {
-                                      target = maxSize; // Fast flick up
+                                      target = maxSize;
                                     } else if (velocity > 500) {
-                                      target = minSize; // Fast flick down
+                                      target = minSize;
                                     } else {
-                                      // Closest snap point
                                       target =
                                           (currentSize - minSize).abs() <
                                               (currentSize - maxSize).abs()
@@ -313,26 +320,28 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                           ),
                           Expanded(
                             child: ClipRect(
-                              child: CustomScrollView(
-                                controller:
-                                    scrollController, // Linked to sheet logic
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                slivers: [
-                                  const SliverToBoxAdapter(
-                                    child: SizedBox(height: 6),
-                                  ),
-                                  _buildRankingList(
-                                    context,
-                                    theme,
-                                    asyncRankings,
-                                    view,
-                                    currentGid: currentGid,
-                                    regionName: regionName,
-                                  ),
-                                  const SliverPadding(
-                                    padding: EdgeInsets.only(bottom: 16),
-                                  ),
-                                ],
+                              child: RepaintBoundary(
+                                child: CustomScrollView(
+                                  controller: scrollController,
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  slivers: [
+                                    const SliverToBoxAdapter(
+                                      child: SizedBox(height: 6),
+                                    ),
+                                    _buildRankingList(
+                                      context,
+                                      theme,
+                                      asyncRankings,
+                                      view,
+                                      currentGid: currentGid,
+                                      regionName: regionName,
+                                    ),
+                                    const SliverPadding(
+                                      padding: EdgeInsets.only(bottom: 16),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -357,25 +366,21 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
       final myUserGroups = ref.read(userGroupServiceProvider).value ?? [];
       final myGroupIds = myUserGroups.map((e) => e.groupId).toSet();
 
-      try {
-        return rankings.firstWhere(
-          (r) =>
-              r is GroupRankingDtoInner &&
-              myGroupIds.contains(r.groupInfoDto?.id),
-        );
-      } catch (e) {
-        return null;
-      }
+      return rankings
+          .where(
+            (r) =>
+                r is GroupRankingDtoInner &&
+                myGroupIds.contains(r.groupInfoDto?.id),
+          )
+          .firstOrNull;
     } else {
-      // Find the user's own ranking entry
       final myUserId = ref.read(userIdProvider);
-      try {
-        return rankings.firstWhere(
-          (r) => r is UserRankingDtoInner && r.userInfoDto?.userId == myUserId,
-        );
-      } catch (e) {
-        return null;
-      }
+      return rankings
+          .where(
+            (r) =>
+                r is UserRankingDtoInner && r.userInfoDto?.userId == myUserId,
+          )
+          .firstOrNull;
     }
   }
 
@@ -387,7 +392,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
     ViewState view,
     Color headerBg,
   ) {
-    // Extract the specific ranking item for "Me"
     final myRankItem = asyncRankings.value != null
         ? _getMyRanking(asyncRankings.value, view)
         : null;
@@ -413,7 +417,6 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
       ),
       child: Column(
         children: [
-          // Subtle drag indicator
           Container(
             width: 36,
             height: _handleHeight,
@@ -490,11 +493,18 @@ class _RankingSlidingPanelState extends ConsumerState<RankingSlidingPanel> {
                   ),
                 ),
                 const SizedBox(width: 4),
-                Icon(
-                  _expanded ? Icons.expand_more : Icons.expand_less,
-                  size: 22,
-                  color: theme.colorScheme.onSurfaceVariant,
-                  semanticLabel: '',
+                AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0.0,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.expand_less,
+                    size: 22,
+                    color: theme.colorScheme.onSurfaceVariant,
+                    semanticLabel: '',
+                  ),
                 ),
               ],
             ),

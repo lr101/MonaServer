@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,10 +16,8 @@ import (
 	"github.com/lrprojects/monaserver/internal/token"
 )
 
-// UsernameChangeTimeout mirrors UserServiceImpl.USERNAME_CHANGE_TIMEOUT.
 const UsernameChangeTimeout = 14 * 24 * time.Hour
 
-// UserUpdateInput captures the writable fields of UserUpdateDto.
 type UserUpdateInput struct {
 	Description        *string
 	Email              *string
@@ -30,7 +29,6 @@ type UserUpdateInput struct {
 	Username           *string
 }
 
-// UserUpdateResult mirrors UserUpdateResponseDto.
 type UserUpdateResult struct {
 	UserTokenDto      *TokenPair `json:"userTokenDto,omitempty"`
 	UserInfoDto       *UserInfo  `json:"userInfoDto"`
@@ -38,7 +36,6 @@ type UserUpdateResult struct {
 	ProfileImageSmall *string    `json:"profileImageSmall,omitempty"`
 }
 
-// UserInfo mirrors UserInfoDto.
 type UserInfo struct {
 	ID                    uuid.UUID      `json:"id"`
 	Username              string         `json:"username"`
@@ -53,7 +50,6 @@ type UserInfo struct {
 	IsMessagingRegistered *bool          `json:"isMessagingRegistered,omitempty"`
 }
 
-// ToPublicUserInfo hides sensitive fields for the public GET /users/{id} response.
 func ToPublicUserInfo(u *db.User) *UserInfo {
 	return &UserInfo{
 		ID:                   u.ID,
@@ -78,7 +74,6 @@ func toUserInfo(u *db.User) *UserInfo {
 	}
 }
 
-// User service — ports UserServiceImpl.
 type User struct {
 	q        *db.Queries
 	obj      userObjectStore
@@ -129,7 +124,6 @@ func (s *User) AvatarProgressions(ctx context.Context, ids []uuid.UUID) (map[uui
 	return progressions, nil
 }
 
-// Delete mirrors UserServiceImpl.deleteUser: verifies code + expiration and physically deletes the account.
 func (s *User) Delete(ctx context.Context, id uuid.UUID, code int) error {
 	var groupIDs, pinIDs []uuid.UUID
 	var objectKeys []string
@@ -216,7 +210,6 @@ func (s *User) Delete(ctx context.Context, id uuid.UUID, code int) error {
 	return nil
 }
 
-// ProfileImageURL returns a presigned URL or nil if no image / no object store.
 func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
 	u, err := s.q.GetUserByID(ctx, id)
 	if err != nil {
@@ -226,6 +219,17 @@ func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*
 		return nil, apperrors.ErrNotFound
 	}
 	if !u.ProfilePictureExists || s.obj == nil {
+		return nil, nil
+	}
+	return s.ProfileImageURLDirect(ctx, id, small)
+}
+
+func (s *User) ProfilePicturesByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	return s.q.GetUsersProfilePictureByIDs(ctx, ids)
+}
+
+func (s *User) ProfileImageURLDirect(ctx context.Context, id uuid.UUID, small bool) (*string, error) {
+	if s.obj == nil {
 		return nil, nil
 	}
 	url, err := s.obj.PresignedGet(ctx, UserProfileKey(id, small))
@@ -238,8 +242,23 @@ func (s *User) ProfileImageURL(ctx context.Context, id uuid.UUID, small bool) (*
 	return &url, nil
 }
 
-// Update mirrors UserServiceImpl.updateUser.
+type preparedProfileImages struct {
+	large []byte
+	small []byte
+}
+
 func (s *User) Update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*UserUpdateResult, error) {
+	var prepared *preparedProfileImages
+	if len(in.Image) > 0 {
+		if s.obj == nil {
+			return nil, apperrors.ErrUnavailable
+		}
+		large, small, err := image.ProcessProfileImages(in.Image)
+		if err != nil {
+			return nil, apperrors.ErrBadRequest
+		}
+		prepared = &preparedProfileImages{large: large, small: small}
+	}
 	var result *UserUpdateResult
 	err := s.q.InTxRetry(ctx, func(q *db.Queries) error {
 		txService := *s
@@ -251,13 +270,13 @@ func (s *User) Update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 			txService.auth = &txAuth
 		}
 		var err error
-		result, err = txService.update(ctx, id, in)
+		result, err = txService.update(ctx, id, in, prepared)
 		return err
 	})
 	return result, err
 }
 
-func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*UserUpdateResult, error) {
+func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput, prepared *preparedProfileImages) (*UserUpdateResult, error) {
 	var lockedState *db.UserSecurityState
 	if in.Email != nil || in.Password != nil {
 		var err error
@@ -284,23 +303,27 @@ func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 		newGeneration = true
 	}
 
-	if len(in.Image) > 0 {
+	if prepared != nil {
 		if s.obj == nil {
 			return nil, apperrors.ErrUnavailable
 		}
-		large, err := image.CompressProfileJPEG(in.Image, 500)
-		if err != nil {
-			return nil, apperrors.ErrBadRequest
+		var errLarge, errSmall error
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			errLarge = s.obj.Put(ctx, UserProfileKey(id, false), prepared.large, "image/jpeg")
+		}()
+		go func() {
+			defer wg.Done()
+			errSmall = s.obj.Put(ctx, UserProfileKey(id, true), prepared.small, "image/jpeg")
+		}()
+		wg.Wait()
+		if errLarge != nil {
+			return nil, errLarge
 		}
-		small, err := image.CompressProfileJPEG(in.Image, 100)
-		if err != nil {
-			return nil, apperrors.ErrBadRequest
-		}
-		if err := s.obj.Put(ctx, UserProfileKey(id, false), large, "image/jpeg"); err != nil {
-			return nil, err
-		}
-		if err := s.obj.Put(ctx, UserProfileKey(id, true), small, "image/jpeg"); err != nil {
-			return nil, err
+		if errSmall != nil {
+			return nil, errSmall
 		}
 		if err := s.q.SetUserProfilePictureExists(ctx, id, true); err != nil {
 			return nil, err
@@ -320,9 +343,6 @@ func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 			return nil, ErrEmailDeliveryUnavailable
 		}
 		confirmUrl := randomURL()
-		// Keep the claim-aware mutation inside the caller-owned transaction.
-		// This also revokes capabilities bound to the previous address before
-		// the new confirmation URL is delivered.
 		if err := s.q.ChangeUserEmail(ctx, id, in.Email, &confirmUrl); err != nil {
 			return nil, err
 		}
@@ -443,22 +463,17 @@ func (s *User) update(ctx context.Context, id uuid.UUID, in UserUpdateInput) (*U
 	}, nil
 }
 
-// Achievements returns the user's achievement progress.
 func (s *User) Achievements(ctx context.Context, id uuid.UUID) ([]db.UserAchievement, error) {
 	return s.q.ListUserAchievements(ctx, id)
 }
 
-// ClaimAchievement marks a user achievement as claimed.
 func (s *User) ClaimAchievement(ctx context.Context, id uuid.UUID, achievementID int32) error {
 	return s.q.ClaimUserAchievement(ctx, id, achievementID)
 }
 
-// LikedPins lists pins the user has liked.
 func (s *User) LikedPins(ctx context.Context, id uuid.UUID) ([]db.UserLikedPin, error) {
 	return s.q.ListUserLikedPins(ctx, id)
 }
-
-// ---- helpers ----
 
 func strPtr(s string) *string {
 	if s == "" {
@@ -471,7 +486,6 @@ func itoaCode(n int) string {
 	if n < 0 {
 		n = -n
 	}
-	// 6-digit zero-padded code like the Kotlin impl.
 	b := [6]byte{'0', '0', '0', '0', '0', '0'}
 	i := len(b) - 1
 	for n > 0 && i >= 0 {
@@ -482,9 +496,8 @@ func itoaCode(n int) string {
 	return string(b[:])
 }
 
-// randomURL is a short opaque slug used for recovery/confirmation URLs.
 func randomURL() string {
 	return uuid.NewString()
 }
 
-var _ = errors.New // keep errors import for future wrapping
+var _ = errors.New

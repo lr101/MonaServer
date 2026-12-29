@@ -46,28 +46,39 @@ func (q *Queries) GetGeoJson(ctx context.Context, arg GetGeoJsonParams) ([]inter
 }
 
 const getGlobalGroupRanking = `-- name: GetGlobalGroupRanking :many
-SELECT p.group_id, g.name, g.visibility, g.description,
-       COUNT(p.group_id)::int AS points
-FROM pins p
-JOIN groups g ON p.group_id = g.id AND g.is_deleted = FALSE
-JOIN admin2_boundaries b ON p.state_province_id = b.id
-WHERE p.is_deleted = FALSE
-  AND ($1::text IS NULL OR b.gid_0 = $1::text)
-  AND ($2::text IS NULL OR b.gid_1 = $2::text)
-  AND ($3::text IS NULL OR b.gid_2 = $3::text)
-  AND ($4::timestamptz IS NULL OR p.creation_date > $4::timestamptz)
-GROUP BY p.group_id, g.name, g.visibility, g.description
-ORDER BY points DESC, g.name
-LIMIT $6 OFFSET $5
+WITH filtered_boundaries AS (
+    SELECT id
+    FROM admin2_boundaries
+    WHERE ($3::text IS NULL OR gid_0 = $3::text)
+      AND ($4::text IS NULL OR gid_1 = $4::text)
+      AND ($5::text IS NULL OR gid_2 = $5::text)
+),
+scored AS (
+    SELECT p.group_id, COUNT(*)::int AS points
+    FROM pins p
+    WHERE p.is_deleted = FALSE
+      AND p.state_province_id IS NOT NULL
+      AND ($6::timestamptz IS NULL OR p.creation_date > $6::timestamptz)
+      AND (
+          ($3::text IS NULL AND $4::text IS NULL AND $5::text IS NULL)
+          OR p.state_province_id IN (SELECT id FROM filtered_boundaries)
+      )
+    GROUP BY p.group_id
+)
+SELECT s.group_id, g.name, g.visibility, g.description, s.points
+FROM scored s
+JOIN groups g ON s.group_id = g.id AND g.is_deleted = FALSE
+ORDER BY s.points DESC, g.name
+LIMIT $2 OFFSET $1
 `
 
 type GetGlobalGroupRankingParams struct {
+	Off   int32              `json:"off"`
+	Lim   int32              `json:"lim"`
 	Gid0  pgtype.Text        `json:"gid0"`
 	Gid1  pgtype.Text        `json:"gid1"`
 	Gid2  pgtype.Text        `json:"gid2"`
 	Since pgtype.Timestamptz `json:"since"`
-	Off   int32              `json:"off"`
-	Lim   int32              `json:"lim"`
 }
 
 type GetGlobalGroupRankingRow struct {
@@ -80,12 +91,12 @@ type GetGlobalGroupRankingRow struct {
 
 func (q *Queries) GetGlobalGroupRanking(ctx context.Context, arg GetGlobalGroupRankingParams) ([]GetGlobalGroupRankingRow, error) {
 	rows, err := q.db.Query(ctx, getGlobalGroupRanking,
+		arg.Off,
+		arg.Lim,
 		arg.Gid0,
 		arg.Gid1,
 		arg.Gid2,
 		arg.Since,
-		arg.Off,
-		arg.Lim,
 	)
 	if err != nil {
 		return nil, err
@@ -112,14 +123,26 @@ func (q *Queries) GetGlobalGroupRanking(ctx context.Context, arg GetGlobalGroupR
 }
 
 const getMapInfo = `-- name: GetMapInfo :one
-SELECT id, gid_0, gid_1, gid_2, name_0, name_1, name_2
-FROM admin2_boundaries
-WHERE ST_Contains(geom, ST_SetSRID(ST_Point($1, $2), 4326))
-   OR id = (
-       SELECT a.id FROM admin2_boundaries a
-       ORDER BY ST_Distance(a.geom, ST_SetSRID(ST_Point($1, $2), 4326))
-       LIMIT 1
-   )
+WITH pt AS NOT MATERIALIZED (
+    SELECT ST_SetSRID(ST_Point($1, $2), 4326) AS g
+),
+exact AS (
+    SELECT a.id, a.gid_0, a.gid_1, a.gid_2, a.name_0, a.name_1, a.name_2
+    FROM admin2_boundaries a, pt
+    WHERE a.geom && pt.g AND ST_Contains(a.geom, pt.g)
+    LIMIT 1
+)
+SELECT id, gid_0, gid_1, gid_2, name_0, name_1, name_2 FROM exact
+UNION ALL
+SELECT nearest.id, nearest.gid_0, nearest.gid_1, nearest.gid_2,
+       nearest.name_0, nearest.name_1, nearest.name_2
+FROM (
+    SELECT a.id, a.gid_0, a.gid_1, a.gid_2, a.name_0, a.name_1, a.name_2
+    FROM admin2_boundaries a, pt
+    WHERE NOT EXISTS (SELECT 1 FROM exact)
+    ORDER BY a.geom <-> pt.g
+    LIMIT 1
+) AS nearest
 LIMIT 1
 `
 
@@ -154,32 +177,50 @@ func (q *Queries) GetMapInfo(ctx context.Context, arg GetMapInfoParams) (GetMapI
 }
 
 const getUserRanking = `-- name: GetUserRanking :many
-
-SELECT post.creator_id, u.username, u.description, u.selected_batch_color,
-       COUNT(post.creator_id)::int AS points,
-       ua.achievement_id
-FROM (
-    SELECT p.creator_id, p.state_province_id, p.creation_date AS occurred_at
-    FROM pins p WHERE p.is_deleted = FALSE
-    UNION ALL
-    SELECT pp.contributor_id AS creator_id, p.state_province_id,
-           pp.observed_at AS occurred_at
-    FROM pin_photos pp JOIN pins p ON p.id = pp.pin_id
-    WHERE p.is_deleted = FALSE AND pp.is_original = FALSE
-      AND pp.contributor_id IS NOT NULL
-) AS post
-JOIN users u ON post.creator_id = u.id
-LEFT JOIN user_achievement ua ON u.selected_batch = ua.id
+WITH filtered_boundaries AS (
+    SELECT id
+    FROM admin2_boundaries
+    WHERE ($1::text IS NULL OR gid_0 = $1::text)
+      AND ($2::text IS NULL OR gid_1 = $2::text)
+      AND ($3::text IS NULL OR gid_2 = $3::text)
+),
+scored AS (
+    SELECT post.creator_id, COUNT(*)::int AS points
+    FROM (
+        SELECT p.creator_id, p.state_province_id
+        FROM pins p
+        WHERE p.is_deleted = FALSE
+          AND p.state_province_id IS NOT NULL
+          AND ($4::timestamptz IS NULL OR p.creation_date > $4::timestamptz)
+        UNION ALL
+        SELECT pp.contributor_id AS creator_id, p.state_province_id
+        FROM pin_photos pp
+        JOIN pins p ON p.id = pp.pin_id
+        WHERE p.is_deleted = FALSE
+          AND p.state_province_id IS NOT NULL
+          AND pp.is_original = FALSE
+          AND pp.contributor_id IS NOT NULL
+          AND ($4::timestamptz IS NULL OR pp.observed_at > $4::timestamptz)
+    ) AS post
+    WHERE (
+        ($1::text IS NULL AND $2::text IS NULL AND $3::text IS NULL)
+        OR post.state_province_id IN (SELECT id FROM filtered_boundaries)
+    )
+    GROUP BY post.creator_id
+),
+paged AS (
+    SELECT s.creator_id, u.username, u.description, u.selected_batch, u.selected_batch_color, s.points
+    FROM scored s
+    JOIN users u ON s.creator_id = u.id
+    ORDER BY s.points DESC, u.username
+    LIMIT $6 OFFSET $5
+)
+SELECT p.creator_id, p.username, p.description, p.selected_batch_color, p.points, ua.achievement_id
+FROM paged p
+LEFT JOIN user_achievement ua ON p.selected_batch = ua.id
     AND ua.claimed = TRUE
-    AND user_achievement_is_current(u.id, ua.achievement_id)
-JOIN admin2_boundaries b ON post.state_province_id = b.id
-WHERE ($1::text IS NULL OR b.gid_0 = $1::text)
-  AND ($2::text IS NULL OR b.gid_1 = $2::text)
-  AND ($3::text IS NULL OR b.gid_2 = $3::text)
-  AND ($4::timestamptz IS NULL OR post.occurred_at > $4::timestamptz)
-GROUP BY post.creator_id, u.username, u.description, u.selected_batch_color, ua.achievement_id
-ORDER BY points DESC, u.username
-LIMIT $6 OFFSET $5
+    AND user_achievement_is_current(p.creator_id, ua.achievement_id)
+ORDER BY p.points DESC, p.username
 `
 
 type GetUserRankingParams struct {
@@ -200,7 +241,6 @@ type GetUserRankingRow struct {
 	AchievementID      pgtype.Int4 `json:"achievement_id"`
 }
 
-// Ranking and map queries (PostGIS).
 func (q *Queries) GetUserRanking(ctx context.Context, arg GetUserRankingParams) ([]GetUserRankingRow, error) {
 	rows, err := q.db.Query(ctx, getUserRanking,
 		arg.Gid0,
@@ -225,56 +265,6 @@ func (q *Queries) GetUserRanking(ctx context.Context, arg GetUserRankingParams) 
 			&i.Points,
 			&i.AchievementID,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const searchBoundaries = `-- name: SearchBoundaries :many
-SELECT 0 AS level, gid_0 AS gid, name_0 AS name
-FROM admin2_boundaries
-WHERE ($3::text IS NULL OR name_0 ILIKE '%' || $3::text || '%')
-GROUP BY gid_0, name_0
-UNION ALL
-SELECT 1 AS level, gid_1 AS gid, name_1 AS name
-FROM admin2_boundaries
-WHERE ($3::text IS NULL OR name_1 ILIKE '%' || $3::text || '%')
-GROUP BY gid_1, name_1
-UNION ALL
-SELECT 2 AS level, gid_2 AS gid, name_2 AS name
-FROM admin2_boundaries
-WHERE ($3::text IS NULL OR name_2 ILIKE '%' || $3::text || '%')
-ORDER BY level, gid
-LIMIT $2 OFFSET $1
-`
-
-type SearchBoundariesParams struct {
-	Off    int32       `json:"off"`
-	Lim    int32       `json:"lim"`
-	Search pgtype.Text `json:"search"`
-}
-
-type SearchBoundariesRow struct {
-	Level int32       `json:"level"`
-	Gid   pgtype.Text `json:"gid"`
-	Name  pgtype.Text `json:"name"`
-}
-
-func (q *Queries) SearchBoundaries(ctx context.Context, arg SearchBoundariesParams) ([]SearchBoundariesRow, error) {
-	rows, err := q.db.Query(ctx, searchBoundaries, arg.Off, arg.Lim, arg.Search)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SearchBoundariesRow
-	for rows.Next() {
-		var i SearchBoundariesRow
-		if err := rows.Scan(&i.Level, &i.Gid, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

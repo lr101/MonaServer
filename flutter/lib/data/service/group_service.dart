@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'dart:collection';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
@@ -24,44 +26,6 @@ part 'group_service.g.dart';
 final groupMetadataLoaderProvider = Provider<GroupMetadataLoader>(
   (ref) => GroupMetadataLoader(ref, ref.watch(accountSessionProvider)),
 );
-
-final _groupMediaPrefetchQueueProvider = Provider<_SerialAsyncTaskQueue>(
-  (ref) => _SerialAsyncTaskQueue(),
-);
-
-class _SerialAsyncTaskQueue {
-  final Queue<_QueuedAsyncTask> _tasks = Queue<_QueuedAsyncTask>();
-  bool _running = false;
-
-  Future<void> add(Future<void> Function() task) {
-    final queued = _QueuedAsyncTask(task);
-    _tasks.add(queued);
-    _startNext();
-    return queued.completer.future;
-  }
-
-  void _startNext() {
-    if (_running || _tasks.isEmpty) return;
-    _running = true;
-    final queued = _tasks.removeFirst();
-    Future<void>.sync(queued.task)
-        .then<void>(
-          queued.completer.complete,
-          onError: queued.completer.completeError,
-        )
-        .whenComplete(() {
-          _running = false;
-          _startNext();
-        });
-  }
-}
-
-class _QueuedAsyncTask {
-  _QueuedAsyncTask(this.task);
-
-  final Future<void> Function() task;
-  final Completer<void> completer = Completer<void>();
-}
 
 class GroupMetadataLoader {
   GroupMetadataLoader(this.ref, this.session);
@@ -117,9 +81,6 @@ class GroupMetadataLoader {
     registerGroupImageUrls(ref, groupDto);
     final latestGroup = await groupRepository.get(groupId);
     if (!session.isActive) return null;
-    // Unjoined groups can be opened before the first user-group snapshot is
-    // available. Use the state that is already loaded and let the repository
-    // stream reconcile membership when that snapshot arrives.
     final latestUserGroups =
         ref.read(userGroupServiceProvider).value ?? const <GroupEntity>[];
     if (initialGroup?.userIsMember == true && latestGroup == null) {
@@ -140,38 +101,6 @@ class GroupMetadataLoader {
   }
 }
 
-@riverpod
-class GroupService extends _$GroupService {
-  Future<GroupEntity?>? _hydration;
-
-  @override
-  Stream<GroupEntity?> build(String groupId) {
-    final groupRepository = ref.watch(groupRepositoryProvider);
-    return groupRepository.watchById(groupId);
-  }
-
-  Future<GroupEntity?> hydrate() async {
-    final activeHydration = _hydration;
-    if (activeHydration != null) return activeHydration;
-
-    final hydration = _hydrate();
-    _hydration = hydration;
-    try {
-      return await hydration;
-    } finally {
-      if (identical(_hydration, hydration)) {
-        _hydration = null;
-      }
-    }
-  }
-
-  Future<GroupEntity?> _hydrate() {
-    return ref.read(groupMetadataLoaderProvider).load(groupId);
-  }
-}
-
-/// Explicit metadata loading for consumers that do not need the full details
-/// state. Watching the group stream alone never starts a network request.
 final groupMetadataProvider = StreamProvider.autoDispose
     .family<GroupEntity?, String>((ref, groupId) async* {
       final keepAlive = ref.keepAlive();
@@ -198,7 +127,6 @@ class UserGroupService extends _$UserGroupService {
 
   @override
   Stream<List<GroupEntity>> build() {
-    // watch providers
     _groupRepository = ref.watch(groupRepositoryProvider);
     _membersApi = ref.watch(memberApiProvider);
     _groupsApi = ref.watch(groupApiProvider);
@@ -206,7 +134,6 @@ class UserGroupService extends _$UserGroupService {
     _pinsApi = ref.watch(pinApiProvider);
     _userId = ref.watch(userIdProvider);
 
-    // listen to repository so that updates propagate automatically
     return _groupRepository.watchUserGroups();
   }
 
@@ -240,7 +167,6 @@ class UserGroupService extends _$UserGroupService {
     final groupRepository = _groupRepository;
     final pinRepository = _pinRepository;
     final pinsApi = _pinsApi;
-    // update group entity
     final groupId = groupDto.id;
     final library = ref.read(photoLibraryProvider.exists)
         ? ref.read(photoLibraryProvider)
@@ -256,7 +182,6 @@ class UserGroupService extends _$UserGroupService {
     );
     await groupRepository.put(groupEntity);
 
-    // update group pins
     try {
       await _syncGroupPins(
         ref,
@@ -271,10 +196,10 @@ class UserGroupService extends _$UserGroupService {
     }
 
     if (!isCurrent()) return;
-    if (library != null)
+    if (library != null) {
       library.restoreGroupAccess(groupId, startedAt: writeStarted!);
-    // Media is an offline cache concern, not part of the join transaction.
-    prefetchGroupMediaInBackground(ref, groupDto, keepAlive: true);
+    }
+    registerGroupImageUrls(ref, groupDto);
   }
 
   Future<void> _syncLeave(String groupId) async {
@@ -286,8 +211,9 @@ class UserGroupService extends _$UserGroupService {
     if (!isCurrent()) return;
     await groupRepository.delete(groupId);
     if (!isCurrent()) return;
-    // make group pins not keepAlive and onlySession
     await pinRepository.updateKeepAlive(groupId, false, true);
+    if (!isCurrent()) return;
+    unawaited(ref.read(photoLibraryProvider).reloadAfterLeaving(groupId));
   }
 
   Future<String?> joinGroup(String groupId, {String? inviteUrl}) async {
@@ -337,19 +263,53 @@ class UserGroupService extends _$UserGroupService {
     }
   }
 
-  Future<String?> createGroup(CreateGroupDto data) async {
+  Future<void> setIsActiveMultiple(List<String> groupIds, bool active) async {
+    if (groupIds.isEmpty) return;
+    final isCurrent = accountOperation(ref);
+    if (!isCurrent()) return;
+    final groups = await _groupRepository.getList(groupIds);
+    if (!isCurrent()) return;
+    final updated = <GroupEntity>[];
+    for (final group in groups) {
+      if (group != null && group.isActivated != active) {
+        group.isActivated = active;
+        updated.add(group);
+      }
+    }
+    if (updated.isNotEmpty) {
+      await _groupRepository.putMultiple(updated);
+    }
+  }
+
+  Future<String?> createGroup({
+    required String name,
+    required String description,
+    required String? link,
+    required Uint8List profileImage,
+    required int visibility,
+    required String groupAdmin,
+  }) async {
     final isCurrent = accountOperation(ref);
     if (!isCurrent()) return "Session ended";
     final groupRepository = _groupRepository;
     try {
-      final result = await _groupsApi.addGroup(data);
+      final result = await _groupsApi.addGroup(
+        CreateGroupDto(
+          name: name,
+          description: description,
+          link: link,
+          profileImage: base64Encode(profileImage),
+          visibility: visibility,
+          groupAdmin: groupAdmin,
+        ),
+      );
       if (!isCurrent()) return "Session ended";
       if (result != null) {
         registerGroupImageUrls(ref, result);
         final entity = GroupEntity.fromGroupDto(
           result,
-          /* onlySession */ false,
-          /* userIsMember */ true,
+          false,
+          true,
           isActivated: true,
           keepAlive: true,
         );
@@ -364,6 +324,26 @@ class UserGroupService extends _$UserGroupService {
     }
   }
 
+  Future<String?> editGroup({
+    required String groupId,
+    required String name,
+    required String description,
+    required String? link,
+    required Uint8List profileImage,
+    required int visibility,
+    required String? groupAdmin,
+  }) => updateGroup(
+    UpdateGroupDto(
+      name: name,
+      description: description,
+      link: link,
+      profileImage: base64Encode(profileImage),
+      visibility: visibility,
+      groupAdmin: groupAdmin,
+    ),
+    groupId,
+  );
+
   Future<String?> updateGroup(UpdateGroupDto data, String groupId) async {
     final isCurrent = accountOperation(ref);
     if (!isCurrent()) return "Session ended";
@@ -375,8 +355,8 @@ class UserGroupService extends _$UserGroupService {
         registerGroupImageUrls(ref, result);
         final entity = GroupEntity.fromGroupDto(
           result,
-          /* onlySession */ false,
-          /* userIsMember */ true,
+          false,
+          true,
           isActivated: true,
           keepAlive: true,
         );
@@ -387,7 +367,7 @@ class UserGroupService extends _$UserGroupService {
           await _refreshGroupImagesInBackground(ref, result);
           if (!isCurrent()) return "Session ended";
         }
-        prefetchGroupMediaInBackground(ref, result, keepAlive: true);
+        registerGroupImageUrls(ref, result);
       } else {
         return "Failed to update group remotely";
       }
@@ -419,7 +399,6 @@ Future<void> _refreshGroupImagesInBackground(Ref ref, GroupDto groupDto) async {
   final imageSources = <(IImageRepository, String?)>[
     (ref.read(groupProfileRepoProvider), groupDto.profileImage),
     (ref.read(groupProfileSmallRepoProvider), groupDto.profileImageSmall),
-    (ref.read(groupPinImageRepoProvider), groupDto.pinImage),
   ];
 
   for (final (repository, url) in imageSources) {
@@ -427,7 +406,12 @@ Future<void> _refreshGroupImagesInBackground(Ref ref, GroupDto groupDto) async {
     unawaited(
       repository
           .overrideUrl(groupDto.id, url, true)
-          .then<void>((_) {}, onError: (Object _) {}),
+          .then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              reportFailure(FailureSite.profileImages, error, stack);
+            },
+          ),
     );
   }
 }
@@ -441,7 +425,7 @@ Future<void> _syncGroupPins(
   required bool keepAlive,
 }) async {
   final isCurrent = accountOperation(ref);
-  const pageSize = 20;
+  const pageSize = 100;
   final received = <String>{};
   DateTime? beforeCreationDate;
   String? beforeId;
@@ -480,36 +464,6 @@ Future<void> _syncGroupPins(
   }
 }
 
-void prefetchGroupMediaInBackground(
-  Ref ref,
-  GroupDto groupDto, {
-  required bool keepAlive,
-}) {
-  final queue = ref.read(_groupMediaPrefetchQueueProvider);
-  final isCurrent = accountOperation(ref);
-  unawaited(
-    queue
-        .add(() async {
-          if (isCurrent() && ref.mounted) {
-            await prefetchGroupMedia(ref, groupDto, keepAlive: keepAlive);
-          }
-        })
-        .then<void>((_) {}, onError: (Object error, StackTrace stackTrace) {}),
-  );
-}
-
-Future<void> prefetchGroupMedia(
-  Ref ref,
-  GroupDto groupDto, {
-  required bool keepAlive,
-}) async {
-  if (!accountOperation(ref)()) return;
-  // Register the signed URLs for the image repositories. The repositories
-  // fetch only when an image is actually needed, avoiding eager downloads
-  // during group synchronization.
-  registerGroupImageUrls(ref, groupDto);
-}
-
 @riverpod
 Future<Set<GroupEntity>> activeGroups(Ref ref) async {
   return await ref.watch(
@@ -528,11 +482,4 @@ Future<List<GroupEntity>> orderedGroups(Ref ref) async {
     (a, b) => groupOrder.indexOf(a.groupId) - groupOrder.indexOf(b.groupId),
   );
   return groupList;
-}
-
-@riverpod
-Future<bool> groupByIdActivated(Ref ref, String groupId) async {
-  return await ref.watch(
-    groupMetadataProvider(groupId).selectAsync((group) => group!.isActivated),
-  );
 }

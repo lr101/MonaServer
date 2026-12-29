@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 
-/// The resource kinds supported by the authenticated batch-read endpoint.
 enum BatchReadKind {
   pinImage,
   pinImageThumbnail,
@@ -21,7 +21,6 @@ enum BatchReadKind {
   groupProgression,
 }
 
-/// A single, de-duplicatable resource read.
 class BatchReadKey {
   const BatchReadKey(this.kind, this.id);
 
@@ -50,28 +49,6 @@ BatchReadItemKindEnum batchItemKind(BatchReadKind kind) => switch (kind) {
   BatchReadKind.groupProgression => BatchReadItemKindEnum.groupProgression,
 };
 
-BatchReadResultKindEnum batchResultKind(BatchReadItemKindEnum kind) =>
-    switch (kind) {
-      BatchReadItemKindEnum.pinImage => BatchReadResultKindEnum.pinImage,
-      BatchReadItemKindEnum.pinImageThumbnail =>
-        BatchReadResultKindEnum.pinImageThumbnail,
-      BatchReadItemKindEnum.userImageSmall =>
-        BatchReadResultKindEnum.userImageSmall,
-      BatchReadItemKindEnum.userImage => BatchReadResultKindEnum.userImage,
-      BatchReadItemKindEnum.groupImageSmall =>
-        BatchReadResultKindEnum.groupImageSmall,
-      BatchReadItemKindEnum.groupImage => BatchReadResultKindEnum.groupImage,
-      BatchReadItemKindEnum.groupPinImage =>
-        BatchReadResultKindEnum.groupPinImage,
-      BatchReadItemKindEnum.user => BatchReadResultKindEnum.user,
-      BatchReadItemKindEnum.pinLikes => BatchReadResultKindEnum.pinLikes,
-      BatchReadItemKindEnum.userProgression =>
-        BatchReadResultKindEnum.userProgression,
-      BatchReadItemKindEnum.groupProgression =>
-        BatchReadResultKindEnum.groupProgression,
-      _ => throw ArgumentError.value(kind, 'kind'),
-    };
-
 BatchReadKind batchReadKind(BatchReadResultKindEnum kind) => switch (kind) {
   BatchReadResultKindEnum.pinImage => BatchReadKind.pinImage,
   BatchReadResultKindEnum.pinImageThumbnail => BatchReadKind.pinImageThumbnail,
@@ -91,7 +68,6 @@ typedef BatchReadTransport = Future<List<BatchReadResult>> Function(
   List<BatchReadItem> items,
 );
 
-/// Adapts the generated client to the small transport used by the coalescer.
 class BatchReadApiTransport {
   BatchReadApiTransport(this._api);
 
@@ -116,77 +92,91 @@ class BatchReadDisposedException implements Exception {
   const BatchReadDisposedException();
 }
 
-/// Identifies one authenticated client session.
-///
-/// User IDs alone are insufficient: logging out and back in as the same
-/// account must invalidate work started with the old token.
 class SessionIdentity {
-  const SessionIdentity({required this.userId, required this.refreshToken});
+  const SessionIdentity({
+    required this.userId,
+    required this.refreshToken,
+    this.epoch = 0,
+  });
 
   final String? userId;
   final String? refreshToken;
+
+  final int epoch;
 
   @override
   bool operator ==(Object other) =>
       other is SessionIdentity &&
       other.userId == userId &&
-      other.refreshToken == refreshToken;
+      other.refreshToken == refreshToken &&
+      other.epoch == epoch;
 
   @override
-  int get hashCode => Object.hash(userId, refreshToken);
+  int get hashCode => Object.hash(userId, refreshToken, epoch);
 
   @override
   String toString() => 'SessionIdentity(userId: $userId)';
 }
 
-/// Coalesces independent cache misses for the lifetime of one authenticated
-/// API client. Results deliberately are not cached here: each repository owns
-/// its own cache policy, including negative and stale-value behavior.
+typedef BatchResultHandler = void Function(BatchReadResult result);
+
+class _BatchRequest {
+  _BatchRequest(this.onResult);
+  final BatchResultHandler? onResult;
+  final completer = Completer<BatchReadResult>();
+}
+
 class BatchReadCoalescer {
   BatchReadCoalescer({
-    required BatchReadTransport read,
+    required this._read,
     this.window = const Duration(milliseconds: 12),
     this.maxConcurrentBatches = 2,
-    this.onResult,
-  }) : _read = read;
+    this.onRequest,
+  });
 
   static const maxItemsPerRequest = 100;
 
   final BatchReadTransport _read;
   final Duration window;
   final int maxConcurrentBatches;
-  final void Function(BatchReadKey key, BatchReadResult result)? onResult;
-  final Map<BatchReadKey, Completer<BatchReadResult>> _requests = {};
-  final Map<BatchReadKey, Completer<BatchReadResult>> _pending = {};
-  final Set<Completer<BatchReadResult>> _inFlight = {};
-  final Queue<List<MapEntry<BatchReadKey, Completer<BatchReadResult>>>>
-  _queuedChunks = Queue();
+  final BatchResultHandler Function(BatchReadKey key)? onRequest;
+  final Map<BatchReadKey, _BatchRequest> _requests = {};
+  final Map<BatchReadKey, _BatchRequest> _pending = {};
+  final Set<_BatchRequest> _inFlight = {};
+  final Queue<List<MapEntry<BatchReadKey, _BatchRequest>>> _queuedChunks =
+      Queue();
   Timer? _timer;
   int _activeBatches = 0;
   bool _disposed = false;
 
   Future<BatchReadResult> readKey(BatchReadKey key) {
-    if (_disposed)
+    if (_disposed) {
       return Future<BatchReadResult>.error(const BatchReadDisposedException());
+    }
     final existing = _requests[key];
-    if (existing != null) return existing.future;
+    if (existing != null) return existing.completer.future;
 
-    final completer = Completer<BatchReadResult>();
-    _requests[key] = completer;
-    _pending[key] = completer;
-    _timer ??= Timer(window, _flush);
-    return completer.future;
+    final request = _BatchRequest(onRequest?.call(key));
+    _requests[key] = request;
+    _pending[key] = request;
+    if (_pending.length >= maxItemsPerRequest) {
+      _timer?.cancel();
+      _flush();
+    } else {
+      _timer ??= Timer(window, _flush);
+    }
+    return request.completer.future;
   }
 
   void _flush() {
     _timer = null;
     if (_disposed || _pending.isEmpty) return;
 
-    final batch = Map<BatchReadKey, Completer<BatchReadResult>>.from(_pending);
+    final batch = Map<BatchReadKey, _BatchRequest>.from(_pending);
     _pending.clear();
     _inFlight.addAll(batch.values);
     final entries = batch.entries.toList(growable: false);
-    final chunks = <List<MapEntry<BatchReadKey, Completer<BatchReadResult>>>>[];
+    final chunks = <List<MapEntry<BatchReadKey, _BatchRequest>>>[];
     for (var index = 0; index < entries.length; index += maxItemsPerRequest) {
       chunks.add(
         entries.sublist(
@@ -210,7 +200,7 @@ class BatchReadCoalescer {
   }
 
   Future<void> _readChunk(
-    List<MapEntry<BatchReadKey, Completer<BatchReadResult>>> chunk,
+    List<MapEntry<BatchReadKey, _BatchRequest>> chunk,
   ) async {
     try {
       final results = await _read([
@@ -225,12 +215,19 @@ class BatchReadCoalescer {
       for (final entry in chunk) {
         final result = resultByKey[entry.key];
         if (result == null) {
-          entry.value.completeError(BatchReadFailure(entry.key, 502));
+          reportFailure(
+            FailureSite.batchRead,
+            const FormatException('The batch response lacks an item'),
+            StackTrace.current,
+          );
+          entry.value.completer.completeError(BatchReadFailure(entry.key, 502));
         } else if (result.status >= 200 && result.status < 300) {
-          onResult?.call(entry.key, result);
-          entry.value.complete(result);
+          entry.value.onResult?.call(result);
+          entry.value.completer.complete(result);
         } else {
-          entry.value.completeError(BatchReadFailure(entry.key, result.status));
+          entry.value.completer.completeError(
+            BatchReadFailure(entry.key, result.status),
+          );
         }
         if (identical(_requests[entry.key], entry.value)) {
           _requests.remove(entry.key);
@@ -239,7 +236,7 @@ class BatchReadCoalescer {
     } catch (error, stackTrace) {
       if (!_disposed) {
         for (final entry in chunk) {
-          entry.value.completeError(error, stackTrace);
+          entry.value.completer.completeError(error, stackTrace);
           if (identical(_requests[entry.key], entry.value)) {
             _requests.remove(entry.key);
           }
@@ -258,8 +255,10 @@ class BatchReadCoalescer {
     _timer?.cancel();
     _timer = null;
     const error = BatchReadDisposedException();
-    for (final completer in [..._pending.values, ..._inFlight]) {
-      if (!completer.isCompleted) completer.completeError(error);
+    for (final request in [..._pending.values, ..._inFlight]) {
+      if (!request.completer.isCompleted) {
+        request.completer.completeError(error);
+      }
     }
     _pending.clear();
     _queuedChunks.clear();
@@ -292,23 +291,34 @@ DateTime? _parseAmzDate(String value) {
   return DateTime.utc(year, month, day, hour, minute, second);
 }
 
-/// Parses S3 SigV4 (`X-Amz-Date` + `X-Amz-Expires`) or SigV2 (`Expires`)
-/// expiration timestamps from a presigned URL, or returns null when absent.
+// External: S3 presigned URLs carry X-Amz-Date and X-Amz-Expires (SigV4) or Expires (SigV2).
 DateTime? presignedUrlExpiresAt(String url) {
-  final uri = Uri.tryParse(url);
-  if (uri == null || uri.queryParameters.isEmpty) return null;
+  final queryStart = url.indexOf('?');
+  if (queryStart < 0 || queryStart + 1 >= url.length) return null;
+  final hashIndex = url.indexOf('#', queryStart + 1);
+  final queryEnd = hashIndex < 0 ? url.length : hashIndex;
+
   String? amzDate;
   String? amzExpires;
   String? epochExpires;
-  for (final entry in uri.queryParameters.entries) {
-    switch (entry.key.toLowerCase()) {
-      case 'x-amz-date':
-        amzDate = entry.value;
-      case 'x-amz-expires':
-        amzExpires = entry.value;
-      case 'expires':
-        epochExpires = entry.value;
+
+  var pos = queryStart + 1;
+  while (pos < queryEnd) {
+    var amp = url.indexOf('&', pos);
+    if (amp < 0 || amp > queryEnd) amp = queryEnd;
+    final eq = url.indexOf('=', pos);
+    if (eq > pos && eq < amp) {
+      final keyLen = eq - pos;
+      if (keyLen == 10 && _equalsIgnoreAsciiCase(url, pos, 'x-amz-date')) {
+        amzDate = _decodeQueryValue(url.substring(eq + 1, amp));
+      } else if (keyLen == 13 &&
+          _equalsIgnoreAsciiCase(url, pos, 'x-amz-expires')) {
+        amzExpires = _decodeQueryValue(url.substring(eq + 1, amp));
+      } else if (keyLen == 7 && _equalsIgnoreAsciiCase(url, pos, 'expires')) {
+        epochExpires = _decodeQueryValue(url.substring(eq + 1, amp));
+      }
     }
+    pos = amp + 1;
   }
   if (amzDate != null && amzExpires != null) {
     final signedAt = _parseAmzDate(amzDate);
@@ -329,8 +339,24 @@ DateTime? presignedUrlExpiresAt(String url) {
   return null;
 }
 
-/// Returns true when [url] carries a presigned expiration timestamp that has
-/// already passed or is within [margin] of expiring.
+bool _equalsIgnoreAsciiCase(String source, int offset, String lowerTarget) {
+  for (var i = 0; i < lowerTarget.length; i++) {
+    var c = source.codeUnitAt(offset + i);
+    if (c >= 0x41 && c <= 0x5A) c += 0x20;
+    if (c != lowerTarget.codeUnitAt(i)) return false;
+  }
+  return true;
+}
+
+String _decodeQueryValue(String raw) {
+  if (!raw.contains('%') && !raw.contains('+')) return raw;
+  try {
+    return Uri.decodeQueryComponent(raw);
+  } catch (_) {
+    return raw;
+  }
+}
+
 bool isPresignedUrlExpired(
   String url, {
   DateTime? now,
@@ -350,11 +376,9 @@ class _SuppliedImageUrl {
   final bool renewed;
 }
 
-/// A small LRU registry for short-lived URLs supplied with sync/list DTOs.
-/// It has no byte data and is disposed with the authenticated API session.
 class SuppliedImageUrlRegistry {
   SuppliedImageUrlRegistry({
-    this.maxEntries = 1000,
+    this.maxEntries = 4000,
     this.urlTtl = const Duration(minutes: 5),
     this.expiryMargin = const Duration(seconds: 30),
     DateTime Function()? clock,
@@ -365,13 +389,13 @@ class SuppliedImageUrlRegistry {
   final Duration expiryMargin;
   final DateTime Function() _now;
   final LinkedHashMap<BatchReadKey, _SuppliedImageUrl> _urls = LinkedHashMap();
+  final Map<String, Object> _removals = {};
 
   final _changes = StreamController<BatchReadKey>.broadcast();
   final Map<String, Set<void Function(BatchReadKey)>> _idListeners = {};
 
   Stream<BatchReadKey> get changes => _changes.stream;
 
-  /// Subscribes only to URL registrations matching [id] and one of [kinds].
   Stream<BatchReadKey> watchKeys(String id, Set<BatchReadKind> kinds) {
     late StreamController<BatchReadKey> controller;
     void onKey(BatchReadKey key) {
@@ -404,9 +428,6 @@ class SuppliedImageUrlRegistry {
     unawaited(_changes.close());
   }
 
-  /// Publishes new metadata URLs so mounted consumers can retry. Endpoint
-  /// results are already consumed by their requesting image load and pass
-  /// [notify] as false to avoid recursively retrying a failed download.
   void register(
     BatchReadKind kind,
     String id,
@@ -415,11 +436,22 @@ class SuppliedImageUrlRegistry {
     bool renewed = false,
   }) {
     final key = BatchReadKey(kind, id);
+    _removals.remove(_pinIdOf(key));
     if (url == null || url.isEmpty) {
       _urls.remove(key);
       return;
     }
+    final existing = _urls[key];
     final now = _now();
+    if (existing != null &&
+        existing.value == url &&
+        existing.expiresAt.isAfter(now)) {
+      _urls.remove(key);
+      _urls[key] = renewed && !existing.renewed
+          ? _SuppliedImageUrl(existing.value, existing.expiresAt, true)
+          : existing;
+      return;
+    }
     var expiresAt = now.add(urlTtl);
     final signedExpiresAt = presignedUrlExpiresAt(url);
     if (signedExpiresAt != null) {
@@ -428,13 +460,12 @@ class SuppliedImageUrlRegistry {
         if (_urls[key]?.value == url) _urls.remove(key);
         return;
       }
-      if (effectiveExpiry.isBefore(expiresAt.toUtc())) {
-        expiresAt = effectiveExpiry;
-      }
+      expiresAt = effectiveExpiry;
     }
     final previous = _urls.remove(key);
     final effectiveRenewed =
-        renewed || (previous != null && previous.value == url && previous.renewed);
+        renewed ||
+        (previous != null && previous.value == url && previous.renewed);
     _urls[key] = _SuppliedImageUrl(url, expiresAt, effectiveRenewed);
     while (_urls.length > maxEntries) {
       _urls.remove(_urls.keys.first);
@@ -452,6 +483,29 @@ class SuppliedImageUrlRegistry {
     }
   }
 
+  BatchResultHandler expectBatchResult(BatchReadKey key) {
+    final pinId = _pinIdOf(key);
+    final removed = pinId == null ? null : pinRemoval(pinId);
+    return (result) {
+      if (removed?.call() ?? false) return;
+      register(key.kind, key.id, result.imageUrl, notify: false, renewed: true);
+    };
+  }
+
+  bool Function() pinRemoval(String pinId) {
+    final before = _removals[pinId];
+    return () {
+      final latest = _removals[pinId];
+      return latest != null && !identical(latest, before);
+    };
+  }
+
+  String? _pinIdOf(BatchReadKey key) => switch (key.kind) {
+    BatchReadKind.pinImage || BatchReadKind.pinImageThumbnail =>
+      key.id.startsWith('photo:') ? key.id.split(':')[1] : key.id,
+    _ => null,
+  };
+
   String? lookup(BatchReadKind kind, String id, {bool renewedOnly = false}) {
     final key = BatchReadKey(kind, id);
     final entry = _urls.remove(key);
@@ -463,24 +517,22 @@ class SuppliedImageUrlRegistry {
   }
 
   void invalidate(BatchReadKind kind, String id, String url) {
-    final key = BatchReadKey(kind, id);
-    if (_urls[key]?.value == url) _urls.remove(key);
+    final failed = BatchReadKey(kind, id);
+    final pinId = _pinIdOf(failed);
+    _urls.removeWhere(
+      (key, supplied) =>
+          supplied.value == url &&
+          (key == failed || pinId != null && _pinIdOf(key) == pinId),
+    );
   }
 
-  /// Drops every cached original/update URL associated with pins whose group
-  /// access was revoked. Update keys use the `photo:<pinId>:<photoId>` form.
   void invalidatePinPhotos(Iterable<String> pinIds) {
     final ids = pinIds.toSet();
     if (ids.isEmpty) return;
-    _urls.removeWhere((key, _) {
-      if (key.kind != BatchReadKind.pinImage &&
-          key.kind != BatchReadKind.pinImageThumbnail) {
-        return false;
-      }
-      return ids.any(
-        (pinId) => key.id == pinId || key.id.startsWith('photo:$pinId:'),
-      );
-    });
+    for (final id in ids) {
+      _removals[id] = Object();
+    }
+    _urls.removeWhere((key, _) => ids.contains(_pinIdOf(key)));
   }
 }
 
@@ -492,15 +544,12 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
   final suppliedUrls = ref.watch(suppliedImageUrlRegistryProvider);
   final coalescer = BatchReadCoalescer(
     read: (items) {
-      // Widgets can rebuild while logout is still clearing local data. Those
-      // reads belong to no account and must not reach the protected endpoint.
       if (session.userId?.isNotEmpty != true) {
         return Future.error(const BatchReadDisposedException());
       }
       return transport.call(items);
     },
-    onResult: (key, result) =>
-        suppliedUrls.register(key.kind, key.id, result.imageUrl, notify: false),
+    onRequest: suppliedUrls.expectBatchResult,
   );
   ref.onDispose(coalescer.dispose);
   return coalescer;
@@ -509,28 +558,27 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
 final suppliedImageUrlRegistryProvider = Provider<SuppliedImageUrlRegistry>((
   ref,
 ) {
-  // A URL is an authenticated, short-lived credential. Rebuild the registry
-  // whenever the account session changes so it cannot cross account bounds.
   watchSession(ref);
   final registry = SuppliedImageUrlRegistry();
   ref.onDispose(registry.dispose);
   return registry;
 });
 
-/// Watches the authenticated session and safely falls back to the user ID in
-/// lightweight provider tests that omit application bootstrap. The watched
-/// global provider makes production providers rebuild when a token rotates for
-/// the same account.
 SessionIdentity watchSession(Ref ref) {
   try {
     final data = ref.watch(
       globalDataServiceProvider.select(
-        (data) => (userId: data.userId, refreshToken: data.refreshToken),
+        (data) => (
+          userId: data.userId,
+          refreshToken: data.refreshToken,
+          epoch: data.sessionEpoch,
+        ),
       ),
     );
     return SessionIdentity(
       userId: data.userId,
       refreshToken: data.refreshToken,
+      epoch: data.epoch,
     );
   } catch (_) {
     try {
@@ -544,16 +592,13 @@ SessionIdentity watchSession(Ref ref) {
   }
 }
 
-/// Captures the session that started a background cache operation. A few
-/// lightweight provider tests intentionally omit the application bootstrap
-/// override for [globalDataOnceProvider], so this helper tolerates an
-/// unavailable global provider while remaining strict in a running app.
 SessionIdentity captureSession(Ref ref) {
   try {
     final data = ref.read(globalDataServiceProvider);
     return SessionIdentity(
       userId: data.userId,
       refreshToken: data.refreshToken,
+      epoch: data.sessionEpoch,
     );
   } catch (_) {
     try {
@@ -573,11 +618,10 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
   try {
     final data = ref.read(globalDataServiceProvider);
     return data.userId == capturedSession.userId &&
-        data.refreshToken == capturedSession.refreshToken;
+        data.refreshToken == capturedSession.refreshToken &&
+        data.sessionEpoch == capturedSession.epoch;
   } catch (_) {
     try {
-      // An isolated test can provide only userIdProvider. There is no token
-      // generation to compare in that mode, so retain the account guard.
       return capturedSession.refreshToken == null &&
           ref.read(userIdProvider) == capturedSession.userId;
     } catch (_) {
@@ -586,33 +630,29 @@ bool isCurrentSession(Ref ref, SessionIdentity? capturedSession) {
   }
 }
 
-/// Compatibility helpers for consumers that only need an account ID. New
-/// background work must use [captureSession] and [isCurrentSession].
 String? captureSessionUserId(Ref ref) => captureSession(ref).userId;
 
-bool isCurrentSessionUser(Ref ref, String? capturedUserId) {
-  if (!ref.mounted) return false;
-  if (capturedUserId == null) return true;
-  try {
-    return ref.read(userIdProvider) == capturedUserId;
-  } catch (_) {
-    return true;
-  }
-}
-
 void registerPinImageUrl(Object reader, PinWithOptionalImageDto pin) {
-  if (pin.image == null || pin.image!.isEmpty) return;
+  final hasImage = pin.image != null && pin.image!.isNotEmpty;
+  final hasThumbnail =
+      pin.imageThumbnail != null && pin.imageThumbnail!.isNotEmpty;
+  if (!hasImage && !hasThumbnail) return;
   final registry = _readSuppliedImageUrlRegistry(reader);
   if (registry == null) {
-    // The application supplies globalDataOnce during bootstrap. Keep model
-    // hydration usable in isolated service tests that intentionally omit it.
     return;
   }
-  registry.register(BatchReadKind.pinImage, pin.id, pin.image);
+  if (hasImage) {
+    registry.register(BatchReadKind.pinImage, pin.id, pin.image);
+  }
+  if (hasThumbnail) {
+    registry.register(
+      BatchReadKind.pinImageThumbnail,
+      pin.id,
+      pin.imageThumbnail,
+    );
+  }
 }
 
-/// Original photographs use pin cache keys, while later photos use their own
-/// photo keys. Profile photo histories can supply URLs without a feed read.
 void registerOriginalPinPhotoImageUrls(
   Object reader,
   String pinId,
@@ -669,11 +709,16 @@ void registerUserImageSmallUrl(Object reader, String userId, String? url) {
 SuppliedImageUrlRegistry? _readSuppliedImageUrlRegistry(Object reader) {
   try {
     return switch (reader) {
-      Ref ref => ref.read(suppliedImageUrlRegistryProvider),
-      WidgetRef ref => ref.read(suppliedImageUrlRegistryProvider),
+      Ref(mounted: true) && final ref => ref.read(
+        suppliedImageUrlRegistryProvider,
+      ),
+      WidgetRef(:final context) && final ref when context.mounted => ref.read(
+        suppliedImageUrlRegistryProvider,
+      ),
       _ => null,
     };
-  } catch (_) {
+  } catch (error, stack) {
+    reportFailure(FailureSite.imageUrls, error, stack);
     return null;
   }
 }

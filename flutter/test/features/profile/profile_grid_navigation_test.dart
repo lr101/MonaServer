@@ -6,7 +6,9 @@ import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/profile/presentation/other_user_profile.dart';
@@ -41,8 +43,9 @@ void main() {
           final userId = ownProfile ? 'viewer' : 'alice';
           final photoId = kind == 'photo thumbnail' ? 'update-photo' : null;
           final gate = Completer<void>();
-          if (kind == 'loading')
+          if (kind == 'loading') {
             cache.gates['https://images.test/photo.png'] = gate;
+          }
           final sources = createTestImageSources();
           sources.registry.register(
             BatchReadKind.pinImageThumbnail,
@@ -92,11 +95,15 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
-                pinImageSourcesProvider.overrideWithValue(sources),
+                remoteImageSourcesProvider.overrideWithValue(sources),
                 userIdProvider.overrideWithValue('viewer'),
                 profileGridEntriesProvider(userId)
                     .overrideWith((ref) => Stream.value([entry])),
+                galleryStatusProvider(PhotoScope(userId: userId)).overrideWith(
+                  (ref) => Stream.value((pinCount: 1, hasMore: false)),
+                ),
                 userLikeServiceProvider(userId).overrideWith(_EmptyLikes.new),
+                initialSyncCompleteProvider.overrideWithValue(true),
                 userGroupServiceProvider.overrideWith(_EmptyGroups.new),
                 currentUserProvider.overrideWith((ref) => null),
                 userXpProvider('viewer').overrideWith((ref) => null),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/pending_pin_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
@@ -26,8 +27,6 @@ part 'pin_service.g.dart';
 final pinUserRefreshCoordinatorProvider = Provider<_PinUserRefreshCoordinator>((
   ref,
 ) {
-  // Keep the coordinator reactive to token rotation while tolerating
-  // lightweight provider tests that override only userIdProvider.
   watchSession(ref);
   final coordinator = _PinUserRefreshCoordinator();
   ref.onDispose(coordinator.dispose);
@@ -125,7 +124,6 @@ class PinUserService extends _$PinUserService {
     yield* pinStream;
   }
 
-  // update non-user pins
   Future<void> _remoteFetch(List<PinEntity> cachedPins) async {
     if (this.userId == _userId) return;
     final session = _session;
@@ -142,7 +140,7 @@ class PinUserService extends _$PinUserService {
     SessionIdentity session,
     List<PinEntity> cachedPins,
   ) async {
-    const pageSize = 20;
+    const pageSize = 100;
     final received = <String>{};
     DateTime? beforeCreationDate;
     String? beforeId;
@@ -201,9 +199,7 @@ Stream<PinEntity?> pinById(Ref ref, String pinId) async* {
       api.getPin(pinId).then((pinDto) async {
         if (pinDto != null && isCurrentSession(ref, session)) {
           registerPinImageUrl(ref, pinDto);
-          await repo.put(
-            PinEntity.fromDto(pinDto, true),
-          ); // This update will automatically trigger the stream again!
+          await repo.put(PinEntity.fromDto(pinDto, true));
         }
       });
     }
@@ -217,6 +213,7 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
   late PinsApi _pinsApi;
   SessionIdentity? _session;
   Future<void>? _refreshInProgress;
+  SessionIdentity? _refreshSession;
 
   @override
   Stream<List<PinEntity>> build(String groupId) async* {
@@ -227,9 +224,6 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
     _pinRepository = ref.watch(pinRepositoryProvider);
     _pinsApi = ref.watch(pinApiProvider);
     _session = watchSession(ref);
-    // Only a membership transition for this group changes the cache policy.
-    // Group metadata or another group's update must not restart a full pin
-    // refresh for this provider.
     ref.watch(
       userGroupServiceProvider.select((groups) {
         if (!groups.hasValue) return null;
@@ -240,10 +234,10 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
     final cachedPins = await _pinRepository.getPinsByGroup(groupId).first;
     yield cachedPins;
 
-    final activeRefresh = _refreshInProgress;
-    if (activeRefresh == null) {
+    if (_refreshInProgress == null || _refreshSession != _session) {
       final refresh = _refreshInBackground(cachedPins, groupId, _session);
       _refreshInProgress = refresh;
+      _refreshSession = _session;
       unawaited(
         refresh.whenComplete(() {
           if (identical(_refreshInProgress, refresh)) {
@@ -266,7 +260,6 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
         ref.read(pinGroupRefreshErrorStateProvider(groupId).notifier).clear();
       }
     } catch (error, stackTrace) {
-      // Keep cached pins, but do not present an incomplete count as final.
       if (isCurrentSession(ref, session)) {
         ref
             .read(pinGroupRefreshErrorStateProvider(groupId).notifier)
@@ -275,9 +268,6 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
     }
   }
 
-  // Group pins are refreshed when a pin consumer is active. The global sync
-  // may already have populated joined groups, but the details view uses this
-  // same refresh path for every membership state.
   Future<void> _remoteFetch(
     List<PinEntity> cachedPins,
     SessionIdentity? session,
@@ -286,10 +276,6 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
     final membershipBeforeFetch = _currentMembership();
     await _reconcileCachePolicy(cachedPins, membershipBeforeFetch);
 
-    // The first fetch must establish a complete local snapshot because map
-    // caching can leave the group cache partial. Remember both its watermark
-    // and synced pin count so later refreshes can use the incremental API while
-    // still detecting a cache that was cleared or pruned.
     final userId = session?.userId ?? '';
     final preferences = _sharedPreferencesOrNull();
     final syncKey = _groupPinSyncKey(userId, groupId);
@@ -304,7 +290,7 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
         : DateTime.fromMillisecondsSinceEpoch(savedWatermark, isUtc: true);
     final fullSnapshot = updatedAfter == null;
 
-    const pageSize = 20;
+    const pageSize = 100;
     final received = <String>{};
     DateTime? nextSyncCursor;
     DateTime? beforeCreationDate;
@@ -323,8 +309,6 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
       );
       if (remotePins == null || !isCurrentSession(ref, session)) return;
       if (page == 0 && remotePins.syncCursor != null) {
-        // Keep an overlap for small server/database clock differences and
-        // updates committed while a multi-page snapshot is being read.
         nextSyncCursor = remotePins.syncCursor!.subtract(
           const Duration(minutes: 5),
         );
@@ -376,8 +360,6 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
       if (!isCurrentSession(ref, session)) return;
     }
 
-    // Membership may change while the repository batch is being written.
-    // Align the cache policy with the state visible after the write.
     await Future<void>.delayed(Duration.zero);
     if (!isCurrentSession(ref, session)) return;
     final joinedAfterWrite = _currentMembership();
@@ -406,7 +388,7 @@ class PinGroupServiceUnfiltered extends _$PinGroupServiceUnfiltered {
   }
 
   String _groupPinSyncKey(String userId, String groupId) =>
-      'groupPinSync:$userId:$groupId';
+      '${GlobalDataRepository.groupPinSyncPrefix}$userId:$groupId';
 
   bool? _currentMembership() {
     final userGroups = ref.read(userGroupServiceProvider).value;
@@ -468,14 +450,31 @@ Future<List<PinEntity>> pinGroupService(Ref ref, String groupId) async {
   return _visiblePins(rawPinsAsync.value ?? [], hiddenUsers, hiddenPosts);
 }
 
-/// Locally known group pins, including unsent drafts, for live displays such
-/// as the map and feed. A failed server refresh must not hide them: the
-/// refresh error stays visible through [pinGroupServiceProvider] for views
-/// that present group totals.
+final _pinGroupLocalStreamProvider = StreamProvider.autoDispose
+    .family<List<PinEntity>, String>((ref, groupId) {
+      if (!ref.watch(accountSessionProvider).isActive) {
+        return Stream.value(const <PinEntity>[]);
+      }
+      return ref.watch(pinRepositoryProvider).getPinsByGroup(groupId);
+    });
+
+final _pinGroupsLocalStreamProvider = StreamProvider.autoDispose
+    .family<List<PinEntity>, String>((ref, groupIdsKey) {
+      if (!ref.watch(accountSessionProvider).isActive || groupIdsKey.isEmpty) {
+        return Stream.value(const <PinEntity>[]);
+      }
+      final repo = ref.watch(pinRepositoryProvider);
+      final groupIds = groupIdsKey.split('\u0000');
+      if (repo is PinRepository) {
+        return repo.getPinsByGroups(groupIds);
+      }
+      return Stream.value(const <PinEntity>[]);
+    });
+
 @riverpod
 List<PinEntity> pinGroupLocalPins(Ref ref, String groupId) {
   final rawPins = ref.watch(
-    pinGroupServiceUnfilteredProvider(groupId).select((pins) => pins.value),
+    _pinGroupLocalStreamProvider(groupId).select((pins) => pins.value),
   );
   final hiddenUsers = ref.watch(hiddenUserServiceProvider);
   final hiddenPosts = ref.watch(hiddenPostsServiceProvider);
@@ -511,14 +510,11 @@ class PinService {
   Future<String?> addPinToGroup(PinEntity pin, Uint8List image) async {
     final session = captureSession(ref);
     try {
-      // The outbox row owns the complete request and image across process exits.
       await ref.read(pendingPinRepositoryProvider).enqueue(pin, image);
     } catch (error) {
       return error.toString();
     }
 
-    // The durable outbox is the save boundary. Cache projections and upload
-    // continue after the approval screen can navigate away.
     unawaited(_uploadSavedPinInBackground(pin, session));
     return null;
   }
@@ -578,7 +574,6 @@ class PinService {
           .read(pendingPinUploaderProvider)
           .discard(pinId);
       pin = await _pinRepository.get(completedPinId ?? pinId);
-      // Retention is a cache policy; only unsynced drafts are local-only.
       if (pin != null && pin.lastSynced != null) {
         await _pinsApi.deletePin(pin.pinId);
         await ref.read(pendingPinRepositoryProvider).remove(pinId);
@@ -601,44 +596,46 @@ class PinService {
   }
 }
 
+List<PinEntity> _watchLocalPinsForGroups(Ref ref, Set<String> groupIds) {
+  if (groupIds.isEmpty) return const <PinEntity>[];
+  final repo = ref.watch(pinRepositoryProvider);
+  if (repo is PinRepository) {
+    final sortedIds = groupIds.toList()..sort();
+    final key = sortedIds.join('\u0000');
+    final rawPins = ref.watch(
+      _pinGroupsLocalStreamProvider(key).select((pins) => pins.value),
+    );
+    final hiddenUsers = ref.watch(hiddenUserServiceProvider);
+    final hiddenPosts = ref.watch(hiddenPostsServiceProvider);
+    return _visiblePins(rawPins ?? const [], hiddenUsers, hiddenPosts);
+  }
+  final pins = <PinEntity>[];
+  for (final groupId in groupIds) {
+    pins.addAll(ref.watch(pinGroupLocalPinsProvider(groupId)));
+  }
+  return pins;
+}
+
 @riverpod
 Set<PinEntity> activatedPinsWithoutLoading(Ref ref) {
   final viewState = ref.watch(viewServiceProvider);
-  final pins = <PinEntity>{};
   if (viewState == ViewState.group) {
     final groups = ref.watch(activeGroupsProvider).value ?? {};
-
-    for (final group in groups) {
-      pins.addAll(ref.watch(pinGroupLocalPinsProvider(group.groupId)));
-    }
-  } else {
-    final userId = ref.watch(userIdProvider);
-    final p = ref.watch(pinUserServiceProvider(userId)).value ?? [];
-    pins.addAll(p);
+    final groupIds = {for (final group in groups) group.groupId};
+    return _watchLocalPinsForGroups(ref, groupIds).toSet();
   }
-  return pins;
+  final userId = ref.watch(userIdProvider);
+  final p = ref.watch(pinUserServiceProvider(userId)).value ?? [];
+  return p.toSet();
 }
 
 @riverpod
 AsyncValue<List<PinEntity>> sortedActivatedPins(Ref ref) {
-  // Watch the groups. If they change, this whole function runs again.
   final groups = ref.watch(activeGroupsProvider).value ?? {};
-  final pins = <PinEntity>[];
+  final groupIds = {for (final group in groups) group.groupId};
+  final pins = _watchLocalPinsForGroups(ref, groupIds).toList();
 
-  for (final group in groups) {
-    pins.addAll(ref.watch(pinGroupLocalPinsProvider(group.groupId)));
-  }
-
-  // Sort the newly combined list
   pins.sort((a, b) => b.creationDate.compareTo(a.creationDate));
 
   return AsyncData(pins);
-}
-
-@riverpod
-Future<List<PinEntity>?> sortedGroupPins(Ref ref, String groupId) async {
-  final pins = ref.watch(pinGroupServiceProvider(groupId)).value?.toList();
-  if (pins == null) return null;
-  pins.sort((a, b) => b.creationDate.compareTo(a.creationDate));
-  return pins;
 }

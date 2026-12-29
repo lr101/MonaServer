@@ -10,8 +10,10 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
 import 'package:buff_lisa/features/navigation/data/navigation_provider.dart';
@@ -55,7 +57,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             userIdProvider.overrideWithValue('alice'),
             userXpProvider('alice').overrideWith((ref) => null),
             userByIdSelectedBatchProvider('alice').overrideWith((ref) => null),
@@ -69,10 +73,15 @@ void main() {
             ),
             profileGridEntriesProvider('alice')
                 .overrideWith((ref) => Stream.value([pin, update])),
+            galleryStatusProvider(const PhotoScope(userId: 'alice'))
+                .overrideWith(
+                  (ref) => Stream.value((pinCount: 1, hasMore: false)),
+                ),
             userLikeServiceProvider('alice')
                 .overrideWith(_EmptyUserLikeService.new),
             getUserProfileProvider('alice')
                 .overrideWith((ref) => Stream.value(null)),
+            initialSyncCompleteProvider.overrideWithValue(true),
             userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
             pinImageRepositoryProvider.overrideWithValue(
               _ProfilePinImageRepository(),
@@ -104,7 +113,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           userApiProvider.overrideWithValue(usersApi),
           userIdProvider.overrideWithValue('alice'),
           userXpProvider('alice').overrideWith((ref) => null),
@@ -122,9 +133,13 @@ void main() {
               .overrideWith(_EmptyPinUserService.new),
           profileGridEntriesProvider('alice')
               .overrideWith((ref) => Stream.value([])),
+          galleryStatusProvider(
+            const PhotoScope(userId: 'alice'),
+          ).overrideWith((ref) => Stream.value((pinCount: 1, hasMore: false))),
           userLikeServiceProvider('alice')
               .overrideWith(_EmptyUserLikeService.new),
 
+          initialSyncCompleteProvider.overrideWithValue(true),
           userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
           defaultErrorImageProvider.overrideWithValue(kTransparentImage),
         ],
@@ -158,8 +173,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(usersApi.claimedId, 3);
 
-    // Claiming the first milestone advances this track to its next unclaimed
-    // tier without moving through other achievement categories.
     expect(find.text('Collector'), findsOneWidget);
     expect(find.textContaining('Pins · 3 / 40'), findsOneWidget);
     expect(find.text('Keep going to unlock this reward'), findsNothing);
@@ -281,7 +294,6 @@ class _ProfilePinImageRepository implements IImageRepository {
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) async => Uint8List.fromList(kTransparentImage);
 

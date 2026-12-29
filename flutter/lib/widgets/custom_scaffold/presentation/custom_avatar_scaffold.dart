@@ -3,13 +3,11 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_round_image.dart';
 import 'package:buff_lisa/widgets/round_image/presentation/round_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 const double _defaultExpandedHeight = 180;
 const double _avatarDimension = 88;
-// An 80 px image leaves room for the 86 px XP ring without changing the image
-// bounds when progression data arrives.
 const double _avatarImageRadius = 40;
 const double _bottomContentSpacing = 12;
 
@@ -92,7 +90,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
     final isLight = theme.brightness == Brightness.light;
     final isWide = MediaQuery.sizeOf(context).width >= 840;
     final wideCardVerticalPadding = isWide ? 14.0 : 0.0;
-    // SliverAppBar's expanded height includes its bottom widget.
     final avatarTopPadding = widget.toolbarHeight + 4;
     final bottomHeight = widget.bottom?.preferredSize.height ?? 0;
     final innerProfileHeight = widget.profileContentHeight.clamp(
@@ -112,7 +109,9 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
 
     final headerBg = isWide
         ? colors.surface
-        : (isLight ? colors.surfaceContainerLowest : colors.surfaceContainerLow);
+        : (isLight
+              ? colors.surfaceContainerLowest
+              : colors.surfaceContainerLow);
 
     final canPop =
         widget.hasBackButton && (ModalRoute.of(context)?.canPop ?? false);
@@ -123,7 +122,7 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
             preferredSize: widget.bottom!.preferredSize,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: widget.bottom!,
+              child: widget.bottom,
             ),
           )
         : widget.bottom;
@@ -218,7 +217,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                               ),
                             ),
                             child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 SizedBox.square(
                                   dimension: _avatarDimension,
@@ -301,7 +299,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                             ),
                           )
                         : Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               SizedBox.square(
                                 dimension: _avatarDimension,
@@ -309,8 +306,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                                   alignment: Alignment.center,
                                   clipBehavior: Clip.none,
                                   children: [
-                                    // Keep loose constraints so RoundImage's circular
-                                    // background stays the same size as its image.
                                     _buildAvatar(),
                                     if (widget.avatarEditAction != null)
                                       Positioned(
@@ -351,7 +346,6 @@ class _CustomAvatarScaffoldState extends ConsumerState<CustomAvatarScaffold>
                               const SizedBox(width: 16),
                               Expanded(
                                 child: Align(
-                                  alignment: Alignment.center,
                                   child:
                                       widget.profileQuickViewBoxes ??
                                       const SizedBox.shrink(),

@@ -51,12 +51,6 @@ func NewLikesAPIController(s LikesAPIServicer, opts ...LikesAPIOption) *LikesAPI
 // Routes returns all the api routes for the LikesAPIController
 func (c *LikesAPIController) Routes() Routes {
 	return Routes{
-		"GetPinLikes": Route{
-			"GetPinLikes",
-			strings.ToUpper("Get"),
-			"/api/v2/pins/{pinId}/likes",
-			c.GetPinLikes,
-		},
 		"CreateOrUpdateLike": Route{
 			"CreateOrUpdateLike",
 			strings.ToUpper("Post"),
@@ -76,12 +70,6 @@ func (c *LikesAPIController) Routes() Routes {
 func (c *LikesAPIController) OrderedRoutes() []Route {
 	return []Route{
 		Route{
-			"GetPinLikes",
-			strings.ToUpper("Get"),
-			"/api/v2/pins/{pinId}/likes",
-			c.GetPinLikes,
-		},
-		Route{
 			"CreateOrUpdateLike",
 			strings.ToUpper("Post"),
 			"/api/v2/pins/{pinId}/likes",
@@ -94,23 +82,6 @@ func (c *LikesAPIController) OrderedRoutes() []Route {
 			c.GetUserLikes,
 		},
 	}
-}
-
-// GetPinLikes - Get pin likes
-func (c *LikesAPIController) GetPinLikes(w http.ResponseWriter, r *http.Request) {
-	pinIdParam := chi.URLParam(r, "pinId")
-	if pinIdParam == "" {
-		c.errorHandler(w, r, &RequiredError{"pinId"}, nil)
-		return
-	}
-	result, err := c.service.GetPinLikes(r.Context(), pinIdParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
 // CreateOrUpdateLike - Create or update a like

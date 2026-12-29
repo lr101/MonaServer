@@ -13,7 +13,29 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
+import 'support/failure_reports.dart';
+
 void main() {
+  test('leaving a photo before its cached likes load is no failure', () async {
+    final reports = captureFailureReports();
+    final gate = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        pinLikeRepositoryProvider.overrideWithValue(
+          _FakePinLikeRepository()..readGate = gate.future,
+        ),
+        userIdProvider.overrideWithValue('user-id'),
+        likeApiProvider.overrideWithValue(LikesApi(ApiClient())),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.listen(likeServiceProvider('pin'), (_, _) {}).close();
+    await container.pump();
+    gate.complete();
+    await pumpEventQueue();
+    expect(reports, isEmpty);
+  });
+
   for (final failure in [
     ApiException(503, 'offline'),
     StateError('transport'),
@@ -241,56 +263,51 @@ void main() {
     expect(repository.putCount, 0);
   });
 
-  test(
-    'PinLikeRepository.putBatched coalesces writes into one batch and serves immediate reads',
-    () async {
-      final db = AppDatabase(NativeDatabase.memory());
-      addTearDown(db.close);
-      final repo = _CountingPinLikeRepository(
-        db,
-        batchWindow: const Duration(milliseconds: 10),
-      );
-      addTearDown(repo.dispose);
-      await repo.ready;
+  test('PinLikeRepository.putBatched coalesces writes into one batch and serves immediate reads', () async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = _CountingPinLikeRepository(
+      db,
+      batchWindow: const Duration(milliseconds: 10),
+    );
+    addTearDown(repo.dispose);
+    await repo.ready;
 
-      final f1 = repo.putBatched(
-        PinLikeEntity.fromDto(
-          PinLikeDto(likeCount: 3, likedByUser: true),
-          'pin-1',
-        ),
-      );
-      final f2 = repo.putBatched(
-        PinLikeEntity.fromDto(
-          PinLikeDto(likeCount: 7, likedByUser: false),
-          'pin-2',
-        ),
-      );
-      // Immediate read hits pending memory cache before the SQLite batch flushes.
-      final immediate = await repo.get('pin-1');
-      expect(immediate?.likeCount, 3);
-      expect(immediate?.hasLike, isTrue);
-      expect(repo.doGetCount, 0);
+    final f1 = repo.putBatched(
+      PinLikeEntity.fromDto(
+        PinLikeDto(likeCount: 3, likedByUser: true),
+        'pin-1',
+      ),
+    );
+    final f2 = repo.putBatched(
+      PinLikeEntity.fromDto(
+        PinLikeDto(likeCount: 7, likedByUser: false),
+        'pin-2',
+      ),
+    );
+    final immediate = await repo.get('pin-1');
+    expect(immediate?.likeCount, 3);
+    expect(immediate?.hasLike, isTrue);
+    expect(repo.doGetCount, 0);
 
-      await Future.wait([f1, f2]);
-      expect(repo.batchWrites, 1);
-      expect(repo.batchSizes, [2]);
+    await Future.wait([f1, f2]);
+    expect(repo.batchWrites, 1);
+    expect(repo.batchSizes, [2]);
 
-      // Subsequent read also hits memory cache with zero SQLite queries.
-      final cached = await repo.get('pin-2');
-      expect(cached?.likeCount, 7);
-      expect(repo.doGetCount, 0);
+    final cached = await repo.get('pin-2');
+    expect(cached?.likeCount, 7);
+    expect(repo.doGetCount, 0);
 
-      // Verify rows actually persisted to SQLite.
-      final persisted = await repo.doGetAll();
-      expect(persisted.map((e) => e.id).toSet(), {'pin-1', 'pin-2'});
-    },
-  );
+    final persisted = await repo.doGetAll();
+    expect(persisted.map((e) => e.id).toSet(), {'pin-1', 'pin-2'});
+  });
 }
 
 class _FakePinLikeRepository implements IPinLikeRepository {
   int putCount = 0;
   PinLikeEntity? cached;
   bool failWrites = false;
+  Future<void>? readGate;
 
   @override
   Future<void> delete(String id) async {}
@@ -305,7 +322,10 @@ class _FakePinLikeRepository implements IPinLikeRepository {
   Future<void> deleteOldestItems() async {}
 
   @override
-  Future<PinLikeEntity?> get(String id) async => cached;
+  Future<PinLikeEntity?> get(String id) async {
+    await readGate;
+    return cached;
+  }
 
   @override
   Future<List<PinLikeEntity?>> getList(List<String> ids) async => [];

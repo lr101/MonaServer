@@ -42,7 +42,8 @@ func TestContainAccountCommitsDisabledStateWhenRecoveryQueueFails(t *testing.T) 
 	q, auth, _, _, _, _, _, _, _ := setupServices(t)
 	ctx := context.Background()
 	userID := createTestUser(t, auth, "containment_queue_failure")
-	security := NewAccountSecurity(q, failingRecoveryEnqueuer{})
+	security := NewAccountSecurity(q)
+	security.enqueuer = failingRecoveryEnqueuer{}
 
 	result, err := security.ContainAccount(ctx, ContainmentRequest{
 		AccountID: userID,
@@ -139,7 +140,8 @@ func TestContainmentRetriesRecoveryEnqueueAfterAProviderFailure(t *testing.T) {
 		t.Fatalf("confirm email: %v", err)
 	}
 	enqueuer := &retryingRecoveryEnqueuer{}
-	security := NewAccountSecurity(q, enqueuer)
+	security := NewAccountSecurity(q)
+	security.enqueuer = enqueuer
 	first, err := security.ContainAccount(ctx, ContainmentRequest{AccountID: pair.UserID, Reason: "retry test"})
 	if err != nil {
 		t.Fatalf("first containment: %v", err)
@@ -325,8 +327,6 @@ func TestContainmentAndRecoveryInvalidateLegacyActionValues(t *testing.T) {
 		t.Fatalf("old recovery code after containment = %v err=%v", ok, err)
 	}
 
-	// Exercise the recovery transition independently with values that could have
-	// been written by an old client while the account was restricted.
 	if err := q.SetUserResetPasswordUrl(ctx, pair.UserID, oldReset, expires); err != nil {
 		t.Fatalf("set recovery reset URL: %v", err)
 	}
@@ -620,8 +620,6 @@ func TestLegacyEmailConfirmationChecksPresentedURLInsideAccountLock(t *testing.T
 		t.Fatalf("created confirmation state = %#v err=%v", created, err)
 	}
 	oldURL := *created.EmailConfirmationUrl
-	// Move to a genuinely new address after first confirming the original one;
-	// this leaves a fresh confirmation URL while the presented URL is stale.
 	if err := q.ConfirmUserEmail(ctx, pair.UserID); err != nil {
 		t.Fatalf("confirm original email: %v", err)
 	}

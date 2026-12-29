@@ -66,12 +66,6 @@ func (c *PinsAPIController) Routes() Routes {
 			"/api/v2/pins",
 			c.CreatePin,
 		},
-		"GetNearbyPins": Route{
-			"GetNearbyPins",
-			strings.ToUpper("Get"),
-			"/api/v2/pins/nearby",
-			c.GetNearbyPins,
-		},
 		"GetPin": Route{
 			"GetPin",
 			strings.ToUpper("Get"),
@@ -102,12 +96,6 @@ func (c *PinsAPIController) Routes() Routes {
 			"/api/v2/pins/{pinId}",
 			c.DeletePin,
 		},
-		"GetPinImage": Route{
-			"GetPinImage",
-			strings.ToUpper("Get"),
-			"/api/v2/pins/{pinId}/image",
-			c.GetPinImage,
-		},
 		"Sync": Route{
 			"Sync",
 			strings.ToUpper("Get"),
@@ -131,12 +119,6 @@ func (c *PinsAPIController) OrderedRoutes() []Route {
 			strings.ToUpper("Post"),
 			"/api/v2/pins",
 			c.CreatePin,
-		},
-		Route{
-			"GetNearbyPins",
-			strings.ToUpper("Get"),
-			"/api/v2/pins/nearby",
-			c.GetNearbyPins,
 		},
 		Route{
 			"GetPin",
@@ -167,12 +149,6 @@ func (c *PinsAPIController) OrderedRoutes() []Route {
 			strings.ToUpper("Delete"),
 			"/api/v2/pins/{pinId}",
 			c.DeletePin,
-		},
-		Route{
-			"GetPinImage",
-			strings.ToUpper("Get"),
-			"/api/v2/pins/{pinId}/image",
-			c.GetPinImage,
 		},
 		Route{
 			"Sync",
@@ -230,53 +206,6 @@ func (c *PinsAPIController) GetPinImagesByIds(w http.ResponseWriter, r *http.Req
 		return
 	}
 	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// GetNearbyPins - Find nearby visible pins
-func (c *PinsAPIController) GetNearbyPins(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	for _, name := range []string{"latitude", "longitude", "radiusMeters"} {
-		if !query.Has(name) {
-			c.errorHandler(w, r, &RequiredError{name}, nil)
-			return
-		}
-	}
-
-	latitude, err := parseNumericParameter[float64](
-		query.Get("latitude"), WithParse[float64](parseFloat64),
-		WithMinimum[float64](-90), WithMaximum[float64](90),
-	)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Param: "latitude", Err: err}, nil)
-		return
-	}
-	longitude, err := parseNumericParameter[float64](
-		query.Get("longitude"), WithParse[float64](parseFloat64),
-		WithMinimum[float64](-180), WithMaximum[float64](180),
-	)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Param: "longitude", Err: err}, nil)
-		return
-	}
-	radiusMeters, err := parseNumericParameter[int32](
-		query.Get("radiusMeters"), WithParse[int32](parseInt32),
-		WithMinimum[int32](1), WithMaximum[int32](1000),
-	)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Param: "radiusMeters", Err: err}, nil)
-		return
-	}
-
-	result, err := c.service.GetNearbyPins(r.Context(), latitude, longitude, radiusMeters)
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
 	_ = EncodeJSONResponse(result.Body, &result.Code, w)
 }
 
@@ -446,44 +375,6 @@ func (c *PinsAPIController) DeletePin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := c.service.DeletePin(r.Context(), pinIdParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// GetPinImage - Get the image associated with a pin by ID
-func (c *PinsAPIController) GetPinImage(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	pinIdParam := chi.URLParam(r, "pinId")
-	if pinIdParam == "" {
-		c.errorHandler(w, r, &RequiredError{"pinId"}, nil)
-		return
-	}
-	var redirectParam bool
-	if query.Has("redirect") {
-		param, err := parseBoolParameter(
-			query.Get("redirect"),
-			WithParse[bool](parseBool),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "redirect", Err: err}, nil)
-			return
-		}
-
-		redirectParam = param
-	} else {
-		var param bool = false
-		redirectParam = param
-	}
-	result, err := c.service.GetPinImage(r.Context(), pinIdParam, redirectParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

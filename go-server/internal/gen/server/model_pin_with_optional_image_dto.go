@@ -28,6 +28,9 @@ type PinWithOptionalImageDto struct {
 
 	Image string `json:"image,omitempty"`
 
+	// Signed URL for the small server-generated pin preview.
+	ImageThumbnail string `json:"imageThumbnail,omitempty"`
+
 	// Compact BlurHash placeholder for the pin image.
 	ImageBlurhash string `json:"imageBlurhash,omitempty"`
 

@@ -7,7 +7,7 @@ import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/group_search/presentation/group_search.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +26,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           globalDataServiceProvider.overrideWithValue(
             const GlobalDataDto(
               userId: 'user-id',
@@ -65,7 +67,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             globalDataServiceProvider.overrideWithValue(
               const GlobalDataDto(
                 userId: 'user-id',
@@ -119,7 +123,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(sources),
+          remoteImageSourcesProvider.overrideWithValue(sources),
           suppliedImageUrlRegistryProvider.overrideWithValue(sources.registry),
           globalDataOnceProvider.overrideWithValue(
             const GlobalDataDto(
@@ -158,7 +162,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           globalDataServiceProvider.overrideWithValue(
             const GlobalDataDto(
               userId: 'user-id',

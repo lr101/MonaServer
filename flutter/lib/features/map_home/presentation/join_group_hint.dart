@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class JoinGroupHintOverlay extends ConsumerWidget {
-  // Added super.key which is a standard Flutter best practice
   const JoinGroupHintOverlay({super.key});
 
   @override
@@ -19,7 +18,6 @@ class JoinGroupHintOverlay extends ConsumerWidget {
       return const SizedBox.shrink();
     }
 
-    // 3. Render the floating hint
     return GestureDetector(
       onTap: () => context.pushNamed("groupSearch"),
       child: Container(

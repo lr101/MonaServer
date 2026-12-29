@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
@@ -9,22 +10,6 @@ import (
 
 const userAchievementDefinitionVersion int32 = 8
 
-const stickCountSQL = `SELECT COUNT(*)::int FROM (
-  SELECT p.id FROM pins p WHERE p.creator_id=$1 AND p.is_deleted=FALSE
-  UNION
-  SELECT pp.pin_id FROM pin_photos pp JOIN pins p ON p.id=pp.pin_id
-  WHERE pp.contributor_id=$1 AND pp.is_original=FALSE AND p.is_deleted=FALSE
-) contributed_pins`
-
-const photoUpdateCountSQL = `SELECT COUNT(*)::int FROM pin_photos pp
-JOIN pins p ON p.id=pp.pin_id
-WHERE pp.contributor_id=$1 AND pp.is_original=FALSE AND p.is_deleted=FALSE`
-
-const gonePinCountSQL = `SELECT COUNT(DISTINCT report.pin_id)::int
-FROM pin_gone_reports report JOIN pins p ON p.id=report.pin_id
-WHERE report.user_id=$1 AND p.is_deleted=FALSE`
-
-// AchievementDef is a server-owned personal milestone and reward.
 type AchievementDef struct {
 	ID                int32
 	Name              string
@@ -34,208 +19,154 @@ type AchievementDef struct {
 	RewardXP          int32
 	DefinitionVersion int32
 	Threshold         int32
-	ThresholdUp       bool // true = currentValue >= threshold to claim
-	sql               string
+	ThresholdUp       bool
 }
-
-const stickPlacesSQL = `SELECT COUNT(DISTINCT b.gid_0)::int FROM pins p
-JOIN admin2_boundaries b ON b.id=p.state_province_id
-WHERE p.is_deleted=FALSE AND b.gid_0 IS NOT NULL AND b.gid_0<>''
-  AND (p.creator_id=$1 OR EXISTS (SELECT 1 FROM pin_photos pp
-       WHERE pp.pin_id=p.id AND pp.contributor_id=$1 AND pp.is_original=FALSE))`
-
-const stickGroupsSQL = `SELECT COUNT(DISTINCT p.group_id)::int FROM pins p
-JOIN groups g ON g.id=p.group_id
-WHERE p.is_deleted=FALSE AND p.is_gone=FALSE AND g.is_deleted=FALSE
-  AND (p.creator_id=$1 OR EXISTS (SELECT 1 FROM pin_photos pp
-       WHERE pp.pin_id=p.id AND pp.contributor_id=$1 AND pp.is_original=FALSE))`
-
-const likesGivenSQL = `SELECT COUNT(*)::int FROM likes l
-JOIN pins p ON p.id=l.pin_id LEFT JOIN pin_photos pp ON pp.id=l.photo_id
-WHERE l.user_id=$1 AND CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END IS DISTINCT FROM l.user_id
-  AND p.is_deleted=FALSE
-  AND l.like_all=TRUE`
-
-const likesReceivedSQL = `SELECT COUNT(*)::int FROM likes l
-JOIN pins p ON p.id=l.pin_id LEFT JOIN pin_photos pp ON pp.id=l.photo_id
-WHERE CASE WHEN pp.id IS NULL THEN p.creator_id ELSE pp.contributor_id END=$1 AND l.user_id<>$1
-  AND p.is_deleted=FALSE
-  AND l.like_all=TRUE`
 
 var achievementDefs = []AchievementDef{
 	{
 		ID: 0, Name: "Traveler", Description: "Add sticks in two different countries.",
 		Track: "places", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 2, ThresholdUp: true,
-		sql: stickPlacesSQL,
 	},
 	{
 		ID: 2, Name: "Joiner", Description: "Join two groups.",
 		Track: "groups", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 2, ThresholdUp: true,
-		sql: `SELECT COUNT(DISTINCT m.group_id)::int FROM members m JOIN groups g ON g.id=m.group_id WHERE m.user_id=$1 AND m.is_deleted=FALSE AND g.is_deleted=FALSE`,
 	},
 	{
 		ID: 3, Name: "Creator", Description: "Add two sticks.",
 		Track: "sticks", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 2, ThresholdUp: true,
-		sql: stickCountSQL,
 	},
 	{
 		ID: 4, Name: "Regular", Description: "Join five groups.",
 		Track: "groups", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 5, ThresholdUp: true,
-		sql: `SELECT COUNT(DISTINCT m.group_id)::int FROM members m JOIN groups g ON g.id=m.group_id WHERE m.user_id=$1 AND m.is_deleted=FALSE AND g.is_deleted=FALSE`,
 	},
 	{
 		ID: 5, Name: "Supporter", Description: "Give likes to twenty sticks from other people.",
 		Track: "likes_given", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 20, ThresholdUp: true,
-		sql: likesGivenSQL,
 	},
 	{
 		ID: 6, Name: "Popular", Description: "Receive twenty likes on your sticks.",
 		Track: "likes_received", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 20, ThresholdUp: true,
-		sql: likesReceivedSQL,
 	},
 	{
 		ID: 7, Name: "Advocate", Description: "Give likes to two hundred sticks from other people.",
 		Track: "likes_given", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 200, ThresholdUp: true,
-		sql: likesGivenSQL,
 	},
 	{
 		ID: 8, Name: "Favorite", Description: "Receive 200 likes on your sticks.",
 		Track: "likes_received", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 200, ThresholdUp: true,
-		sql: likesReceivedSQL,
 	},
 	{
 		ID: 9, Name: "Collector", Description: "Add forty sticks.",
 		Track: "sticks", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 40, ThresholdUp: true,
-		sql: stickCountSQL,
 	},
 	{
 		ID: 10, Name: "Explorer", Description: "Add sticks in ten different countries.",
 		Track: "places", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 10, ThresholdUp: true,
-		sql: stickPlacesSQL,
 	},
 	{
 		ID: 11, Name: "Adventurer", Description: "Add sticks in 25 different countries.",
 		Track: "places", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 25, ThresholdUp: true,
-		sql: stickPlacesSQL,
 	},
 	{
 		ID: 12, Name: "Veteran", Description: "Add two hundred sticks.",
 		Track: "sticks", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 200, ThresholdUp: true,
-		sql: stickCountSQL,
 	},
 	{
 		ID: 13, Name: "Contributor", Description: "Add sticks in three different groups.",
 		Track: "contributing_groups", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 3, ThresholdUp: true,
-		sql: stickGroupsSQL,
 	},
 	{
 		ID: 14, Name: "Champion", Description: "Give likes to four hundred sticks from other people.",
 		Track: "likes_given", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 400, ThresholdUp: true,
-		sql: likesGivenSQL,
 	},
 	{
 		ID: 15, Name: "Celebrity", Description: "Receive 400 likes on your sticks.",
 		Track: "likes_received", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 400, ThresholdUp: true,
-		sql: likesReceivedSQL,
 	},
 	{
 		ID: 16, Name: "Legend", Description: "Add 400 sticks.",
 		Track: "sticks", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 400, ThresholdUp: true,
-		sql: stickCountSQL,
 	},
 	{
 		ID: 17, Name: "Storyteller", Description: "Have photos on two of your sticks.",
 		Track: "photos", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 2, ThresholdUp: true,
-		sql: `SELECT COUNT(DISTINCT pp.pin_id)::int FROM pin_photos pp JOIN pins p ON p.id=pp.pin_id WHERE p.creator_id=$1 AND p.is_deleted=FALSE AND p.is_gone=FALSE`,
 	},
 	{
 		ID: 18, Name: "Photographer", Description: "Have photos on 40 of your sticks.",
 		Track: "photos", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 40, ThresholdUp: true,
-		sql: `SELECT COUNT(DISTINCT pp.pin_id)::int FROM pin_photos pp JOIN pins p ON p.id=pp.pin_id WHERE p.creator_id=$1 AND p.is_deleted=FALSE AND p.is_gone=FALSE`,
 	},
 	{
 		ID: 19, Name: "Curator", Description: "Have photos on 200 of your sticks.",
 		Track: "photos", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 200, ThresholdUp: true,
-		sql: `SELECT COUNT(DISTINCT pp.pin_id)::int FROM pin_photos pp JOIN pins p ON p.id=pp.pin_id WHERE p.creator_id=$1 AND p.is_deleted=FALSE AND p.is_gone=FALSE`,
 	},
 	{
 		ID: 20, Name: "Voyager", Description: "Add sticks in 50 different countries.",
 		Track: "places", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 50, ThresholdUp: true,
-		sql: stickPlacesSQL,
 	},
 	{
 		ID: 21, Name: "Builder", Description: "Add sticks in ten different groups.",
 		Track: "contributing_groups", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 10, ThresholdUp: true,
-		sql: stickGroupsSQL,
 	},
 	{
 		ID: 22, Name: "Patron", Description: "Give likes to 1,000 sticks from other people.",
 		Track: "likes_given", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 1000, ThresholdUp: true,
-		sql: likesGivenSQL,
 	},
 	{
 		ID: 23, Name: "Icon", Description: "Receive 1,000 likes on your sticks.",
 		Track: "likes_received", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 1000, ThresholdUp: true,
-		sql: likesReceivedSQL,
 	},
 	{
 		ID: 24, Name: "Refresher", Description: "Add a photo update to a stick.",
 		Track: "updates", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 1, ThresholdUp: true,
-		sql: photoUpdateCountSQL,
 	},
 	{
 		ID: 25, Name: "Chronicler", Description: "Add 10 photo updates.",
 		Track: "updates", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 10, ThresholdUp: true,
-		sql: photoUpdateCountSQL,
 	},
 	{
 		ID: 26, Name: "Archivist", Description: "Add 50 photo updates.",
 		Track: "updates", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 50, ThresholdUp: true,
-		sql: photoUpdateCountSQL,
 	},
 	{
 		ID: 27, Name: "Spotter", Description: "Mark a stick as gone.",
 		Track: "gone_pins", Difficulty: "easy", RewardXP: 20, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 1, ThresholdUp: true,
-		sql: gonePinCountSQL,
 	},
 	{
 		ID: 28, Name: "Caretaker", Description: "Mark 10 sticks as gone.",
 		Track: "gone_pins", Difficulty: "medium", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 10, ThresholdUp: true,
-		sql: gonePinCountSQL,
 	},
 	{
 		ID: 29, Name: "Steward", Description: "Mark 50 sticks as gone.",
 		Track: "gone_pins", Difficulty: "hard", RewardXP: 0, DefinitionVersion: userAchievementDefinitionVersion,
 		Threshold: 50, ThresholdUp: true,
-		sql: gonePinCountSQL,
 	},
 }
 
@@ -257,7 +188,6 @@ type AchievementProgress struct {
 	RewardAvailable   bool
 }
 
-// AchievementReward describes the single reward category for an achievement.
 type AchievementReward struct {
 	Type  string
 	Color *string
@@ -271,23 +201,23 @@ func achievementReward(def AchievementDef) AchievementReward {
 		color := ""
 		switch def.ID {
 		case 4:
-			color = "#FF7CB342" // leaf green
+			color = "#FF7CB342"
 		case 7:
-			color = "#FF3F51B5" // indigo
+			color = "#FF3F51B5"
 		case 8:
-			color = "#FFC62828" // crimson
+			color = "#FFC62828"
 		case 9:
-			color = "#FF26A69A" // sea teal
+			color = "#FF26A69A"
 		case 10:
-			color = "#FFD81B60" // magenta
+			color = "#FFD81B60"
 		case 13:
-			color = "#FF7B1FA2" // amethyst purple
+			color = "#FF7B1FA2"
 		case 18:
-			color = "#FFFF7043" // coral
+			color = "#FFFF7043"
 		case 25:
-			color = "#FF00897B" // teal
+			color = "#FF00897B"
 		case 28:
-			color = "#FF795548" // brown
+			color = "#FF795548"
 		default:
 			return AchievementReward{Type: "color"}
 		}
@@ -299,8 +229,6 @@ func achievementReward(def AchievementDef) AchievementReward {
 	}
 }
 
-// AchievementRewardForID returns the profile customization granted by an
-// achievement definition.
 func AchievementRewardForID(achievementID int32) AchievementReward {
 	def, ok := achievementDefinition(achievementID)
 	if !ok {
@@ -309,8 +237,6 @@ func AchievementRewardForID(achievementID int32) AchievementReward {
 	return achievementReward(def)
 }
 
-// HasUserAchievementRewardColor reports whether an earned, still-current
-// achievement grants the requested badge color.
 func (q *Queries) HasUserAchievementRewardColor(ctx context.Context, userID uuid.UUID, color string) (bool, error) {
 	ids, err := q.g.ListCurrentClaimedUserAchievementIDs(ctx, pgUUID(userID))
 	if err != nil {
@@ -325,8 +251,6 @@ func (q *Queries) HasUserAchievementRewardColor(ctx context.Context, userID uuid
 		if reward.Color != nil && *reward.Color == color {
 			return true, nil
 		}
-		// Keep colors selected before reward colors became unique available to
-		// their original owners. This lets them keep or reselect a legacy color.
 		if legacyColor, ok := legacyAchievementRewardColor(id); ok && legacyColor == color {
 			return true, nil
 		}
@@ -370,44 +294,29 @@ func (q *Queries) GetAchievementProgress(ctx context.Context, userID uuid.UUID) 
 		return nil, err
 	}
 	rewardedSet := make(map[int32]bool, len(rewards))
-	for _, id := range rewards {
-		rewardedSet[id] = true
-	}
-	legacyRewards, err := q.g.ListUserAchievementRewardAwardsBeforeVersion(
-		ctx,
-		dbgen.ListUserAchievementRewardAwardsBeforeVersionParams{
-			UserID:            pgUUID(userID),
-			DefinitionVersion: userAchievementDefinitionVersion,
-		},
-	)
-	if err != nil {
-		return nil, err
-	}
-	legacyRewardedSet := make(map[int32]bool, len(legacyRewards))
-	for _, id := range legacyRewards {
-		if def, ok := achievementDefinition(id); ok && (def.Track == "places" || def.Track == "contributing_groups" || def.Track == "sticks") {
-			continue
+	legacyRewardedSet := make(map[int32]bool)
+	for _, r := range rewards {
+		rewardedSet[r.AchievementID] = true
+		if r.DefinitionVersion < userAchievementDefinitionVersion {
+			if def, ok := achievementDefinition(r.AchievementID); ok && (def.Track == "places" || def.Track == "contributing_groups" || def.Track == "sticks") {
+				continue
+			}
+			legacyRewardedSet[r.AchievementID] = true
 		}
-		legacyRewardedSet[id] = true
 	}
 
 	type currentProgress struct {
 		def   AchievementDef
 		value int32
 	}
+	currentByTrack, err := q.achievementMetrics(ctx, userID, allAchievementTracks)
+	if err != nil {
+		return nil, err
+	}
 	currents := make([]currentProgress, 0, len(achievementDefs))
-	currentByTrack := make(map[string]int32, 6)
 	qualifies := make(map[int32]bool, len(achievementDefs))
 	for _, def := range achievementDefs {
-		cur, ok := currentByTrack[def.Track]
-		if !ok {
-			value, err := q.runAchievementQuery(ctx, def, userID)
-			if err != nil {
-				return nil, err
-			}
-			cur = int32(value)
-			currentByTrack[def.Track] = cur
-		}
+		cur := currentByTrack[def.Track]
 		qualifies[def.ID] = cur >= def.Threshold
 		currents = append(currents, currentProgress{def: def, value: cur})
 	}
@@ -450,8 +359,6 @@ func (q *Queries) GetAchievementProgress(ctx context.Context, userID uuid.UUID) 
 	return out, nil
 }
 
-// GetClaimedAchievementProgress returns display data for earned achievements
-// without evaluating live activity progress or reward eligibility.
 func (q *Queries) GetClaimedAchievementProgress(ctx context.Context, userID uuid.UUID) ([]AchievementProgress, error) {
 	claimedIDs, err := q.g.ListCurrentClaimedUserAchievementIDs(ctx, pgUUID(userID))
 	if err != nil {
@@ -490,11 +397,11 @@ func (q *Queries) CheckAchievementClaimable(ctx context.Context, achievementID i
 	if !ok {
 		return false, nil
 	}
-	cur, err := q.runAchievementQuery(ctx, def, userID)
+	metrics, err := q.achievementMetrics(ctx, userID, def.Track)
 	if err != nil {
 		return false, err
 	}
-	return cur >= int(def.Threshold), nil
+	return metrics[def.Track] >= def.Threshold, nil
 }
 
 func achievementDefinition(achievementID int32) (AchievementDef, bool) {
@@ -506,10 +413,34 @@ func achievementDefinition(achievementID int32) (AchievementDef, bool) {
 	return AchievementDef{}, false
 }
 
-func (q *Queries) runAchievementQuery(ctx context.Context, def AchievementDef, userID uuid.UUID) (int, error) {
-	var n int
-	if err := q.runner.QueryRow(ctx, def.sql, pgUUID(userID)).Scan(&n); err != nil {
-		return 0, err
+func (q *Queries) HasUserAchievementActivitySince(ctx context.Context, userID uuid.UUID, since time.Time) (bool, error) {
+	changed, err := q.g.HasUserAchievementActivitySince(ctx, dbgen.HasUserAchievementActivitySinceParams{
+		UserID: pgUUID(userID), Since: pgTZ(&since),
+	})
+	if err != nil {
+		return true, err
 	}
-	return n, nil
+	return changed, nil
+}
+
+const allAchievementTracks = ""
+
+func (q *Queries) achievementMetrics(ctx context.Context, userID uuid.UUID, track string) (map[string]int32, error) {
+	metrics, err := q.g.GetUserAchievementMetrics(ctx, dbgen.GetUserAchievementMetricsParams{
+		UserID: pgUUID(userID), Track: track,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]int32{
+		"places":              metrics.Places,
+		"groups":              metrics.JoinedGroups,
+		"sticks":              metrics.Sticks,
+		"likes_given":         metrics.LikesGiven,
+		"likes_received":      metrics.LikesReceived,
+		"contributing_groups": metrics.ContributingGroups,
+		"photos":              metrics.Photos,
+		"updates":             metrics.Updates,
+		"gone_pins":           metrics.GonePins,
+	}, nil
 }

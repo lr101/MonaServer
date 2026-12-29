@@ -2,6 +2,7 @@ import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/widgets/buttons/presentation/custom_submit_button.dart';
 import 'package:buff_lisa/widgets/custom_interaction/presentation/custom_error_snack_bar.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_close_keyboard_scaffold.dart';
+import 'package:buff_lisa/widgets/report_issue/data/report_issue_mapper.dart';
 import 'package:buff_lisa/widgets/report_issue/report_issue_submission.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,7 +46,6 @@ class _ReportIssuePageState extends ConsumerState<ReportIssuePage> {
     return null;
   }
 
-  // Function to handle the report submission
   Future<void> _submitReport() async {
     if (_formKey.currentState!.validate() && !sending) {
       setState(() {
@@ -106,7 +106,6 @@ class _ReportIssuePageState extends ConsumerState<ReportIssuePage> {
                 ),
                 const SizedBox(height: 16.0),
 
-                // Message TextField
                 const Text('Write your message'),
                 const SizedBox(height: 8.0),
                 TextFormField(
@@ -120,7 +119,6 @@ class _ReportIssuePageState extends ConsumerState<ReportIssuePage> {
                 ),
                 const SizedBox(height: 24.0),
 
-                // Submit Button
                 SubmitButton(onPressed: _submitReport, icon: Icons.send),
               ],
             ),

@@ -6,7 +6,6 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
@@ -21,16 +20,15 @@ import 'package:buff_lisa/widgets/custom_feed/presentation/feed_card_image_heade
 import 'package:buff_lisa/widgets/custom_feed/presentation/feed_map.dart';
 import 'package:buff_lisa/widgets/custom_feed/presentation/like_buttons.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 import '../../support/finders.dart';
-
 import '../../support/pin_image_test_cache.dart';
 
 void main() {
@@ -39,13 +37,11 @@ void main() {
     imageCache = PinImageTestCache()..install();
     PaintingBinding.instance.imageCache.clear();
   });
-  tearDown(() async => imageCache.dispose());
+  tearDown(() => imageCache.dispose());
   final pin = PinEntity(
     pinId: 'pin',
     latitude: 50.11,
     longitude: 8.68,
-    // The card renders relative age, so keep this fixture four days old at
-    // render time instead of letting the golden change with the calendar.
     creationDate: DateTime.now().subtract(const Duration(days: 4)),
     creator: 'artist',
     contributorUsername: 'Mara',
@@ -80,9 +76,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           remoteImageSourceProvider.overrideWith(
-            (ref, request) async => PinImageSource(
+            (ref, request) async => RemoteImageSource(
               url: 'https://fixture.test/photo.jpg',
               cacheKey:
                   'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -125,19 +123,17 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
-                pinImageSourcesProvider.overrideWithValue(
+                remoteImageSourcesProvider.overrideWithValue(
                   createTestImageSources(),
                 ),
                 remoteImageSourceProvider.overrideWith(
-                  (ref, request) async => PinImageSource(
+                  (ref, request) async => RemoteImageSource(
                     url: 'https://fixture.test/photo.jpg',
                     cacheKey:
                         'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
                   ),
                 ),
                 defaultErrorImageProvider.overrideWithValue(bytes),
-                getUserProfileSmallProvider('artist')
-                    .overrideWith((ref) => Stream.value(bytes)),
                 groupProfilePictureSmallByIdProvider('group')
                     .overrideWith((ref) => Stream.value(bytes)),
                 feedMapBuilderProvider.overrideWithValue(
@@ -169,8 +165,6 @@ void main() {
                 ),
                 likeServiceProvider('pin').overrideWith(_Likes.new),
                 pinByIdProvider('pin').overrideWith((ref) => Stream.value(pin)),
-                pinImageBytesProvider('pin')
-                    .overrideWith((ref) => Stream.value(bytes)),
 
                 currentLocationProvider.overrideWith(
                   (ref) => const Stream.empty(),
@@ -259,9 +253,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
           remoteImageSourceProvider.overrideWith(
-            (ref, request) => PinImageSource(
+            (ref, request) => RemoteImageSource(
               url: 'https://fixture.test/photo.jpg',
               cacheKey:
                   'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -349,9 +345,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             remoteImageSourceProvider.overrideWith(
-              (ref, request) async => PinImageSource(
+              (ref, request) async => RemoteImageSource(
                 url: 'https://fixture.test/photo.jpg',
                 cacheKey:
                     'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
@@ -438,17 +436,17 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+            remoteImageSourcesProvider.overrideWithValue(
+              createTestImageSources(),
+            ),
             remoteImageSourceProvider.overrideWith(
-              (ref, request) async => PinImageSource(
+              (ref, request) async => RemoteImageSource(
                 url: 'https://fixture.test/photo.jpg',
                 cacheKey:
                     'fixture:${request.image.kind}:${request.image.id}:${request.attempt % 2}',
               ),
             ),
             defaultErrorImageProvider.overrideWithValue(kTransparentImage),
-            getUserProfileSmallProvider('artist')
-                .overrideWith((ref) => Stream.value(kTransparentImage)),
             groupProfilePictureSmallByIdProvider('group')
                 .overrideWith((ref) => Stream.value(kTransparentImage)),
             feedMapBuilderProvider.overrideWithValue(
@@ -475,8 +473,6 @@ void main() {
             ),
             likeServiceProvider('pin').overrideWith(_Likes.new),
             pinByIdProvider('pin').overrideWith((ref) => Stream.value(pin)),
-            pinImageBytesProvider('pin')
-                .overrideWith((ref) => Stream.value(kTransparentImage)),
             currentLocationProvider.overrideWith((ref) => const Stream.empty()),
             pinPhotoHistoryProvider('pin')
                 .overrideWith((ref) => Stream.value(const [])),
@@ -486,14 +482,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Raw lat/long coordinates must not be shown on the Pin details canvas.
       expect(find.textContaining('50.1100'), findsNothing);
       expect(find.textContaining('8.6800'), findsNothing);
-      // The map is reachable from exactly one place: the options menu.
       expect(find.text('Open on map'), findsNothing);
       expect(find.text('Show on map'), findsNothing);
 
-      // Copy coordinates remains available in the overflow menu.
       await tester.tap(findTooltip('Pin options'));
       await tester.pumpAndSettle();
       expect(find.text('Copy coordinates'), findsOneWidget);
@@ -501,7 +494,6 @@ void main() {
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
-      // Tapping anywhere on the Group row navigates to groupOverview.
       final groupRow = find.text('Neighbourhood Art Crew');
       await tester.ensureVisible(groupRow);
       await tester.pumpAndSettle();
@@ -510,7 +502,6 @@ void main() {
       expect(navigatedGroupId, 'group');
       expect(find.text('Group group'), findsOneWidget);
 
-      // "Show on map" closes the whole stack and focuses the pin on the map.
       router.go('/');
       await tester.pumpAndSettle();
       final container = ProviderScope.containerOf(

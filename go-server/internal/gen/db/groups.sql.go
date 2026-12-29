@@ -12,7 +12,6 @@ import (
 )
 
 const addMember = `-- name: AddMember :exec
-
 INSERT INTO members (group_id, user_id, creation_date, update_date)
 VALUES ($1, $2, NOW(), NOW())
 ON CONFLICT DO NOTHING
@@ -23,7 +22,6 @@ type AddMemberParams struct {
 	UserID  pgtype.UUID `json:"user_id"`
 }
 
-// Members --
 func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
 	_, err := q.db.Exec(ctx, addMember, arg.GroupID, arg.UserID)
 	return err
@@ -64,8 +62,39 @@ func (q *Queries) CountGroupMembers(ctx context.Context, groupID pgtype.UUID) (i
 	return column_1, err
 }
 
-const createGroup = `-- name: CreateGroup :exec
+const countGroupMembersByGroupIDs = `-- name: CountGroupMembersByGroupIDs :many
+SELECT group_id, COUNT(*)::bigint AS member_count
+FROM members
+WHERE group_id = ANY($1::uuid[])
+GROUP BY group_id
+`
 
+type CountGroupMembersByGroupIDsRow struct {
+	GroupID     pgtype.UUID `json:"group_id"`
+	MemberCount int64       `json:"member_count"`
+}
+
+func (q *Queries) CountGroupMembersByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]CountGroupMembersByGroupIDsRow, error) {
+	rows, err := q.db.Query(ctx, countGroupMembersByGroupIDs, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountGroupMembersByGroupIDsRow
+	for rows.Next() {
+		var i CountGroupMembersByGroupIDsRow
+		if err := rows.Scan(&i.GroupID, &i.MemberCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const createGroup = `-- name: CreateGroup :exec
 INSERT INTO groups (id, name, description, link, visibility, admin_id, invite_url, creation_date, update_date)
 VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
 `
@@ -80,7 +109,6 @@ type CreateGroupParams struct {
 	InviteUrl   pgtype.Text `json:"invite_url"`
 }
 
-// Group + member queries.
 func (q *Queries) CreateGroup(ctx context.Context, arg CreateGroupParams) error {
 	_, err := q.db.Exec(ctx, createGroup,
 		arg.ID,
@@ -197,25 +225,31 @@ func (q *Queries) GetGroupByID(ctx context.Context, id pgtype.UUID) (GetGroupByI
 }
 
 const getGroupRanking = `-- name: GetGroupRanking :many
+WITH scored AS (
+    SELECT pg.user_id, COUNT(*)::int AS points
+    FROM (
+        SELECT p.creator_id AS user_id
+        FROM pins p
+        WHERE p.group_id = $1 AND p.is_deleted = FALSE
+        UNION ALL
+        SELECT pp.contributor_id AS user_id
+        FROM pin_photos pp
+        JOIN pins p ON p.id = pp.pin_id
+        WHERE p.group_id = $1 AND p.is_deleted = FALSE
+          AND pp.is_original = FALSE AND pp.contributor_id IS NOT NULL
+    ) AS pg
+    GROUP BY pg.user_id
+)
 SELECT m.user_id, u.username, u.selected_batch_color,
-       COUNT(pg.user_id)::int AS points,
+       COALESCE(s.points, 0)::int AS points,
        ua.achievement_id
 FROM members m
-LEFT JOIN (
-    SELECT p.group_id, p.creator_id AS user_id
-    FROM pins p WHERE p.group_id = $1 AND p.is_deleted = FALSE
-    UNION ALL
-    SELECT p.group_id, pp.contributor_id AS user_id
-    FROM pin_photos pp JOIN pins p ON p.id = pp.pin_id
-    WHERE p.group_id = $1 AND p.is_deleted = FALSE
-      AND pp.is_original = FALSE AND pp.contributor_id IS NOT NULL
-) AS pg ON pg.group_id = m.group_id AND pg.user_id = m.user_id
 JOIN users u ON u.id = m.user_id
+LEFT JOIN scored s ON s.user_id = m.user_id
 LEFT JOIN user_achievement ua ON u.selected_batch = ua.id
     AND ua.claimed = TRUE
     AND user_achievement_is_current(u.id, ua.achievement_id)
 WHERE m.group_id = $1
-GROUP BY m.user_id, u.username, u.selected_batch_color, ua.achievement_id
 ORDER BY points DESC, m.user_id
 `
 
@@ -264,6 +298,50 @@ func (q *Queries) GetGroupXP(ctx context.Context, id pgtype.UUID) (int32, error)
 	return group_xp, err
 }
 
+const getVisibleGroupsByIDs = `-- name: GetVisibleGroupsByIDs :many
+SELECT g.id,
+       (g.visibility = 0 OR EXISTS (
+           SELECT 1
+           FROM members m
+           WHERE m.group_id = g.id
+             AND m.user_id = $1
+             AND m.is_deleted = FALSE
+       )) AS visible
+FROM groups g
+WHERE g.is_deleted = FALSE
+  AND g.id = ANY($2::uuid[])
+`
+
+type GetVisibleGroupsByIDsParams struct {
+	ViewerID pgtype.UUID   `json:"viewer_id"`
+	Ids      []pgtype.UUID `json:"ids"`
+}
+
+type GetVisibleGroupsByIDsRow struct {
+	ID      pgtype.UUID `json:"id"`
+	Visible pgtype.Bool `json:"visible"`
+}
+
+func (q *Queries) GetVisibleGroupsByIDs(ctx context.Context, arg GetVisibleGroupsByIDsParams) ([]GetVisibleGroupsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, getVisibleGroupsByIDs, arg.ViewerID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetVisibleGroupsByIDsRow
+	for rows.Next() {
+		var i GetVisibleGroupsByIDsRow
+		if err := rows.Scan(&i.ID, &i.Visible); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const groupExistsByName = `-- name: GroupExistsByName :one
 SELECT EXISTS (SELECT 1 FROM groups WHERE name = $1 AND is_deleted = FALSE)
 `
@@ -301,13 +379,11 @@ func (q *Queries) IsMember(ctx context.Context, arg IsMemberParams) (bool, error
 }
 
 const listDeletedGroupsAfter = `-- name: ListDeletedGroupsAfter :many
-
 SELECT deleted_entity_id FROM delete_log
 WHERE deleted_entity_type = 0 AND creation_date > $1
 ORDER BY creation_date
 `
 
-// Delete log --
 func (q *Queries) ListDeletedGroupsAfter(ctx context.Context, creationDate pgtype.Timestamptz) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listDeletedGroupsAfter, creationDate)
 	if err != nil {
@@ -321,41 +397,6 @@ func (q *Queries) ListDeletedGroupsAfter(ctx context.Context, creationDate pgtyp
 			return nil, err
 		}
 		items = append(items, deleted_entity_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGroupMembers = `-- name: ListGroupMembers :many
-SELECT m.user_id, u.username, (g.admin_id = m.user_id) AS is_admin
-FROM members m
-JOIN users u ON u.id = m.user_id
-JOIN groups g ON g.id = m.group_id
-WHERE m.group_id = $1 AND g.is_deleted = FALSE
-ORDER BY u.username
-`
-
-type ListGroupMembersRow struct {
-	UserID   pgtype.UUID `json:"user_id"`
-	Username pgtype.Text `json:"username"`
-	IsAdmin  bool        `json:"is_admin"`
-}
-
-func (q *Queries) ListGroupMembers(ctx context.Context, groupID pgtype.UUID) ([]ListGroupMembersRow, error) {
-	rows, err := q.db.Query(ctx, listGroupMembers, groupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGroupMembersRow
-	for rows.Next() {
-		var i ListGroupMembersRow
-		if err := rows.Scan(&i.UserID, &i.Username, &i.IsAdmin); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -624,29 +665,6 @@ func (q *Queries) SearchGroupsNotInUser(ctx context.Context, arg SearchGroupsNot
 		return nil, err
 	}
 	return items, nil
-}
-
-const setGroupInviteUrl = `-- name: SetGroupInviteUrl :exec
-UPDATE groups SET invite_url = $2, update_date = NOW() WHERE id = $1
-`
-
-type SetGroupInviteUrlParams struct {
-	ID        pgtype.UUID `json:"id"`
-	InviteUrl pgtype.Text `json:"invite_url"`
-}
-
-func (q *Queries) SetGroupInviteUrl(ctx context.Context, arg SetGroupInviteUrlParams) error {
-	_, err := q.db.Exec(ctx, setGroupInviteUrl, arg.ID, arg.InviteUrl)
-	return err
-}
-
-const softDeleteGroup = `-- name: SoftDeleteGroup :exec
-UPDATE groups SET is_deleted = TRUE, update_date = NOW() WHERE id = $1
-`
-
-func (q *Queries) SoftDeleteGroup(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, softDeleteGroup, id)
-	return err
 }
 
 const updateGroup = `-- name: UpdateGroup :exec

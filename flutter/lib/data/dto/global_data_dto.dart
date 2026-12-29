@@ -13,6 +13,8 @@ class GlobalDataDto {
       : SessionStatus.expired;
   final String? userId;
   final String? refreshToken;
+  final int sessionEpoch;
+  final String? accessToken;
   String get host => resolveApiHost(configuredHost: dotenv.env['API_HOST']);
   final List<CameraDescription> cameras;
 
@@ -20,17 +22,23 @@ class GlobalDataDto {
     required this.userId,
     required this.refreshToken,
     required this.cameras,
+    this.sessionEpoch = 0,
+    this.accessToken,
   });
 
   GlobalDataDto copyWith({
     String? userId,
     String? refreshToken,
+    String? accessToken,
     List<CameraDescription>? cameras,
+    int? sessionEpoch,
   }) {
     return GlobalDataDto(
       userId: userId ?? this.userId,
       refreshToken: refreshToken ?? this.refreshToken,
+      accessToken: accessToken ?? this.accessToken,
       cameras: cameras ?? this.cameras,
+      sessionEpoch: sessionEpoch ?? this.sessionEpoch,
     );
   }
 }

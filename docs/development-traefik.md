@@ -124,9 +124,7 @@ Traefik publishes HTTPS URLs for presigned objects.
 Before launching, the database named by `DATABASE_URL` must exist and be owned
 by its application role. Install `postgis` and `uuid-ossp` in that database as
 the local PostgreSQL administrator before the app role runs migrations; the
-app role does not need superuser privileges. The native setup in
-[`AGENT_LOCAL_STACK.md`](AGENT_LOCAL_STACK.md) shows the role/database setup.
-RustFS, `.env.dev`, and the required local packages must also be ready.
+app role does not need superuser privileges. RustFS, `.env.dev`, and the required local packages must also be ready.
 The launcher verifies that nginx's `nobody` worker can read the generated
 Flutter `index.html`; keep the worktree path traversable and build files
 readable by that account.

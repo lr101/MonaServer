@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/pin/presentation/pin_photo_carousel.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,7 +20,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+          remoteImageSourcesProvider.overrideWithValue(
+            createTestImageSources(),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -111,7 +113,7 @@ void main() {
     List<PinPhotoDto> photos = [];
     final sources = createTestImageSources();
     Widget carousel() => ProviderScope(
-      overrides: [pinImageSourcesProvider.overrideWithValue(sources)],
+      overrides: [remoteImageSourcesProvider.overrideWithValue(sources)],
       child: MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
@@ -155,5 +157,45 @@ void main() {
     await tester.tap(findTooltip('Show Update 1'));
     await tester.pumpAndSettle();
     expect(find.text('2/2'), findsOneWidget);
+  });
+
+  testWidgets('stays on the selected update when older ones load', (
+    tester,
+  ) async {
+    PinPhotoDto update(int day) => PinPhotoDto(
+      id: 'update-$day',
+      pinId: 'pin',
+      contributorUsername: 'walker',
+      observedAt: DateTime.utc(2026, 2, day),
+      isOriginal: false,
+    );
+    final sources = createTestImageSources();
+    final pages = <int>[];
+    Widget carousel(List<PinPhotoDto> photos) => ProviderScope(
+      overrides: [remoteImageSourcesProvider.overrideWithValue(sources)],
+      child: MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SizedBox(
+              width: 320,
+              child: PinPhotoCarousel(
+                initialPhotoId: 'update-4',
+                photos: photos,
+                originalImage: Uint8List.fromList(kTransparentImage),
+                onPageChanged: pages.add,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(carousel([update(3), update(4)]));
+    expect(find.text('3/3'), findsOneWidget);
+
+    await tester.pumpWidget(carousel([for (var i = 1; i <= 4; i++) update(i)]));
+    await tester.pumpAndSettle();
+    expect(find.text('5/5'), findsOneWidget);
+    expect(pages.last, 4);
   });
 }

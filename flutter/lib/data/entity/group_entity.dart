@@ -81,17 +81,6 @@ class GroupEntity extends CacheEntity {
     );
   }
 
-  CreateGroupDto toCreateGroupDto(Uint8List image) {
-    return CreateGroupDto(
-      name: name,
-      groupAdmin: groupAdmin!,
-      description: description!,
-      profileImage: base64Encode(image),
-      visibility: visibility,
-      link: link,
-    );
-  }
-
   static UpdateGroupDtoPinStyleEnum _updatePinStyle(String style) =>
       switch (style) {
         'moss' => UpdateGroupDtoPinStyleEnum.moss,

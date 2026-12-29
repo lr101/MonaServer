@@ -4,8 +4,8 @@
 # Install the exact stable SDK used by the repository.
 FROM debian:trixie-slim AS build
 
-ARG FLUTTER_VERSION=3.50.1
-ARG FLUTTER_SHA256=4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
+ARG FLUTTER_VERSION=3.50.4
+ARG FLUTTER_SHA256=42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468
 
 ENV FLUTTER_ROOT=/opt/flutter
 ENV PATH=${FLUTTER_ROOT}/bin:${FLUTTER_ROOT}/bin/cache/dart-sdk/bin:${PATH}
@@ -59,7 +59,8 @@ RUN set -eux; \
     test -s build/web/main.dart.mjs; \
     test -s build/web/main.dart.wasm; \
     test -s build/web/assets/config; \
-    test -s build/web/assets/config.dev
+    test -s build/web/assets/config.dev; \
+    find build/web -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.wasm' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' -o -name '*.ttf' -o -name '*.otf' \) -size +256c -exec gzip -9 -k {} +
 
 # ==========================================
 # Stage 2: Serve the App with Nginx

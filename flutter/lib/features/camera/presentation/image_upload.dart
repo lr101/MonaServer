@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
@@ -108,13 +109,13 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
                   clipBehavior: Clip.antiAlias,
                   child: Container(
                     width: double.infinity,
-                    height: MediaQuery.of(context).size.height * 0.33,
+                    height: MediaQuery.sizeOf(context).height * 0.33,
                     alignment: Alignment.center,
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(10.0),
                       child: Image.memory(
                         widget.image,
-                        height: MediaQuery.of(context).size.height * 0.33,
+                        height: MediaQuery.sizeOf(context).height * 0.33,
                         fit: BoxFit.fitHeight,
                       ),
                     ),
@@ -569,8 +570,8 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
             library,
             writeStarted,
           );
-        } catch (_) {
-          // The server accepted the photo; profile cache refresh is best-effort.
+        } catch (error, stack) {
+          reportFailure(FailureSite.photoUpdateCache, error, stack);
         }
         if (mounted) {
           setState(() => _uploadedUpdatePinId = pin.pinId);
@@ -675,8 +676,6 @@ class _ImageUploadState extends ConsumerState<ImageUpload> {
     final reviewState = !kIsWeb && ref.read(appReviewStateProvider)
         ? ref.read(appReviewStateProvider.notifier)
         : null;
-    // Wait for the post and image to commit to the durable local outbox. The
-    // PinService starts the network upload in the background after that point.
     String? saveError;
     try {
       saveError = await ref

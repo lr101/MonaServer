@@ -251,7 +251,6 @@ func (c *AdminUsersAPIController) UpdateAdminUser(w http.ResponseWriter, r *http
 		c.errorHandler(w, r, &RequiredError{"userId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminUserUpdateDtoParam AdminUserUpdateDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -267,7 +266,7 @@ func (c *AdminUsersAPIController) UpdateAdminUser(w http.ResponseWriter, r *http
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.UpdateAdminUser(r.Context(), userIdParam, xCSRFTokenParam, adminUserUpdateDtoParam)
+	result, err := c.service.UpdateAdminUser(r.Context(), userIdParam, adminUserUpdateDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -284,8 +283,7 @@ func (c *AdminUsersAPIController) VerifyAdminUserEmail(w http.ResponseWriter, r 
 		c.errorHandler(w, r, &RequiredError{"userId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
-	result, err := c.service.VerifyAdminUserEmail(r.Context(), userIdParam, xCSRFTokenParam)
+	result, err := c.service.VerifyAdminUserEmail(r.Context(), userIdParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -302,7 +300,6 @@ func (c *AdminUsersAPIController) SendAdminUserLoginLink(w http.ResponseWriter, 
 		c.errorHandler(w, r, &RequiredError{"userId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminLoginLinkCampaignRequestDtoParam AdminLoginLinkCampaignRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -318,7 +315,7 @@ func (c *AdminUsersAPIController) SendAdminUserLoginLink(w http.ResponseWriter, 
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.SendAdminUserLoginLink(r.Context(), userIdParam, xCSRFTokenParam, adminLoginLinkCampaignRequestDtoParam)
+	result, err := c.service.SendAdminUserLoginLink(r.Context(), userIdParam, adminLoginLinkCampaignRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -335,8 +332,7 @@ func (c *AdminUsersAPIController) SendAdminUserPasswordResetLink(w http.Response
 		c.errorHandler(w, r, &RequiredError{"userId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
-	result, err := c.service.SendAdminUserPasswordResetLink(r.Context(), userIdParam, xCSRFTokenParam)
+	result, err := c.service.SendAdminUserPasswordResetLink(r.Context(), userIdParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

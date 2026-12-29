@@ -23,7 +23,7 @@ class AdminAuditEventDto {
     this.targetUserId,
   });
 
-  AdminActionKind action;
+  String action;
 
   String? actorUserId;
 
@@ -40,43 +40,46 @@ class AdminAuditEventDto {
   String? targetUserId;
 
   @override
-  bool operator ==(Object other) => identical(this, other) || other is AdminAuditEventDto &&
-    other.action == action &&
-    other.actorUserId == actorUserId &&
-    _deepEquality.equals(other.details, details) &&
-    other.id == id &&
-    other.occurredAt == occurredAt &&
-    other.outcome == outcome &&
-    other.reason == reason &&
-    other.targetUserId == targetUserId;
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AdminAuditEventDto &&
+          other.action == action &&
+          other.actorUserId == actorUserId &&
+          _deepEquality.equals(other.details, details) &&
+          other.id == id &&
+          other.occurredAt == occurredAt &&
+          other.outcome == outcome &&
+          other.reason == reason &&
+          other.targetUserId == targetUserId;
 
   @override
   int get hashCode =>
-    // ignore: unnecessary_parenthesis
-    (action.hashCode) +
-    (actorUserId == null ? 0 : actorUserId!.hashCode) +
-    (details.hashCode) +
-    (id.hashCode) +
-    (occurredAt.hashCode) +
-    (outcome.hashCode) +
-    (reason == null ? 0 : reason!.hashCode) +
-    (targetUserId == null ? 0 : targetUserId!.hashCode);
+      // ignore: unnecessary_parenthesis
+      (action.hashCode) +
+      (actorUserId == null ? 0 : actorUserId!.hashCode) +
+      (details.hashCode) +
+      (id.hashCode) +
+      (occurredAt.hashCode) +
+      (outcome.hashCode) +
+      (reason == null ? 0 : reason!.hashCode) +
+      (targetUserId == null ? 0 : targetUserId!.hashCode);
 
   @override
-  String toString() => 'AdminAuditEventDto[action=$action, actorUserId=$actorUserId, details=$details, id=$id, occurredAt=$occurredAt, outcome=$outcome, reason=$reason, targetUserId=$targetUserId]';
+  String toString() =>
+      'AdminAuditEventDto[action=$action, actorUserId=$actorUserId, details=$details, id=$id, occurredAt=$occurredAt, outcome=$outcome, reason=$reason, targetUserId=$targetUserId]';
 
   Map<String, dynamic> toJson() {
     final json = <String, dynamic>{};
-      json[r'action'] = this.action;
+    json[r'action'] = this.action;
     if (this.actorUserId != null) {
       json[r'actorUserId'] = this.actorUserId;
     } else {
       json[r'actorUserId'] = null;
     }
-      json[r'details'] = this.details;
-      json[r'id'] = this.id;
-      json[r'occurredAt'] = this.occurredAt.toUtc().toIso8601String();
-      json[r'outcome'] = this.outcome;
+    json[r'details'] = this.details;
+    json[r'id'] = this.id;
+    json[r'occurredAt'] = this.occurredAt.toUtc().toIso8601String();
+    json[r'outcome'] = this.outcome;
     if (this.reason != null) {
       json[r'reason'] = this.reason;
     } else {
@@ -102,14 +105,16 @@ class AdminAuditEventDto {
       // Note 2: this code is stripped in release mode!
       assert(() {
         requiredKeys.forEach((key) {
-          assert(json.containsKey(key), 'Required key "AdminAuditEventDto[$key]" is missing from JSON.');
-          assert(json[key] != null, 'Required key "AdminAuditEventDto[$key]" has a null value in JSON.');
+          assert(json.containsKey(key),
+              'Required key "AdminAuditEventDto[$key]" is missing from JSON.');
+          assert(json[key] != null,
+              'Required key "AdminAuditEventDto[$key]" has a null value in JSON.');
         });
         return true;
       }());
 
       return AdminAuditEventDto(
-        action: AdminActionKind.fromJson(json[r'action'])!,
+        action: mapValueOfType<String>(json, r'action')!,
         actorUserId: mapValueOfType<String>(json, r'actorUserId'),
         details: mapCastOfType<String, String>(json, r'details')!,
         id: mapValueOfType<String>(json, r'id')!,
@@ -122,7 +127,10 @@ class AdminAuditEventDto {
     return null;
   }
 
-  static List<AdminAuditEventDto> listFromJson(dynamic json, {bool growable = false,}) {
+  static List<AdminAuditEventDto> listFromJson(
+    dynamic json, {
+    bool growable = false,
+  }) {
     final result = <AdminAuditEventDto>[];
     if (json is List && json.isNotEmpty) {
       for (final row in json) {
@@ -150,13 +158,19 @@ class AdminAuditEventDto {
   }
 
   // maps a json object with a list of AdminAuditEventDto-objects as value to a dart map
-  static Map<String, List<AdminAuditEventDto>> mapListFromJson(dynamic json, {bool growable = false,}) {
+  static Map<String, List<AdminAuditEventDto>> mapListFromJson(
+    dynamic json, {
+    bool growable = false,
+  }) {
     final map = <String, List<AdminAuditEventDto>>{};
     if (json is Map && json.isNotEmpty) {
       // ignore: parameter_assignments
       json = json.cast<String, dynamic>();
       for (final entry in json.entries) {
-        map[entry.key] = AdminAuditEventDto.listFromJson(entry.value, growable: growable,);
+        map[entry.key] = AdminAuditEventDto.listFromJson(
+          entry.value,
+          growable: growable,
+        );
       }
     }
     return map;
@@ -171,4 +185,3 @@ class AdminAuditEventDto {
     'outcome',
   };
 }
-

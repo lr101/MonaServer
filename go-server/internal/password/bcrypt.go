@@ -11,11 +11,7 @@ import (
 
 const bcryptPrefix = "{bcrypt}"
 
-// bcrypt accepts at most 72 input bytes. Password API contracts may allow a
-// longer UTF-8 string, so long inputs are domain-separated and reduced to a
-// fixed digest before bcrypt. The same preparation is applied on verify;
-// short passwords continue to use their original bytes and remain wire
-// compatible with existing hashes.
+// External: bcrypt reads at most 72 bytes, so longer passwords are hashed first.
 const longPasswordDomain = "monaserver:bcrypt-long-password:v1:"
 
 func bcryptInput(plain string) []byte {

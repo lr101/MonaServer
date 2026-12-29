@@ -12,7 +12,6 @@ import (
 )
 
 const createCampaign = `-- name: CreateCampaign :one
-
 INSERT INTO campaigns (id, name, channel, subject, title, body, status, created_by_user_id)
 VALUES (
     $1::uuid,
@@ -38,8 +37,6 @@ type CreateCampaignParams struct {
 	CreatedByUserID pgtype.UUID `json:"created_by_user_id"`
 }
 
-// Content-only campaign persistence. Campaigns have no audience, provider,
-// queue, recipient, or delivery state in this release.
 func (q *Queries) CreateCampaign(ctx context.Context, arg CreateCampaignParams) (Campaign, error) {
 	row := q.db.QueryRow(ctx, createCampaign,
 		arg.ID,

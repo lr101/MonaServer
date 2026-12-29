@@ -219,9 +219,7 @@ class _AuthAutofillFieldState extends State<AuthAutofillField> {
   }
 
   void _handleFocus() {
-    // The DOM input owns browser focus. Requesting the Flutter FocusNode here
-    // can move focus to its semantics node and immediately blur the input.
-    // Programmatic FocusNode requests are still forwarded by the listener.
+    // External: focusing the Flutter node moves browser focus to its semantics node and blurs the input.
     _hasFocus = true;
     _refreshFocusStyle();
   }

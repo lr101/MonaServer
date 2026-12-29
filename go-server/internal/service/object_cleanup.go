@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/lrprojects/monaserver/internal/db"
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 const objectCleanupBatchLimit = 200
@@ -17,7 +18,6 @@ type ObjectRemover interface {
 	Remove(context.Context, string) error
 }
 
-// ObjectCleanup retries durable object-store deletions left by entity removal.
 type ObjectCleanup struct {
 	q   *db.Queries
 	obj ObjectRemover
@@ -68,7 +68,6 @@ func (s *ObjectCleanup) RunOnce(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-// Run drains pending deletions immediately and then retries them at intervals.
 func (s *ObjectCleanup) Run(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = time.Minute
@@ -77,7 +76,7 @@ func (s *ObjectCleanup) Run(ctx context.Context, interval time.Duration) {
 	defer ticker.Stop()
 	for {
 		if err := s.RunOnce(ctx); err != nil {
-			slog.WarnContext(ctx, "object cleanup deferred", "err", err)
+			slog.WarnContext(ctx, "object cleanup deferred", safelog.Err(err))
 		}
 		select {
 		case <-ctx.Done():
@@ -92,6 +91,6 @@ func tryObjectCleanup(ctx context.Context, q *db.Queries, obj ObjectRemover) {
 		return
 	}
 	if err := NewObjectCleanup(q, obj).RunOnce(ctx); err != nil {
-		slog.WarnContext(ctx, "object cleanup deferred", "err", err)
+		slog.WarnContext(ctx, "object cleanup deferred", safelog.Err(err))
 	}
 }

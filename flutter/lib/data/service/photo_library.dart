@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/pin_photo_history_repository.dart';
@@ -32,9 +33,11 @@ class GalleryPhotoRecord {
 }
 
 class GalleryPhotoPage {
-  const GalleryPhotoPage({required this.items, this.nextCursor});
+  const GalleryPhotoPage({required this.items, this.nextCursor, this.pinCount});
   final List<GalleryPhotoRecord> items;
   final String? nextCursor;
+
+  final int? pinCount;
 }
 
 class PhotoGallerySnapshot {
@@ -43,15 +46,33 @@ class PhotoGallerySnapshot {
     this.error,
     this.refreshing = false,
     this.loaded = false,
+    this.hasMore = false,
+    this.pinCount,
   });
   final List<PinPhotoDto> photos;
   final Object? error;
   final bool refreshing;
+
   final bool loaded;
+  final bool hasMore;
+
+  final int? pinCount;
 }
 
-/// One session owns photo identity, persisted last-good metadata, and all read
-/// coordination. PinEntity is only a compatibility projection for existing UI.
+class _GalleryWalk {
+  final Set<String> ids = {};
+  final Set<String> cursors = {};
+
+  String? cursor;
+
+  DateTime? boundary;
+  DateTime? newest;
+  int? pinCount;
+
+  bool stale = false;
+  bool get complete => cursor == null;
+}
+
 class PhotoLibrary {
   PhotoLibrary({
     required this.histories,
@@ -60,15 +81,12 @@ class PhotoLibrary {
     required this.fetchHistory,
     required this.resolvePhotos,
     required this.publish,
-    this.publishRenewed,
+    required this.publishRenewed,
     this.revokePinUrls,
     DateTime Function()? clock,
     this.galleryRetryDelays = defaultGalleryRetryDelays,
   }) : _now = clock ?? DateTime.now;
 
-  /// Backoff for automatically retrying a retained gallery after a transient
-  /// failure, such as the connection not being ready yet when the app resumes.
-  /// The last delay repeats while the gallery stays on screen.
   static const List<Duration> defaultGalleryRetryDelays = [
     Duration(seconds: 2),
     Duration(seconds: 5),
@@ -83,20 +101,18 @@ class PhotoLibrary {
   final Future<List<PinPhotoDto>> Function(String) fetchHistory;
   final Future<Map<String, PinPhotoDto?>> Function(List<String>) resolvePhotos;
   final void Function(String, List<PinPhotoDto>) publish;
-  final void Function(String, List<PinPhotoDto>)? publishRenewed;
+  final void Function(String, List<PinPhotoDto>) publishRenewed;
   final void Function(Iterable<String>)? revokePinUrls;
   final DateTime Function() _now;
   final _changes = StreamController<void>.broadcast(sync: true);
   final Map<String, PinPhotoDto> _photos = {};
   final Map<String, PinEntity> _pins = {};
-  final Map<PhotoScope, Set<String>> _galleries = {};
+  final Map<PhotoScope, _GalleryWalk> _galleries = {};
   final Map<PhotoScope, DateTime> _galleryLoadedAt = {};
   static const Duration _galleryHistoryFreshness = Duration(minutes: 2);
   static const Duration _hydratedUrlFreshness = Duration(minutes: 5);
   final Map<PhotoScope, Object> _errors = {};
   final Set<PhotoScope> _scopes = {};
-  // Sync can discover updates for the map/feed without mounting a gallery.
-  // Keep failed scopes until a successful resume retry discovers those photos.
   final Set<PhotoScope> _failedScopes = {};
   final Map<PhotoScope, int> _galleryWatchers = {};
   final Map<PhotoScope, Timer> _galleryRetryTimers = {};
@@ -104,8 +120,11 @@ class PhotoLibrary {
   final Set<String> _activeHistories = {};
   final Map<String, int> _historyWatchers = {};
   final Map<PhotoScope, Future<void>> _galleryRequests = {};
+  final Map<PhotoScope, Future<bool>> _moreRequests = {};
+  final Set<PhotoScope> _failedMore = {};
   final Map<String, Future<List<PinPhotoDto>>> _historyRequests = {};
-  final Map<String, Completer<PinPhotoDto?>> _urlRequests = {};
+  final Map<String, ({Completer<PinPhotoDto?> completer, int started})>
+  _urlRequests = {};
   final Map<String, StreamController<void>> _pinEvents = {};
   final Map<PhotoScope, StreamController<void>> _scopeEvents = {};
   final Map<String, int> _mutations = {};
@@ -145,6 +164,7 @@ class PhotoLibrary {
     _scopes.remove(scope);
     _galleryRetryTimers.remove(scope)?.cancel();
     _galleryRetryAttempts.remove(scope);
+    _failedMore.remove(scope);
     final events = _scopeEvents.remove(scope);
     if (events != null) unawaited(events.close());
   }
@@ -203,7 +223,7 @@ class PhotoLibrary {
         });
       }
     });
-    _writes = write.catchError((Object _) {});
+    _writes = settled(write);
     return write;
   }
 
@@ -234,9 +254,11 @@ class PhotoLibrary {
     _historyIndexRevision = -1;
     final now = _now().toUtc();
     for (final item in saved.entries) {
+      final photos = history(item.key);
       if (now.difference(item.value.fetchedAt.toUtc()) <
-          _hydratedUrlFreshness) {
-        publish(item.key, history(item.key));
+              _hydratedUrlFreshness ||
+          _hasUnexpiredPresignedUrl(photos, now)) {
+        publish(item.key, photos);
       }
     }
     _notify(
@@ -245,10 +267,24 @@ class PhotoLibrary {
     );
   }
 
+  static bool _hasUnexpiredPresignedUrl(
+    List<PinPhotoDto> photos,
+    DateTime now,
+  ) {
+    for (final photo in photos) {
+      for (final url in [photo.image, photo.imageThumbnail]) {
+        if (url != null &&
+            presignedUrlExpiresAt(url) != null &&
+            !isPresignedUrlExpired(url, now: now)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   PinEntity? parent(String pinId) => _pins[pinId];
   List<PinPhotoDto> history(String pinId) {
-    // Response publication and persistence read many histories at the same
-    // revision. Group once instead of rescanning every photo for each pin.
     if (_historyIndexRevision != _revision) {
       _historyIndex.clear();
       for (final photo in _photos.values) {
@@ -261,19 +297,35 @@ class PhotoLibrary {
   }
 
   PhotoGallerySnapshot gallery(PhotoScope scope) {
+    final walk = _galleries[scope];
+    final boundary = walk?.boundary;
     final photos =
         _photos.values.where((p) {
           final pin = _pins[p.pinId];
-          return pin != null && scope.contains(pin, p);
+          return pin != null &&
+              scope.contains(pin, p) &&
+              (boundary == null ||
+                  pin.lastSynced == null ||
+                  !p.observedAt.isBefore(boundary));
         }).toList()..sort((a, b) {
           final date = b.observedAt.compareTo(a.observedAt);
           return date == 0 ? b.id.compareTo(a.id) : date;
         });
+    final int? pinCount;
+    if (walk != null && !walk.complete) {
+      pinCount = walk.pinCount;
+    } else if (walk == null && photos.isEmpty) {
+      pinCount = null;
+    } else {
+      pinCount = {for (final photo in photos) photo.pinId}.length;
+    }
     return PhotoGallerySnapshot(
       List.unmodifiable(photos),
       error: _errors[scope],
       refreshing: _galleryRequests.containsKey(scope),
-      loaded: _galleries.containsKey(scope),
+      loaded: walk != null,
+      hasMore: walk != null && !walk.complete,
+      pinCount: pinCount,
     );
   }
 
@@ -302,7 +354,6 @@ class PhotoLibrary {
     StreamSubscription<void>? sub;
     stream = StreamController(
       onListen: () {
-        // Install the subscription before local hydration or network publication.
         _retainGallery(scope);
         sub = _changesForScope(scope).listen((_) {
           if (!stream.isClosed) stream.add(gallery(scope));
@@ -322,6 +373,21 @@ class PhotoLibrary {
 
   Future<void> refreshGallery(PhotoScope scope) => _startGalleryRefresh(scope);
 
+  Future<bool> loadMoreGallery(PhotoScope scope) =>
+      _moreRequests[scope] ??= _loadMoreGallery(scope).whenComplete(() {
+        _moreRequests.remove(scope);
+      });
+
+  Future<void> loadEntireGallery(PhotoScope scope) async {
+    if (!_galleries.containsKey(scope)) await refreshGallery(scope);
+    while (await loadMoreGallery(scope)) {}
+  }
+
+  Future<void> refreshStaleGallery(PhotoScope scope) async {
+    if (_closed || _isGalleryFresh(scope)) return;
+    await refreshGallery(scope);
+  }
+
   Future<void> _startGalleryRefresh(
     PhotoScope scope, {
     bool clearError = true,
@@ -336,6 +402,8 @@ class PhotoLibrary {
       error is TimeoutException ||
       (error is ApiException &&
           (error.innerException != null ||
+              error.code == 408 ||
+              error.code == 429 ||
               (error.code >= 500 && error.code <= 599)));
 
   void _scheduleGalleryRetry(PhotoScope scope) {
@@ -350,8 +418,6 @@ class PhotoLibrary {
     _galleryRetryTimers[scope] = Timer(delay, () {
       _galleryRetryTimers.remove(scope);
       if (_closed || !_scopes.contains(scope)) return;
-      // Keep any visible error until this attempt actually succeeds, so an
-      // offline gallery does not flicker on every background attempt.
       unawaited(_startGalleryRefresh(scope, clearError: false));
     });
   }
@@ -371,7 +437,7 @@ class PhotoLibrary {
       if (!_isTransientGalleryFailure(error) || _closed) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (_closed) rethrow;
-      return fetchPage(scope, cursor);
+      return await fetchPage(scope, cursor);
     }
   }
 
@@ -381,150 +447,199 @@ class PhotoLibrary {
   }) async {
     final started = _revision;
     if (clearError && _errors.remove(scope) != null) {
+      _galleries.remove(scope);
       _notify(scopes: [scope]);
     }
     try {
       await hydrate();
-    } catch (error) {
-      _reportGalleryCacheFailure(error);
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
     }
+    await _moreRequests[scope];
     if (_closed) return;
     try {
-      final fetchedIds = <String>{};
-      String? cursor;
-      final seen = <String>{};
-      do {
-        final page = await _fetchGalleryPage(scope, cursor);
-        if (_closed) return;
-        final affected = <String>{};
-        final previousPhotos = <PinPhotoDto>[];
-        for (final record in page.items) {
-          fetchedIds.add(record.photo.id);
-          if ((_deletedPins[record.pin.pinId] ?? 0) > started ||
-              (_removedGroups[record.pin.groupId] ?? 0) > started ||
-              (_mutations[record.photo.id] ?? 0) > started) {
-            continue;
-          }
-          final previous = _photos[record.photo.id];
-          if (previous != null) previousPhotos.add(previous);
-          final version = ++_revision;
-          _pins[record.pin.pinId] = record.pin;
-          _photos[record.photo.id] = record.photo;
-          _mutations[record.photo.id] = version;
-          _metadataUpdates[record.pin.pinId] = version;
-          _historyErrors.remove(record.pin.pinId);
-          affected.add(record.pin.pinId);
-        }
-        for (final id in affected) {
-          publish(id, history(id));
-        }
-        // Successful pages recover a previous attempt immediately, even while
-        // subsequent pages are still loading.
-        _errors.remove(scope);
-        if (affected.isNotEmpty) {
-          _notify(
-            pinIds: affected,
-            scopes: _scopesMatching([
-              ...previousPhotos,
-              for (final id in affected) ...history(id),
-            ])..add(scope),
-          );
-          // A later-page failure must not lose already loaded pages on restart.
-          await _saveGalleryPins(affected);
-          if (_closed) return;
-        }
-        cursor = page.nextCursor;
-        if (cursor != null && cursor.isNotEmpty && !seen.add(cursor)) {
-          throw StateError('Repeated gallery cursor');
-        }
-      } while (cursor != null && cursor.isNotEmpty);
-      final ids = Set<String>.of(fetchedIds);
-      for (final photo in _photos.values) {
-        final pin = _pins[photo.pinId];
-        if (pin != null &&
-            scope.contains(pin, photo) &&
-            (_mutations[photo.id] ?? 0) > started) {
-          ids.add(photo.id);
-        }
-      }
-      final removed = _photos.values.where((p) {
-        final pin = _pins[p.pinId];
-        return pin != null &&
-            scope.contains(pin, p) &&
-            pin.lastSynced != null &&
-            !ids.contains(p.id) &&
-            (_mutations[p.id] ?? 0) <= started;
-      }).toList();
-      _galleries[scope] = ids;
+      await _loadGalleryPage(scope, null, started);
+      if (_closed) return;
       _galleryLoadedAt[scope] = DateTime.now();
-      _errors.remove(scope);
       _failedScopes.remove(scope);
-      _clearGalleryRetry(scope);
-      if (removed.isNotEmpty) {
-        final version = ++_revision;
-        final changedScopes = _scopesMatching(removed)..add(scope);
-        final affected = <String>{for (final p in removed) p.pinId};
-        for (final p in removed) {
-          _photos.remove(p.id);
-          _mutations[p.id] = version;
-        }
-        for (final id in affected) {
-          _metadataUpdates[id] = version;
-          publish(id, history(id));
-        }
-        _notify(pinIds: affected, scopes: changedScopes);
-        if (_closed) return;
-        await _saveGalleryPins(affected);
+      _galleryRetryTimers.remove(scope)?.cancel();
+      if (_failedMore.remove(scope)) {
+        unawaited(loadMoreGallery(scope));
+      } else {
+        _clearGalleryRetry(scope);
       }
     } catch (error) {
-      if (_closed) return;
-      final transient = _isTransientGalleryFailure(error);
-      // A gallery that already loaded keeps showing its last-good photos. A
-      // transient background failure (for example on app resume before the
-      // connection is ready) is retried automatically instead of being shown
-      // as a persistent error over a complete grid.
-      if (!transient || !_galleries.containsKey(scope)) {
-        _errors[scope] = error;
-      }
-      final changedPins = <String>{};
-      if (error is ApiException && (error.code == 403 || error.code == 404)) {
-        _clearGalleryRetry(scope);
-        _failedScopes.remove(scope);
-        _galleryLoadedAt.remove(scope);
-        final affected = _photos.values
-            .where((photo) {
-              final pin = _pins[photo.pinId];
-              return pin != null && scope.contains(pin, photo);
-            })
-            .map((photo) => photo.pinId)
-            .toSet();
-        changedPins.addAll(affected);
-        if (scope.groupId case final String groupId) {
-          await removeGroup(groupId);
-        } else {
-          await removePins(affected);
-        }
-        _galleries[scope] = {};
-      } else {
-        _failedScopes.add(scope);
-        if (transient) _scheduleGalleryRetry(scope);
-      }
-      _notify(
-        pinIds: changedPins,
-        scopes: [
-          scope,
-          ..._scopesMatching([for (final id in changedPins) ...history(id)]),
-        ],
-        allGalleries: changedPins.isNotEmpty,
-      );
+      await _handleGalleryFailure(scope, error);
     }
   }
 
-  void _reportGalleryCacheFailure(Object error) {
-    // Keep credentials, signed image URLs, and cached content out of logs.
-    developer.log(
-      'Gallery cache unavailable (${error.runtimeType})',
-      name: 'PhotoLibrary',
+  Future<bool> _loadMoreGallery(PhotoScope scope) async {
+    await _galleryRequests[scope];
+    final walk = _galleries[scope];
+    if (_closed ||
+        walk == null ||
+        walk.complete ||
+        _errors.containsKey(scope) ||
+        _failedMore.contains(scope)) {
+      return false;
+    }
+    try {
+      await _loadGalleryPage(scope, walk, _revision);
+      if (_closed) return false;
+      _clearGalleryRetry(scope);
+      return true;
+    } catch (error) {
+      if (_isTransientGalleryFailure(error) && _scopes.contains(scope)) {
+        _failedMore.add(scope);
+      }
+      await _handleGalleryFailure(scope, error);
+      return false;
+    }
+  }
+
+  Future<void> _loadGalleryPage(
+    PhotoScope scope,
+    _GalleryWalk? previous,
+    int started,
+  ) async {
+    final page = await _fetchGalleryPage(scope, previous?.cursor);
+    if (_closed) return;
+    final affected = <String>{};
+    final changedPhotos = <PinPhotoDto>[];
+    final pageIds = <String>{};
+    for (final record in page.items) {
+      pageIds.add(record.photo.id);
+      if ((_deletedPins[record.pin.pinId] ?? 0) > started ||
+          (_removedGroups[record.pin.groupId] ?? 0) > started ||
+          (_mutations[record.photo.id] ?? 0) > started) {
+        continue;
+      }
+      final known = _photos[record.photo.id];
+      if (known != null) changedPhotos.add(known);
+      final version = ++_revision;
+      _pins[record.pin.pinId] = record.pin;
+      _photos[record.photo.id] = record.photo;
+      _mutations[record.photo.id] = version;
+      _metadataUpdates[record.pin.pinId] = version;
+      _historyErrors.remove(record.pin.pinId);
+      affected.add(record.pin.pinId);
+    }
+
+    final next = page.nextCursor?.isNotEmpty == true ? page.nextCursor : null;
+    final dates = page.items.map((record) => record.photo.observedAt);
+    final pageEnd = next == null || dates.isEmpty
+        ? null
+        : dates.reduce((a, b) => a.isBefore(b) ? a : b);
+    final pageStart = previous?.boundary;
+    final removed = _photos.values.where((photo) {
+      final pin = _pins[photo.pinId];
+      if (pin == null ||
+          pin.lastSynced == null ||
+          !scope.contains(pin, photo) ||
+          pageIds.contains(photo.id) ||
+          (_mutations[photo.id] ?? 0) > started) {
+        return false;
+      }
+      if (previous != null &&
+          (previous.ids.contains(photo.id) ||
+              (pageStart != null && photo.observedAt.isAfter(pageStart)))) {
+        return false;
+      }
+      return next == null ||
+          (pageEnd != null && photo.observedAt.isAfter(pageEnd));
+    }).toList();
+    changedPhotos.addAll(removed);
+
+    final current = _galleries[scope];
+    final _GalleryWalk walk;
+    if (previous != null) {
+      walk = previous;
+    } else if (next != null &&
+        current != null &&
+        !current.stale &&
+        pageIds.any(current.ids.contains)) {
+      walk = current;
+    } else {
+      walk = _GalleryWalk();
+    }
+    if (previous != null || !identical(walk, current)) {
+      if (next != null && !walk.cursors.add(next)) {
+        throw StateError('Repeated gallery cursor');
+      }
+      walk
+        ..cursor = next
+        ..boundary = next == null ? null : pageEnd ?? walk.boundary;
+    }
+    if (previous == null) {
+      walk
+        ..pinCount = page.pinCount
+        ..newest = dates.isEmpty
+            ? null
+            : dates.reduce((a, b) => a.isAfter(b) ? a : b);
+    }
+    walk.ids.addAll(pageIds);
+    _galleries[scope] = walk;
+    _errors.remove(scope);
+
+    if (removed.isNotEmpty) {
+      final version = ++_revision;
+      for (final photo in removed) {
+        _photos.remove(photo.id);
+        walk.ids.remove(photo.id);
+        _mutations[photo.id] = version;
+        _metadataUpdates[photo.pinId] = version;
+        affected.add(photo.pinId);
+      }
+    }
+    for (final id in affected) {
+      publish(id, history(id));
+    }
+    _notify(
+      pinIds: affected,
+      scopes: _scopesMatching([
+        ...changedPhotos,
+        for (final id in affected) ...history(id),
+      ])..add(scope),
+    );
+    await _saveGalleryPins(affected);
+  }
+
+  Future<void> _handleGalleryFailure(PhotoScope scope, Object error) async {
+    if (_closed) return;
+    final transient = _isTransientGalleryFailure(error);
+    if (!transient || !_galleries.containsKey(scope)) {
+      _errors[scope] = error;
+    }
+    final changedPins = <String>{};
+    if (error is ApiException && (error.code == 403 || error.code == 404)) {
+      _clearGalleryRetry(scope);
+      _failedScopes.remove(scope);
+      _galleryLoadedAt.remove(scope);
+      final affected = _photos.values
+          .where((photo) {
+            final pin = _pins[photo.pinId];
+            return pin != null && scope.contains(pin, photo);
+          })
+          .map((photo) => photo.pinId)
+          .toSet();
+      changedPins.addAll(affected);
+      if (scope.groupId case final String groupId) {
+        await removeGroup(groupId);
+      } else {
+        await removePins(affected);
+      }
+      _galleries[scope] = _GalleryWalk();
+    } else {
+      _failedScopes.add(scope);
+      if (transient) _scheduleGalleryRetry(scope);
+    }
+    _notify(
+      pinIds: changedPins,
+      scopes: [
+        scope,
+        ..._scopesMatching([for (final id in changedPins) ...history(id)]),
+      ],
+      allGalleries: changedPins.isNotEmpty,
     );
   }
 
@@ -537,10 +652,8 @@ class PhotoLibrary {
       ]);
       if (_closed) return;
       await _persist({for (final id in ids) id: history(id)});
-    } catch (error) {
-      // A local write failure must not turn a successful remote page into a
-      // gallery error or stop the remaining pages from loading.
-      _reportGalleryCacheFailure(error);
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
     }
   }
 
@@ -579,8 +692,6 @@ class PhotoLibrary {
       return result;
     } catch (error) {
       if (_closed || (_deletedPins[pinId] ?? 0) > started) return [];
-      // A more recent authorized read/upload already recovered this pin. Its
-      // result wins over a delayed failure, including an obsolete 403/404.
       if ((_metadataUpdates[pinId] ?? 0) > started) return history(pinId);
       if (!_closed) {
         _historyErrors[pinId] = error;
@@ -619,6 +730,8 @@ class PhotoLibrary {
           final freshFromGallery =
               loadedAt != null &&
               cached.isNotEmpty &&
+              (_galleries[PhotoScope(groupId: pin!.groupId)]?.complete ??
+                  false) &&
               _historyErrors[pinId] == null &&
               DateTime.now().difference(loadedAt) < _galleryHistoryFreshness;
           if (freshFromGallery) return;
@@ -648,8 +761,7 @@ class PhotoLibrary {
       final pin = PinEntity.fromDto(dto, false);
       final previousPhoto = _photos[dto.id];
       if (previousPhoto != null) previousPhotos.add(previousPhoto);
-      _pins[dto.id] = pin;
-      _photos[dto.id] = PinPhotoDto(
+      final photo = PinPhotoDto(
         id: dto.id,
         pinId: dto.id,
         contributorId: dto.creationUser,
@@ -657,10 +769,15 @@ class PhotoLibrary {
         observedAt: dto.creationDate,
         isOriginal: true,
         image: dto.image ?? previousPhoto?.image,
-        imageThumbnail: previousPhoto?.imageThumbnail,
+        imageThumbnail: dto.imageThumbnail ?? previousPhoto?.imageThumbnail,
         imageBlurhash: dto.imageBlurhash ?? previousPhoto?.imageBlurhash,
         caption: dto.description,
       );
+      if (previousPhoto == null) {
+        _countNewPhoto(pin, photo, onlyNewest: true);
+      }
+      _pins[dto.id] = pin;
+      _photos[dto.id] = photo;
       _mutations[dto.id] = ++_revision;
       affected.add(dto.id);
     }
@@ -677,13 +794,37 @@ class PhotoLibrary {
     await _persist({for (final id in affected) id: history(id)});
   }
 
-  /// Capture before a remote upload so a later access change can fence its
-  /// response. A new authorized upload after rejoining captures a new revision.
+  void _markWalksStale(String groupId) {
+    for (final MapEntry(key: scope, value: walk) in _galleries.entries) {
+      if (scope.groupId == null || scope.groupId == groupId) walk.stale = true;
+    }
+  }
+
+  void _countNewPhoto(
+    PinEntity pin,
+    PinPhotoDto photo, {
+    bool onlyNewest = false,
+  }) {
+    for (final MapEntry(key: scope, value: walk) in _galleries.entries) {
+      final count = walk.pinCount;
+      if (count == null || !scope.contains(pin, photo)) continue;
+      final newest = walk.newest;
+      if (onlyNewest && newest != null && !photo.observedAt.isAfter(newest)) {
+        continue;
+      }
+      if (history(pin.pinId).any((known) => scope.contains(pin, known))) {
+        continue;
+      }
+      walk.pinCount = count + 1;
+    }
+  }
+
   int beginWrite() => _revision;
 
   void restoreGroupAccess(String groupId, {required int startedAt}) {
     if (!_closed && (_removedGroups[groupId] ?? 0) <= startedAt) {
       _restoredGroups[groupId] = ++_revision;
+      _markWalksStale(groupId);
       _galleryLoadedAt.removeWhere(
         (scope, _) => scope.groupId == null || scope.groupId == groupId,
       );
@@ -708,14 +849,12 @@ class PhotoLibrary {
     await hydrate();
     if (!canWrite(pin, startedAt)) return false;
     final previous = history(pin.pinId);
+    if (!_photos.containsKey(photo.id)) _countNewPhoto(pin, photo);
     _mutations[photo.id] = ++_revision;
     _pins[pin.pinId] = pin;
     _photos[photo.id] = photo;
     _metadataUpdates[pin.pinId] = _revision;
     _historyErrors.remove(pin.pinId);
-    for (final scope in _galleries.keys) {
-      if (scope.contains(pin, photo)) _galleries[scope]!.add(photo.id);
-    }
     publish(pin.pinId, history(pin.pinId));
     _notify(pinIds: [pin.pinId], scopes: _scopesMatching([...previous, photo]));
     await pins.put(pin);
@@ -725,30 +864,48 @@ class PhotoLibrary {
 
   Future<void> removeGroup(String groupId) async {
     if (_closed) return;
-    // Fence pages that began before the membership change, including records
-    // for pins that were not yet present in this session's cache.
     _removedGroups[groupId] = ++_revision;
-    var savedPins = <PinEntity>[];
+    _markWalksStale(groupId);
+    var savedPinIds = <String>[];
     try {
-      savedPins = await pins.getAll();
-    } catch (error) {
-      // Cache availability must not prevent revoking known in-memory photos.
-      _reportGalleryCacheFailure(error);
+      savedPinIds = pins is PinRepository
+          ? await (pins as PinRepository).getPinIdsByGroup(groupId)
+          : [
+              for (final pin in await pins.getAll())
+                if (pin.groupId == groupId) pin.pinId,
+            ];
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
     }
     if (_closed) return;
     _removedGroups[groupId] = ++_revision;
     _failedScopes.removeWhere((scope) => scope.groupId == groupId);
-    _galleryLoadedAt.removeWhere((scope, _) => scope.groupId == groupId);
+    _galleryLoadedAt.removeWhere(
+      (scope, _) => scope.groupId == null || scope.groupId == groupId,
+    );
     try {
       await removePins({
-        for (final pin in [..._pins.values, ...savedPins])
+        for (final pin in _pins.values)
           if (pin.groupId == groupId) pin.pinId,
+        ...savedPinIds,
       });
     } finally {
-      // Enumeration can fail before any persisted pin is hydrated. Remove
-      // parents by group as well so a restart cannot rehydrate their photos.
       if (!_closed) await pins.deleteByGroupId(groupId);
     }
+  }
+
+  Future<void> reloadAfterLeaving(String groupId) async {
+    final affected = {
+      ..._scopes,
+      ..._galleryRequests.keys,
+    }.where((scope) => scope.groupId == null || scope.groupId == groupId);
+    await Future.wait([
+      for (final scope in affected.toList())
+        () async {
+          await _galleryRequests[scope];
+          if (!_closed) await refreshGallery(scope);
+        }(),
+    ]);
   }
 
   Future<void> removePins(Iterable<String> ids) async {
@@ -758,6 +915,17 @@ class PhotoLibrary {
         .where((photo) => set.contains(photo.pinId))
         .toList();
     final affectedScopes = _scopesMatching(removed);
+    for (final MapEntry(key: scope, value: walk) in _galleries.entries) {
+      final count = walk.pinCount;
+      if (count == null) continue;
+      final gone = {
+        for (final photo in removed)
+          if (_pins[photo.pinId] case final pin?
+              when scope.contains(pin, photo))
+            photo.pinId,
+      };
+      walk.pinCount = (count - gone.length).clamp(0, count);
+    }
     _revision++;
     _photos.removeWhere((_, p) => set.contains(p.pinId));
     for (final id in set) {
@@ -766,8 +934,8 @@ class PhotoLibrary {
       _historyErrors.remove(id);
     }
     final removedPhotoIds = removed.map((photo) => photo.id).toSet();
-    for (final ids in _galleries.values) {
-      ids.removeAll(removedPhotoIds);
+    for (final walk in _galleries.values) {
+      walk.ids.removeAll(removedPhotoIds);
     }
     revokePinUrls?.call(set);
     _notify(pinIds: set, scopes: affectedScopes);
@@ -778,27 +946,32 @@ class PhotoLibrary {
     if (_closed) return Future.value();
     final pinId = _photos[photoId]?.pinId;
     final historyRequest = _historyRequests[pinId];
-    if (historyRequest != null) {
-      return historyRequest.then(
-        (photos) => photos.where((p) => p.id == photoId).firstOrNull,
-      );
+    if (pinId != null && historyRequest != null) {
+      return _renewFromHistory(photoId, historyRequest);
     }
     final existing = _urlRequests[photoId];
-    if (existing != null) return existing.future;
-    final pending = _urlRequests.putIfAbsent(
-      photoId,
-      Completer<PinPhotoDto?>.new,
-    );
+    if (existing != null) return existing.completer.future;
+    final completer = Completer<PinPhotoDto?>();
+    _urlRequests[photoId] = (completer: completer, started: _revision);
     if (!_urlScheduled) {
       _urlScheduled = true;
       scheduleMicrotask(_flushUrls);
     }
-    return pending.future;
+    return completer.future;
+  }
+
+  Future<PinPhotoDto?> _renewFromHistory(
+    String photoId,
+    Future<List<PinPhotoDto>> request,
+  ) async {
+    await request;
+    final current = _photos[photoId];
+    if (current != null) publishRenewed(current.pinId, [current]);
+    return current;
   }
 
   Future<void> _flushUrls() async {
     _urlScheduled = false;
-    final started = _revision;
     final requests = Map.fromEntries(
       _urlRequests.entries.where((e) => !_urlsInFlight.contains(e.key)),
     );
@@ -810,7 +983,8 @@ class PhotoLibrary {
         final results = await resolvePhotos(batch);
         if (_closed) {
           for (final id in batch) {
-            if (!requests[id]!.isCompleted) requests[id]!.complete();
+            final completer = requests[id]!.completer;
+            if (!completer.isCompleted) completer.complete();
           }
           return;
         }
@@ -818,10 +992,9 @@ class PhotoLibrary {
         final resolvedByPin = <String, List<PinPhotoDto>>{};
         final changedPhotos = <PinPhotoDto>[];
         for (final id in batch) {
+          final (:completer, :started) = requests[id]!;
           if (!results.containsKey(id)) {
-            requests[id]!.completeError(
-              StateError('Photo resolution unavailable'),
-            );
+            completer.completeError(StateError('Photo resolution unavailable'));
             _urlRequests.remove(id);
             _urlsInFlight.remove(id);
             continue;
@@ -834,7 +1007,11 @@ class PhotoLibrary {
           }
           if ((_mutations[id] ?? 0) > started ||
               (photo != null && (_deletedPins[photo.pinId] ?? 0) > started)) {
-            requests[id]!.complete(_photos[id]);
+            final current = _photos[id];
+            if (current != null) {
+              (resolvedByPin[current.pinId] ??= []).add(current);
+            }
+            completer.complete(current);
             _urlRequests.remove(id);
             _urlsInFlight.remove(id);
             continue;
@@ -848,19 +1025,19 @@ class PhotoLibrary {
             (resolvedByPin[photo.pinId] ??= []).add(photo);
             changedPhotos.add(photo);
           }
-          requests[id]!.complete(photo);
+          completer.complete(photo);
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }
-        final publisher = publishRenewed ?? publish;
         for (final entry in resolvedByPin.entries) {
-          publisher(entry.key, entry.value);
+          publishRenewed(entry.key, entry.value);
         }
         _notify(pinIds: affected, scopes: _scopesMatching(changedPhotos));
         await _persist({for (final id in affected) id: history(id)});
       } catch (e, s) {
         for (final id in batch) {
-          if (!requests[id]!.isCompleted) requests[id]!.completeError(e, s);
+          final completer = requests[id]!.completer;
+          if (!completer.isCompleted) completer.completeError(e, s);
           _urlRequests.remove(id);
           _urlsInFlight.remove(id);
         }
@@ -873,7 +1050,9 @@ class PhotoLibrary {
     for (final id in _activeHistories.toList()) {
       try {
         await refreshHistory(id);
-      } catch (_) {}
+      } catch (error, stack) {
+        reportFailure(FailureSite.photoHistory, error, stack);
+      }
     }
   }
 
@@ -893,24 +1072,26 @@ class PhotoLibrary {
     }
     _galleryRetryTimers.clear();
     _galleryRetryAttempts.clear();
+    _failedMore.clear();
     _galleryWatchers.clear();
     _activeHistories.clear();
     _historyWatchers.clear();
     for (final events in [..._pinEvents.values, ..._scopeEvents.values]) {
       unawaited(events.close());
     }
-    for (final c in _urlRequests.values) {
-      if (!c.isCompleted) c.complete();
+    for (final (:completer, started: _) in _urlRequests.values) {
+      if (!completer.isCompleted) completer.complete();
     }
     unawaited(_changes.close());
   }
 }
 
-/// Typed additive adapter over the existing authenticated generated client.
-/// The OpenAPI contract remains authoritative; no generated Dart is modified.
 class PhotoApi {
   PhotoApi(this.client);
   final ApiClient client;
+
+  static const int pageSize = 60;
+
   Future<Map<String, Object?>> _request(
     String path,
     String method, {
@@ -944,7 +1125,7 @@ class PhotoApi {
         if (scope.userId != null) QueryParam('userId', scope.userId!),
         if (scope.groupId != null) QueryParam('groupId', scope.groupId!),
         if (cursor != null) QueryParam('cursor', cursor),
-        const QueryParam('limit', '50'),
+        const QueryParam('limit', '$pageSize'),
       ],
     );
     final rawItems = data['items'];
@@ -977,7 +1158,12 @@ class PhotoApi {
     if (rawCursor is String) {
       nextCursor = rawCursor;
     }
-    return GalleryPhotoPage(items: items, nextCursor: nextCursor);
+    final rawPinCount = data['pinCount'];
+    return GalleryPhotoPage(
+      items: items,
+      nextCursor: nextCursor,
+      pinCount: rawPinCount is num ? rawPinCount.toInt() : null,
+    );
   }
 
   Future<Map<String, PinPhotoDto?>> resolve(List<String> ids) async {
@@ -1024,7 +1210,7 @@ final photoApiProvider = Provider<PhotoApi>(
   (ref) => PhotoApi(ref.watch(openApiConfigProvider)),
 );
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
-  watchSession(ref);
+  final session = watchSession(ref);
   final library = PhotoLibrary(
     histories: ref.watch(pinPhotoHistoryRepositoryProvider),
     pins: ref.watch(pinRepositoryProvider),
@@ -1035,7 +1221,12 @@ final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
       if (result == null) throw StateError('Missing photo response');
       return result;
     },
-    resolvePhotos: (ids) => ref.read(photoApiProvider).resolve(ids),
+    resolvePhotos: (ids) {
+      if (session.userId?.isNotEmpty != true) {
+        return Future.error(const BatchReadDisposedException());
+      }
+      return ref.read(photoApiProvider).resolve(ids);
+    },
     publish: (id, photos) => registerOriginalPinPhotoImageUrls(ref, id, photos),
     publishRenewed: (id, photos) => registerOriginalPinPhotoImageUrls(
       ref,

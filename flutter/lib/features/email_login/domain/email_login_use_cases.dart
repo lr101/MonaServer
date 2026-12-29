@@ -1,3 +1,4 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 
@@ -69,8 +70,6 @@ final class ExchangeEmailLoginCode {
   }
 }
 
-/// Captures and scrubs launch data without redeeming it. Redemption is owned
-/// by the callback controller after an explicit user confirmation.
 final class CaptureEmailLinkLaunch {
   CaptureEmailLinkLaunch(this._port);
 
@@ -127,33 +126,8 @@ final class RevokeEmailLoginCredential {
   Future<void> call(EmailLoginCredentials credentials) async {
     try {
       await _port.revokeRefreshCredential(credentials);
-    } catch (_) {
-      // Revocation is intentionally best effort. The consumed link cannot be
-      // replayed, and no transport detail belongs in UI state or diagnostics.
-    }
-  }
-}
-
-final class CompleteEmailRecovery {
-  CompleteEmailRecovery(this._port);
-
-  final EmailRecoveryPort _port;
-
-  Future<RecoveryCompletionResult> call(
-    RecoveryToken? token,
-    String? rawPassword,
-  ) async {
-    final password = RecoveryPassword.tryParse(rawPassword);
-    if (token == null) {
-      return const RecoveryCompletionResult.invalidToken();
-    }
-    if (password == null) {
-      return const RecoveryCompletionResult.invalidPassword();
-    }
-    try {
-      return await _port.complete(token, password);
-    } catch (_) {
-      return const RecoveryCompletionResult.unavailable();
+    } catch (error, stack) {
+      reportFailure(FailureSite.revokeCredential, error, stack);
     }
   }
 }

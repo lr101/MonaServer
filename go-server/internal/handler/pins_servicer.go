@@ -3,9 +3,9 @@ package handler
 import (
 	"context"
 	"encoding/base64"
-	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,8 +17,6 @@ import (
 
 type pinCreateKeyContextKey struct{}
 
-// CapturePinCreateIdempotency bridges the optional contract header through
-// the preserved legacy controller, whose generated signature has no header.
 func CapturePinCreateIdempotency(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/pins" {
@@ -29,7 +27,6 @@ func CapturePinCreateIdempotency(next http.Handler) http.Handler {
 	})
 }
 
-// PinsServicer implements genserver.PinsAPIServicer.
 type PinsServicer struct {
 	pin   *service.Pin
 	group *service.Group
@@ -96,80 +93,68 @@ func (s *PinsServicer) GetPinImagesByIds(ctx context.Context, ids []string, grou
 		offset = 0
 	}
 	if beforeDate != nil {
-		// Keyset pagination owns the position once a cursor is supplied. The
-		// page field remains accepted for older clients and diagnostics, but an
-		// offset would reintroduce skips when rows are inserted or deleted.
 		offset = 0
 	}
 	syncCursor := time.Now().UTC()
-	pins, err := s.q.SearchPins(ctx, db.PinSearch{
-		CallerID: caller, IDs: parsedIDs, GroupID: gid, CreatorID: creatorID,
-		UpdatedAfter: after, BeforeCreationDate: beforeDate, BeforeID: beforePinID,
-		Limit: limit, Offset: offset,
-	})
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		pins       []db.Pin
+		pinsErr    error
+		deletedIDs []uuid.UUID
+		delErr     error
+	)
+	if after != nil {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			pins, pinsErr = s.q.SearchPins(ctx, db.PinSearch{
+				CallerID: caller, IDs: parsedIDs, GroupID: gid, CreatorID: creatorID,
+				UpdatedAfter: after, BeforeCreationDate: beforeDate, BeforeID: beforePinID,
+				Limit: limit, Offset: offset,
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			deletedIDs, delErr = s.q.ListDeletedPinsAfter(ctx, *after)
+		}()
+		wg.Wait()
+	} else {
+		pins, pinsErr = s.q.SearchPins(ctx, db.PinSearch{
+			CallerID: caller, IDs: parsedIDs, GroupID: gid, CreatorID: creatorID,
+			UpdatedAfter: after, BeforeCreationDate: beforeDate, BeforeID: beforePinID,
+			Limit: limit, Offset: offset,
+		})
+	}
+	if pinsErr != nil {
+		return serviceErrResp(ctx, pinsErr), nil
+	}
+	if delErr != nil {
+		return serviceErrResp(ctx, delErr), nil
 	}
 	items := make([]genserver.PinWithOptionalImageDto, 0, len(pins))
 	for _, p := range pins {
 		dto := pinToDto(p)
 		if withImage {
-			imgURL, _ := s.pin.ImageURL(ctx, p.ID)
-			if imgURL != nil {
+			if imgURL, _ := s.pin.ImageURL(ctx, p.ID); imgURL != nil {
 				dto.Image = *imgURL
+			}
+			if p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+				if thumbURL, _ := s.pin.ThumbnailImageURLFast(ctx, p.ID, true); thumbURL != nil {
+					dto.ImageThumbnail = *thumbURL
+				}
 			}
 		}
 		items = append(items, dto)
 	}
-	deleted := []string{}
-	if after != nil {
-		deletedIDs, err := s.q.ListDeletedPinsAfter(ctx, *after)
-		if err != nil {
-			return serviceErrResp(ctx, err), nil
-		}
-		for _, id := range deletedIDs {
-			deleted = append(deleted, id.String())
-		}
+	deleted := make([]string, 0, len(deletedIDs))
+	for _, id := range deletedIDs {
+		deleted = append(deleted, id.String())
 	}
 	return genserver.Response(http.StatusOK, genserver.PinsSyncDto{
 		SyncCursor: &syncCursor,
 		Items:      items,
 		Deleted:    deleted,
 	}), nil
-}
-
-func (s *PinsServicer) GetNearbyPins(ctx context.Context, latitude, longitude float64, radiusMeters int32) (genserver.ImplResponse, error) {
-	caller, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil), nil
-	}
-	if math.IsNaN(latitude) || math.IsInf(latitude, 0) || latitude < -90 || latitude > 90 ||
-		math.IsNaN(longitude) || math.IsInf(longitude, 0) || longitude < -180 || longitude > 180 ||
-		radiusMeters < 1 || radiusMeters > 1000 {
-		return genserver.Response(http.StatusBadRequest, nil), nil
-	}
-
-	pins, err := s.q.FindNearbyPins(ctx, caller, latitude, longitude, radiusMeters, 10)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	items := make([]genserver.NearbyPinDto, 0, len(pins))
-	for _, nearby := range pins {
-		pin := pinToDto(nearby.Pin)
-		if imageURL, blurhash, err := s.pin.LatestImageAndBlurhash(ctx, nearby.Pin.ID); err == nil {
-			pin.ImageBlurhash = ""
-			if blurhash != nil {
-				pin.ImageBlurhash = *blurhash
-			}
-			if imageURL != nil {
-				pin.Image = *imageURL
-			}
-		}
-		items = append(items, genserver.NearbyPinDto{
-			Pin: pin, DistanceMeters: nearby.DistanceMeters, GroupName: nearby.GroupName,
-		})
-	}
-	return genserver.Response(http.StatusOK, genserver.NearbyPinsDto{Items: items}), nil
 }
 
 func (s *PinsServicer) CreatePin(ctx context.Context, dto genserver.PinRequestDto) (genserver.ImplResponse, error) {
@@ -192,8 +177,6 @@ func (s *PinsServicer) CreatePin(ctx context.Context, dto genserver.PinRequestDt
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
-	// Authorization mirrors Kotlin PinController.createPin:
-	// hasAuthority('ADMIN') || (isGroupMember(groupId) && isSameUser(userId)).
 	caller, ok := ctxUserID(ctx)
 	if !ok {
 		return genserver.Response(http.StatusUnauthorized, nil), nil
@@ -238,20 +221,11 @@ func (s *PinsServicer) GetPin(ctx context.Context, pinID string, withImage bool)
 	if ok2, _ := s.guard.IsPinPublicOrMember(ctx, id, uid); !ok2 {
 		return genserver.Response(http.StatusForbidden, nil), nil
 	}
-	dto, err := s.pin.Get(ctx, id)
+	dto, err := s.pin.GetWithImage(ctx, id, withImage)
 	if err != nil {
 		return serviceErrResp(ctx, err), nil
 	}
-	result := pinDTOtoDto(dto)
-	if !withImage {
-		result.Image = ""
-	} else {
-		imgURL, _ := s.pin.ImageURL(ctx, id)
-		if imgURL != nil {
-			result.Image = *imgURL
-		}
-	}
-	return genserver.Response(http.StatusOK, result), nil
+	return genserver.Response(http.StatusOK, pinDTOtoDto(dto)), nil
 }
 
 func (s *PinsServicer) SetPinPresence(ctx context.Context, pinID string, request genserver.PinPresenceRequestDto) (genserver.ImplResponse, error) {
@@ -364,9 +338,11 @@ func (s *PinsServicer) DeletePin(ctx context.Context, pinID string) (genserver.I
 		return genserver.Response(http.StatusUnauthorized, nil), nil
 	}
 	isCreator, _ := s.guard.IsPinCreator(ctx, id, uid)
-	isGroupAdmin, _ := s.guard.IsPinGroupAdmin(ctx, id, uid)
-	if !isCreator && !isGroupAdmin {
-		return genserver.Response(http.StatusForbidden, nil), nil
+	if !isCreator {
+		isGroupAdmin, _ := s.guard.IsPinGroupAdmin(ctx, id, uid)
+		if !isGroupAdmin {
+			return genserver.Response(http.StatusForbidden, nil), nil
+		}
 	}
 	if err := s.pin.Delete(ctx, id); err != nil {
 		return serviceErrResp(ctx, err), nil
@@ -374,15 +350,15 @@ func (s *PinsServicer) DeletePin(ctx context.Context, pinID string) (genserver.I
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-func (s *PinsServicer) GetPinImage(ctx context.Context, pinID string, redirect bool) (genserver.ImplResponse, error) {
-	return s.pinImageResponse(ctx, pinID, redirect, false)
+func (s *PinsServicer) GetPinImage(ctx context.Context, pinID string) (genserver.ImplResponse, error) {
+	return s.pinImageResponse(ctx, pinID, false)
 }
 
 func (s *PinsServicer) GetPinImageThumbnail(ctx context.Context, pinID string) (genserver.ImplResponse, error) {
-	return s.pinImageResponse(ctx, pinID, false, true)
+	return s.pinImageResponse(ctx, pinID, true)
 }
 
-func (s *PinsServicer) pinImageResponse(ctx context.Context, pinID string, redirect, thumbnail bool) (genserver.ImplResponse, error) {
+func (s *PinsServicer) pinImageResponse(ctx context.Context, pinID string, thumbnail bool) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(pinID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -406,9 +382,6 @@ func (s *PinsServicer) pinImageResponse(ctx context.Context, pinID string, redir
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
@@ -418,8 +391,6 @@ func (s *PinsServicer) Sync(ctx context.Context, since time.Time) (genserver.Imp
 		return genserver.Response(http.StatusUnauthorized, nil), nil
 	}
 	withUser := true
-	// The client uses this membership snapshot to remove groups that are no
-	// longer joined, so it must not be truncated by the paginated group API.
 	groups, err := s.group.Search(ctx, nil, &uid, &withUser, true, 0, 0, nil)
 	if err != nil {
 		return serviceErrResp(ctx, err), nil
@@ -428,23 +399,43 @@ func (s *PinsServicer) Sync(ctx context.Context, since time.Time) (genserver.Imp
 	for _, g := range groups.Groups {
 		groupIDs = append(groupIDs, g.ID)
 	}
-	deletedPins, err := s.q.ListDeletedPinsAfter(ctx, since)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
+	var (
+		deletedPins []uuid.UUID
+		delErr      error
+		updatedPins []db.Pin
+		updErr      error
+		wg          sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		deletedPins, delErr = s.q.ListDeletedPinsAfter(ctx, since)
+	}()
+	go func() {
+		defer wg.Done()
+		updatedPins, updErr = s.q.ListUpdatedPinsForGroups(ctx, groupIDs, &since)
+	}()
+	wg.Wait()
+	if delErr != nil {
+		return serviceErrResp(ctx, delErr), nil
+	}
+	if updErr != nil {
+		return serviceErrResp(ctx, updErr), nil
 	}
 	deletedStrs := make([]string, 0, len(deletedPins))
 	for _, id := range deletedPins {
 		deletedStrs = append(deletedStrs, id.String())
-	}
-	updatedPins, err := s.q.ListUpdatedPinsForGroups(ctx, groupIDs, &since)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
 	}
 	pinsByGroup := make(map[uuid.UUID][]genserver.PinWithOptionalImageDto)
 	for _, p := range updatedPins {
 		dto := pinToDto(p)
 		if imgURL, _ := s.pin.ImageURL(ctx, p.ID); imgURL != nil {
 			dto.Image = *imgURL
+		}
+		if p.ImageBlurhash != nil && *p.ImageBlurhash != "" {
+			if thumbURL, _ := s.pin.ThumbnailImageURLFast(ctx, p.ID, true); thumbURL != nil {
+				dto.ImageThumbnail = *thumbURL
+			}
 		}
 		pinsByGroup[p.GroupID] = append(pinsByGroup[p.GroupID], dto)
 	}
@@ -499,23 +490,28 @@ func pinDTOtoDto(p *service.PinDTO) genserver.PinWithOptionalImageDto {
 	if p.Image != nil {
 		img = *p.Image
 	}
+	imgThumb := ""
+	if p.ImageThumbnail != nil {
+		imgThumb = *p.ImageThumbnail
+	}
 	imageBlurhash := ""
 	if p.ImageBlurhash != nil {
 		imageBlurhash = *p.ImageBlurhash
 	}
 	isGone := p.IsGone
 	return genserver.PinWithOptionalImageDto{
-		Id:            p.ID.String(),
-		CreationDate:  creationDate,
-		Latitude:      float32(p.Latitude),
-		Longitude:     float32(p.Longitude),
-		CreationUser:  p.UserID.String(),
-		GroupId:       p.GroupID.String(),
-		Title:         p.Title,
-		Description:   p.Description,
-		IsGone:        &isGone,
-		Image:         img,
-		ImageBlurhash: imageBlurhash,
+		Id:             p.ID.String(),
+		CreationDate:   creationDate,
+		Latitude:       float32(p.Latitude),
+		Longitude:      float32(p.Longitude),
+		CreationUser:   p.UserID.String(),
+		GroupId:        p.GroupID.String(),
+		Title:          p.Title,
+		Description:    p.Description,
+		IsGone:         &isGone,
+		Image:          img,
+		ImageThumbnail: imgThumb,
+		ImageBlurhash:  imageBlurhash,
 	}
 }
 

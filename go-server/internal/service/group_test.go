@@ -375,8 +375,6 @@ func TestGroupSearchKeepsMetadataWhenImageSigningFails(t *testing.T) {
 	}
 }
 
-// TestGroupCreateSideEffects verifies automatic side-effects of group creation:
-// admin is enrolled as a member, XP is awarded, and every group gets an invite URL.
 func TestGroupCreateSideEffects(t *testing.T) {
 	q, auth, _, _, _, group, _, _, guard := setupServices(t)
 	ctx := context.Background()
@@ -470,8 +468,7 @@ func TestGroupCreateSideEffects(t *testing.T) {
 	})
 
 	t.Run("non-existent admin rejected", func(t *testing.T) {
-		fakeID := adminID // valid uuid shape but wrong id — reuse to get a uuid
-		// overwrite last byte so it differs from any real user
+		fakeID := adminID
 		fakeID[15] ^= 0xFF
 		if _, err := group.Create(ctx, CreateGroupInput{
 			Name:       "badadmin",
@@ -483,8 +480,6 @@ func TestGroupCreateSideEffects(t *testing.T) {
 	})
 }
 
-// TestGroupUpdateFields verifies that each updatable field is persisted and that
-// visibility transitions correctly manage the invite URL.
 func TestGroupUpdateFields(t *testing.T) {
 	_, auth, _, _, _, group, _, _, _ := setupServices(t)
 	ctx := context.Background()
@@ -540,8 +535,6 @@ func TestGroupUpdateFields(t *testing.T) {
 	})
 
 	t.Run("visibility changes preserve public links and rotate when private", func(t *testing.T) {
-		// A code shared while public must not remain valid after the group is
-		// switched to private.
 		g, err := group.Create(ctx, CreateGroupInput{
 			Name:       "vis_10",
 			Visibility: 1,
@@ -580,8 +573,6 @@ func TestGroupUpdateFields(t *testing.T) {
 	})
 }
 
-// TestGroupSyncAndDeletion verifies that deleted groups appear in the sync deleted
-// list and that pagination works.
 func TestGroupSyncAndDeletion(t *testing.T) {
 	_, auth, _, _, _, group, _, _, _ := setupServices(t)
 	ctx := context.Background()
@@ -646,9 +637,6 @@ func TestGroupSyncAndDeletion(t *testing.T) {
 	})
 
 	t.Run("search without user excludes user's groups", func(t *testing.T) {
-		// withUser=false returns groups the user is NOT a member of
-		// (mirrors Kotlin searchInNotUserGroup). The user is the admin —
-		// and therefore a member — of this group, so it must be excluded.
 		memberID := createTestUser(t, auth, "sync_excl_member")
 		gid := createTestGroup(t, group, memberID, "sync_excl")
 		withUser := false
@@ -677,7 +665,6 @@ func TestGroupSyncAndDeletion(t *testing.T) {
 	})
 }
 
-// TestGroupImageURLs verifies image URL behaviour at the service level.
 func TestGroupImageURLs(t *testing.T) {
 	_, auth, _, _, _, group, _, _, _ := setupServices(t)
 	ctx := context.Background()

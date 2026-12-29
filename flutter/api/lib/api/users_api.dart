@@ -10,7 +10,6 @@
 
 part of openapi.api;
 
-
 class UsersApi {
   UsersApi([ApiClient? apiClient]) : apiClient = apiClient ?? defaultApiClient;
 
@@ -25,11 +24,14 @@ class UsersApi {
   /// * [String] userId (required):
   ///
   /// * [int] achievementId (required):
-  Future<Response> claimUserAchievementWithHttpInfo(String userId, int achievementId,) async {
+  Future<Response> claimUserAchievementWithHttpInfo(
+    String userId,
+    int achievementId,
+  ) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v2/users/{userId}/achievements/{achievementId}'
-      .replaceAll('{userId}', userId)
-      .replaceAll('{achievementId}', achievementId.toString());
+        .replaceAll('{userId}', userId)
+        .replaceAll('{achievementId}', achievementId.toString());
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -39,7 +41,6 @@ class UsersApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>[];
-
 
     return apiClient.invokeAPI(
       path,
@@ -59,8 +60,14 @@ class UsersApi {
   /// * [String] userId (required):
   ///
   /// * [int] achievementId (required):
-  Future<void> claimUserAchievement(String userId, int achievementId,) async {
-    final response = await claimUserAchievementWithHttpInfo(userId, achievementId,);
+  Future<void> claimUserAchievement(
+    String userId,
+    int achievementId,
+  ) async {
+    final response = await claimUserAchievementWithHttpInfo(
+      userId,
+      achievementId,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
@@ -75,10 +82,12 @@ class UsersApi {
   /// * [String] userId (required):
   ///
   /// * [int] body:
-  Future<Response> deleteUserWithHttpInfo(String userId, { int? body, }) async {
+  Future<Response> deleteUserWithHttpInfo(
+    String userId, {
+    int? body,
+  }) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}'
-      .replaceAll('{userId}', userId);
+    final path = r'/api/v2/users/{userId}'.replaceAll('{userId}', userId);
 
     // ignore: prefer_final_locals
     Object? postBody = body;
@@ -88,7 +97,6 @@ class UsersApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -108,8 +116,14 @@ class UsersApi {
   /// * [String] userId (required):
   ///
   /// * [int] body:
-  Future<void> deleteUser(String userId, { int? body, }) async {
-    final response = await deleteUserWithHttpInfo(userId,  body: body, );
+  Future<void> deleteUser(
+    String userId, {
+    int? body,
+  }) async {
+    final response = await deleteUserWithHttpInfo(
+      userId,
+      body: body,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
@@ -122,10 +136,11 @@ class UsersApi {
   /// Parameters:
   ///
   /// * [String] userId (required):
-  Future<Response> getUserWithHttpInfo(String userId,) async {
+  Future<Response> getUserWithHttpInfo(
+    String userId,
+  ) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}'
-      .replaceAll('{userId}', userId);
+    final path = r'/api/v2/users/{userId}'.replaceAll('{userId}', userId);
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -135,7 +150,6 @@ class UsersApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>[];
-
 
     return apiClient.invokeAPI(
       path,
@@ -153,17 +167,24 @@ class UsersApi {
   /// Parameters:
   ///
   /// * [String] userId (required):
-  Future<UserInfoDto?> getUser(String userId,) async {
-    final response = await getUserWithHttpInfo(userId,);
+  Future<UserInfoDto?> getUser(
+    String userId,
+  ) async {
+    final response = await getUserWithHttpInfo(
+      userId,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'UserInfoDto',) as UserInfoDto;
-    
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'UserInfoDto',
+      ) as UserInfoDto;
     }
     return null;
   }
@@ -175,10 +196,12 @@ class UsersApi {
   /// Parameters:
   ///
   /// * [String] userId (required):
-  Future<Response> getUserAchievementsWithHttpInfo(String userId,) async {
+  Future<Response> getUserAchievementsWithHttpInfo(
+    String userId,
+  ) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}/achievements'
-      .replaceAll('{userId}', userId);
+    final path =
+        r'/api/v2/users/{userId}/achievements'.replaceAll('{userId}', userId);
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -188,7 +211,6 @@ class UsersApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>[];
-
 
     return apiClient.invokeAPI(
       path,
@@ -206,146 +228,25 @@ class UsersApi {
   /// Parameters:
   ///
   /// * [String] userId (required):
-  Future<List<UserAchievementsDtoInner>?> getUserAchievements(String userId,) async {
-    final response = await getUserAchievementsWithHttpInfo(userId,);
+  Future<List<UserAchievementsDtoInner>?> getUserAchievements(
+    String userId,
+  ) async {
+    final response = await getUserAchievementsWithHttpInfo(
+      userId,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
       final responseBody = await _decodeBodyBytes(response);
-      return (await apiClient.deserializeAsync(responseBody, 'List<UserAchievementsDtoInner>') as List)
-        .cast<UserAchievementsDtoInner>()
-        .toList(growable: false);
-
-    }
-    return null;
-  }
-
-  /// Get the profile picture of a user by userId
-  ///
-  /// Note: This method returns the HTTP [Response].
-  ///
-  /// Parameters:
-  ///
-  /// * [String] userId (required):
-  ///
-  /// * [bool] redirect:
-  ///   When true, this endpoint redirects directly to the target image otherwise the image URL is returned
-  Future<Response> getUserProfileImageWithHttpInfo(String userId, { bool? redirect, }) async {
-    // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}/profile_picture'
-      .replaceAll('{userId}', userId);
-
-    // ignore: prefer_final_locals
-    Object? postBody;
-
-    final queryParams = <QueryParam>[];
-    final headerParams = <String, String>{};
-    final formParams = <String, String>{};
-
-    if (redirect != null) {
-      queryParams.addAll(_queryParams('', 'redirect', redirect));
-    }
-
-    const contentTypes = <String>[];
-
-
-    return apiClient.invokeAPI(
-      path,
-      'GET',
-      queryParams,
-      postBody,
-      headerParams,
-      formParams,
-      contentTypes.isEmpty ? null : contentTypes.first,
-    );
-  }
-
-  /// Get the profile picture of a user by userId
-  ///
-  /// Parameters:
-  ///
-  /// * [String] userId (required):
-  ///
-  /// * [bool] redirect:
-  ///   When true, this endpoint redirects directly to the target image otherwise the image URL is returned
-  Future<String?> getUserProfileImage(String userId, { bool? redirect, }) async {
-    final response = await getUserProfileImageWithHttpInfo(userId,  redirect: redirect, );
-    if (response.statusCode >= HttpStatus.badRequest) {
-      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
-    }
-    // When a remote server returns no body with a status of 204, we shall not decode it.
-    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
-    // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'String',) as String;
-    
-    }
-    return null;
-  }
-
-  /// Get the small profile picture of a user by userId
-  ///
-  /// Note: This method returns the HTTP [Response].
-  ///
-  /// Parameters:
-  ///
-  /// * [String] userId (required):
-  ///
-  /// * [bool] redirect:
-  ///   When true, this endpoint redirects directly to the target image otherwise the image URL is returned
-  Future<Response> getUserProfileImageSmallWithHttpInfo(String userId, { bool? redirect, }) async {
-    // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}/profile_picture_small'
-      .replaceAll('{userId}', userId);
-
-    // ignore: prefer_final_locals
-    Object? postBody;
-
-    final queryParams = <QueryParam>[];
-    final headerParams = <String, String>{};
-    final formParams = <String, String>{};
-
-    if (redirect != null) {
-      queryParams.addAll(_queryParams('', 'redirect', redirect));
-    }
-
-    const contentTypes = <String>[];
-
-
-    return apiClient.invokeAPI(
-      path,
-      'GET',
-      queryParams,
-      postBody,
-      headerParams,
-      formParams,
-      contentTypes.isEmpty ? null : contentTypes.first,
-    );
-  }
-
-  /// Get the small profile picture of a user by userId
-  ///
-  /// Parameters:
-  ///
-  /// * [String] userId (required):
-  ///
-  /// * [bool] redirect:
-  ///   When true, this endpoint redirects directly to the target image otherwise the image URL is returned
-  Future<String?> getUserProfileImageSmall(String userId, { bool? redirect, }) async {
-    final response = await getUserProfileImageSmallWithHttpInfo(userId,  redirect: redirect, );
-    if (response.statusCode >= HttpStatus.badRequest) {
-      throw ApiException(response.statusCode, await _decodeBodyBytes(response));
-    }
-    // When a remote server returns no body with a status of 204, we shall not decode it.
-    // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
-    // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'String',) as String;
-    
+      return (await apiClient.deserializeAsync(
+              responseBody, 'List<UserAchievementsDtoInner>') as List)
+          .cast<UserAchievementsDtoInner>()
+          .toList(growable: false);
     }
     return null;
   }
@@ -357,10 +258,11 @@ class UsersApi {
   /// Parameters:
   ///
   /// * [String] userId (required):
-  Future<Response> getUserXpWithHttpInfo(String userId,) async {
+  Future<Response> getUserXpWithHttpInfo(
+    String userId,
+  ) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}/xp'
-      .replaceAll('{userId}', userId);
+    final path = r'/api/v2/users/{userId}/xp'.replaceAll('{userId}', userId);
 
     // ignore: prefer_final_locals
     Object? postBody;
@@ -370,7 +272,6 @@ class UsersApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>[];
-
 
     return apiClient.invokeAPI(
       path,
@@ -388,17 +289,24 @@ class UsersApi {
   /// Parameters:
   ///
   /// * [String] userId (required):
-  Future<UserXpDto?> getUserXp(String userId,) async {
-    final response = await getUserXpWithHttpInfo(userId,);
+  Future<UserXpDto?> getUserXp(
+    String userId,
+  ) async {
+    final response = await getUserXpWithHttpInfo(
+      userId,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'UserXpDto',) as UserXpDto;
-    
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'UserXpDto',
+      ) as UserXpDto;
     }
     return null;
   }
@@ -412,10 +320,12 @@ class UsersApi {
   /// * [String] userId (required):
   ///
   /// * [UserUpdateDto] userUpdateDto (required):
-  Future<Response> updateUserWithHttpInfo(String userId, UserUpdateDto userUpdateDto,) async {
+  Future<Response> updateUserWithHttpInfo(
+    String userId,
+    UserUpdateDto userUpdateDto,
+  ) async {
     // ignore: prefer_const_declarations
-    final path = r'/api/v2/users/{userId}'
-      .replaceAll('{userId}', userId);
+    final path = r'/api/v2/users/{userId}'.replaceAll('{userId}', userId);
 
     // ignore: prefer_final_locals
     Object? postBody = userUpdateDto;
@@ -425,7 +335,6 @@ class UsersApi {
     final formParams = <String, String>{};
 
     const contentTypes = <String>['application/json'];
-
 
     return apiClient.invokeAPI(
       path,
@@ -445,17 +354,26 @@ class UsersApi {
   /// * [String] userId (required):
   ///
   /// * [UserUpdateDto] userUpdateDto (required):
-  Future<UserUpdateResponseDto?> updateUser(String userId, UserUpdateDto userUpdateDto,) async {
-    final response = await updateUserWithHttpInfo(userId, userUpdateDto,);
+  Future<UserUpdateResponseDto?> updateUser(
+    String userId,
+    UserUpdateDto userUpdateDto,
+  ) async {
+    final response = await updateUserWithHttpInfo(
+      userId,
+      userUpdateDto,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'UserUpdateResponseDto',) as UserUpdateResponseDto;
-    
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'UserUpdateResponseDto',
+      ) as UserUpdateResponseDto;
     }
     return null;
   }

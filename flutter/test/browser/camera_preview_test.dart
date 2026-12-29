@@ -56,8 +56,7 @@ void main() {
           child: const MaterialApp(home: Camera(pinPhotoMode: true)),
         ),
       );
-      // Real getUserMedia and HTML video via camera_web. Run Chromium with
-      // --use-fake-device-for-media-stream --use-fake-ui-for-media-stream.
+      // External: needs Chromium with --use-fake-device-for-media-stream --use-fake-ui-for-media-stream.
       for (var attempt = 0; attempt < 100; attempt++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 100)),
@@ -110,7 +109,7 @@ void main() {
         final picture = await controller.takePicture().timeout(
           const Duration(seconds: 10),
         );
-        return picture.readAsBytes().timeout(const Duration(seconds: 10));
+        return await picture.readAsBytes().timeout(const Duration(seconds: 10));
       });
       expect(bytes, isNotEmpty);
       await tester.pumpWidget(const SizedBox());

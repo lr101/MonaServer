@@ -13,7 +13,6 @@ export default defineConfig({
     reducedMotion: 'no-preference',
     permissions: ['geolocation'],
     geolocation: { latitude: 48.137154, longitude: 11.576124, accuracy: 10 },
-    // Recording itself distorts the frame gaps being measured.
     trace: 'off',
     video: 'off',
     screenshot: 'off',

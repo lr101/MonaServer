@@ -71,18 +71,6 @@ func (c *UsersAPIController) Routes() Routes {
 			"/api/v2/users/{userId}",
 			c.DeleteUser,
 		},
-		"GetUserProfileImageSmall": Route{
-			"GetUserProfileImageSmall",
-			strings.ToUpper("Get"),
-			"/api/v2/users/{userId}/profile_picture_small",
-			c.GetUserProfileImageSmall,
-		},
-		"GetUserProfileImage": Route{
-			"GetUserProfileImage",
-			strings.ToUpper("Get"),
-			"/api/v2/users/{userId}/profile_picture",
-			c.GetUserProfileImage,
-		},
 		"GetUserXp": Route{
 			"GetUserXp",
 			strings.ToUpper("Get"),
@@ -124,18 +112,6 @@ func (c *UsersAPIController) OrderedRoutes() []Route {
 			strings.ToUpper("Delete"),
 			"/api/v2/users/{userId}",
 			c.DeleteUser,
-		},
-		Route{
-			"GetUserProfileImageSmall",
-			strings.ToUpper("Get"),
-			"/api/v2/users/{userId}/profile_picture_small",
-			c.GetUserProfileImageSmall,
-		},
-		Route{
-			"GetUserProfileImage",
-			strings.ToUpper("Get"),
-			"/api/v2/users/{userId}/profile_picture",
-			c.GetUserProfileImage,
 		},
 		Route{
 			"GetUserXp",
@@ -222,82 +198,6 @@ func (c *UsersAPIController) DeleteUser(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	result, err := c.service.DeleteUser(r.Context(), userIdParam, bodyParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// GetUserProfileImageSmall - Get the small profile picture of a user by userId
-func (c *UsersAPIController) GetUserProfileImageSmall(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	userIdParam := chi.URLParam(r, "userId")
-	if userIdParam == "" {
-		c.errorHandler(w, r, &RequiredError{"userId"}, nil)
-		return
-	}
-	var redirectParam bool
-	if query.Has("redirect") {
-		param, err := parseBoolParameter(
-			query.Get("redirect"),
-			WithParse[bool](parseBool),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "redirect", Err: err}, nil)
-			return
-		}
-
-		redirectParam = param
-	} else {
-		var param bool = false
-		redirectParam = param
-	}
-	result, err := c.service.GetUserProfileImageSmall(r.Context(), userIdParam, redirectParam)
-	// If an error occurred, encode the error with the status code
-	if err != nil {
-		c.errorHandler(w, r, err, &result)
-		return
-	}
-	// If no error, encode the body and the result code
-	_ = EncodeJSONResponse(result.Body, &result.Code, w)
-}
-
-// GetUserProfileImage - Get the profile picture of a user by userId
-func (c *UsersAPIController) GetUserProfileImage(w http.ResponseWriter, r *http.Request) {
-	query, err := parseQuery(r.URL.RawQuery)
-	if err != nil {
-		c.errorHandler(w, r, &ParsingError{Err: err}, nil)
-		return
-	}
-	userIdParam := chi.URLParam(r, "userId")
-	if userIdParam == "" {
-		c.errorHandler(w, r, &RequiredError{"userId"}, nil)
-		return
-	}
-	var redirectParam bool
-	if query.Has("redirect") {
-		param, err := parseBoolParameter(
-			query.Get("redirect"),
-			WithParse[bool](parseBool),
-		)
-		if err != nil {
-			c.errorHandler(w, r, &ParsingError{Param: "redirect", Err: err}, nil)
-			return
-		}
-
-		redirectParam = param
-	} else {
-		var param bool = false
-		redirectParam = param
-	}
-	result, err := c.service.GetUserProfileImage(r.Context(), userIdParam, redirectParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

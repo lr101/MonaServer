@@ -98,7 +98,6 @@ void main() {
         ),
       ),
     );
-    // Main preview + 2 colors + 2 shapes (teardrop, shield).
     expect(find.byType(PinMarkerImage), findsNWidgets(5));
     final images = find.descendant(
       of: find.byType(PinMarkerImage),

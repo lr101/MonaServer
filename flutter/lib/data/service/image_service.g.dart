@@ -63,7 +63,7 @@ final class GetUserProfileProvider
   }
 }
 
-String _$getUserProfileHash() => r'd3bf9a07954382859850b2a3df78dee25700f4b5';
+String _$getUserProfileHash() => r'7c48ba112cb5a35c24c9d0615ac2fb31404a6a96';
 
 final class GetUserProfileFamily extends $Family
     with $FunctionalFamilyOverride<Stream<Uint8List?>, String> {
@@ -81,81 +81,6 @@ final class GetUserProfileFamily extends $Family
 
   @override
   String toString() => r'getUserProfileProvider';
-}
-
-@ProviderFor(getUserProfileSmall)
-final getUserProfileSmallProvider = GetUserProfileSmallFamily._();
-
-final class GetUserProfileSmallProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<Uint8List?>,
-          Uint8List?,
-          Stream<Uint8List?>
-        >
-    with $FutureModifier<Uint8List?>, $StreamProvider<Uint8List?> {
-  GetUserProfileSmallProvider._({
-    required GetUserProfileSmallFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'getUserProfileSmallProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$getUserProfileSmallHash();
-
-  @override
-  String toString() {
-    return r'getUserProfileSmallProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $StreamProviderElement<Uint8List?> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
-
-  @override
-  Stream<Uint8List?> create(Ref ref) {
-    final argument = this.argument as String;
-    return getUserProfileSmall(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is GetUserProfileSmallProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$getUserProfileSmallHash() =>
-    r'19deab084241f73946ede146c3b6a32c6e636514';
-
-final class GetUserProfileSmallFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<Uint8List?>, String> {
-  GetUserProfileSmallFamily._()
-    : super(
-        retry: null,
-        name: r'getUserProfileSmallProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  GetUserProfileSmallProvider call(String userId) =>
-      GetUserProfileSmallProvider._(argument: userId, from: this);
-
-  @override
-  String toString() => r'getUserProfileSmallProvider';
 }
 
 @ProviderFor(groupProfilePictureById)
@@ -214,7 +139,7 @@ final class GroupProfilePictureByIdProvider
 }
 
 String _$groupProfilePictureByIdHash() =>
-    r'4bfe35f2ad5d1a8673caeb04e8ad2e9ff12cab3c';
+    r'1b13ede6c8330448ffda01ade3c68039cff48809';
 
 final class GroupProfilePictureByIdFamily extends $Family
     with $FunctionalFamilyOverride<Stream<Uint8List?>, String> {
@@ -291,7 +216,7 @@ final class GroupProfilePictureSmallByIdProvider
 }
 
 String _$groupProfilePictureSmallByIdHash() =>
-    r'113e186030da4de6d2914602e672a27a5daf22b0';
+    r'f2e88c5c2fd0e5373aec1968272f981ae5c0cf42';
 
 final class GroupProfilePictureSmallByIdFamily extends $Family
     with $FunctionalFamilyOverride<Stream<Uint8List?>, String> {
@@ -309,152 +234,4 @@ final class GroupProfilePictureSmallByIdFamily extends $Family
 
   @override
   String toString() => r'groupProfilePictureSmallByIdProvider';
-}
-
-@ProviderFor(groupPinImageById)
-final groupPinImageByIdProvider = GroupPinImageByIdFamily._();
-
-final class GroupPinImageByIdProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<Uint8List?>,
-          Uint8List?,
-          Stream<Uint8List?>
-        >
-    with $FutureModifier<Uint8List?>, $StreamProvider<Uint8List?> {
-  GroupPinImageByIdProvider._({
-    required GroupPinImageByIdFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'groupPinImageByIdProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$groupPinImageByIdHash();
-
-  @override
-  String toString() {
-    return r'groupPinImageByIdProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $StreamProviderElement<Uint8List?> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
-
-  @override
-  Stream<Uint8List?> create(Ref ref) {
-    final argument = this.argument as String;
-    return groupPinImageById(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is GroupPinImageByIdProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$groupPinImageByIdHash() => r'42e66303d3f7e8deb25b7ebbb34899baa80b2d46';
-
-final class GroupPinImageByIdFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<Uint8List?>, String> {
-  GroupPinImageByIdFamily._()
-    : super(
-        retry: null,
-        name: r'groupPinImageByIdProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  GroupPinImageByIdProvider call(String groupId) =>
-      GroupPinImageByIdProvider._(argument: groupId, from: this);
-
-  @override
-  String toString() => r'groupPinImageByIdProvider';
-}
-
-@ProviderFor(pinImageBytes)
-final pinImageBytesProvider = PinImageBytesFamily._();
-
-final class PinImageBytesProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<Uint8List?>,
-          Uint8List?,
-          Stream<Uint8List?>
-        >
-    with $FutureModifier<Uint8List?>, $StreamProvider<Uint8List?> {
-  PinImageBytesProvider._({
-    required PinImageBytesFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'pinImageBytesProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$pinImageBytesHash();
-
-  @override
-  String toString() {
-    return r'pinImageBytesProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $StreamProviderElement<Uint8List?> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
-
-  @override
-  Stream<Uint8List?> create(Ref ref) {
-    final argument = this.argument as String;
-    return pinImageBytes(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is PinImageBytesProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$pinImageBytesHash() => r'719dd11c02c82c48875466de567e7a78d6650acb';
-
-final class PinImageBytesFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<Uint8List?>, String> {
-  PinImageBytesFamily._()
-    : super(
-        retry: null,
-        name: r'pinImageBytesProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  PinImageBytesProvider call(String pinId) =>
-      PinImageBytesProvider._(argument: pinId, from: this);
-
-  @override
-  String toString() => r'pinImageBytesProvider';
 }

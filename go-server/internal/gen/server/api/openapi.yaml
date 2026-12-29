@@ -6,8 +6,6 @@ servers:
 - url: https://stick-it.lr-projects.de
 - url: http://localhost:8080
 tags:
-- description: Everything about the public apiF
-  name: public
 - description: Everything about Authentication
   name: auth
 - description: Everything about Groups
@@ -24,8 +22,6 @@ tags:
   name: report
 - description: Everything about Likes
   name: likes
-- description: Everything only allowed by Admins
-  name: admin
 - description: Everything about user rankings
   name: ranking
 - description: Bounded authenticated resource reads
@@ -34,21 +30,15 @@ tags:
   name: publicAuth
 - description: Consumer bearer session operations
   name: sessionAuth
-- description: Browser admin session and MFA lifecycle
-  name: adminSession
+- description: Aggregate dashboard metrics
+  name: adminMetrics
 - description: Admin account search and security state
   name: adminUsers
 - description: Content-only administrative campaign records
   name: adminCampaigns
-- description: Explicit admin audience previews and snapshots
-  name: adminAudiences
-- description: Admin durable action jobs and delivery outcomes
-  name: adminJobs
-- description: Admin message validation and test delivery
-  name: adminMessages
 - description: Admin report review and history
   name: adminReports
-- description: Permission-filtered administrative audit history
+- description: Administrative audit history
   name: adminAudit
 paths:
   /api/v2/gallery/photos:
@@ -559,252 +549,6 @@ paths:
       summary: Claim a group achievement and receive its reward
       tags:
       - groups
-  /api/v2/groups/{groupId}/profile_image:
-    get:
-      operationId: getGroupProfileImage
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        explode: true
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-        style: form
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get profile of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/profile_image_small:
-    get:
-      operationId: getGroupProfileImageSmall
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        explode: true
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-        style: form
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get small profile image url of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/pin_image:
-    get:
-      operationId: getGroupPinImage
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        explode: true
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-        style: form
-      responses:
-        "200":
-          content:
-            image/png:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get pin image of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/description:
-    get:
-      operationId: getGroupDescription
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get description of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/link:
-    get:
-      operationId: getGroupLink
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get link of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/admin:
-    get:
-      operationId: getGroupAdmin
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get admin of group
-      tags:
-      - groups
-  /api/v2/groups/{groupId}/invite_url:
-    get:
-      operationId: getGroupInviteUrl
-      parameters:
-      - description: group id
-        explode: false
-        in: path
-        name: groupId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      responses:
-        "200":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/shortString"
-          description: Successful response
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Group does not exist
-      security:
-      - token: []
-      summary: Get invite url of group
-      tags:
-      - groups
   /api/v2/groups/{groupId}/members:
     delete:
       operationId: deleteMemberFromGroup
@@ -1273,53 +1017,6 @@ paths:
       summary: Create a new pin
       tags:
       - pins
-  /api/v2/pins/nearby:
-    get:
-      description: "Returns up to ten visible pins within the requested radius, ordered\
-        \ by distance. Gone pins remain included so they can be found as historical\
-        \ pins."
-      operationId: getNearbyPins
-      parameters:
-      - description: Latitude for the nearby search center
-        explode: true
-        in: query
-        name: latitude
-        required: true
-        schema:
-          $ref: "#/components/schemas/latitude"
-        style: form
-      - description: Longitude for the nearby search center
-        explode: true
-        in: query
-        name: longitude
-        required: true
-        schema:
-          $ref: "#/components/schemas/longitude"
-        style: form
-      - description: "Search radius, limited to 1000 meters"
-        explode: true
-        in: query
-        name: radiusMeters
-        required: true
-        schema:
-          $ref: "#/components/schemas/radiusMeters"
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/nearbyPinsDto"
-          description: Nearby pins visible to the authenticated user
-        "400":
-          description: Coordinates or radius are outside the supported range
-        "401":
-          description: Unauthenticated
-      security:
-      - token: []
-      summary: Find nearby visible pins
-      tags:
-      - pins
   /api/v2/pins/{pinId}:
     delete:
       operationId: deletePin
@@ -1508,80 +1205,7 @@ paths:
       summary: Add a photo update to an existing pin
       tags:
       - pins
-  /api/v2/pins/{pinId}/image:
-    get:
-      operationId: getPinImage
-      parameters:
-      - explode: false
-        in: path
-        name: pinId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        explode: true
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-        style: form
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to target image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: Pin does not exist
-      security:
-      - token: []
-      summary: Get the image associated with a pin by ID
-      tags:
-      - pins
   /api/v2/pins/{pinId}/likes:
-    get:
-      description: Get likes for the original pin photo or a selected update photo.
-      operationId: getPinLikes
-      parameters:
-      - description: Original pin ID or update photo ID.
-        explode: false
-        in: path
-        name: pinId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/pinLikeDto"
-          description: OK
-        "401":
-          description: Unauthorized
-        "403":
-          description: Forbidden
-        "400":
-          description: Bad request
-        "404":
-          description: Pin not found
-      security:
-      - token: []
-      summary: Get pin likes
-      tags:
-      - likes
     post:
       description: Create or update a like for the original pin photo or a selected
         update photo.
@@ -1644,21 +1268,6 @@ paths:
       summary: Get user's likes
       tags:
       - likes
-  /api/v2/public/infos:
-    get:
-      operationId: getServerInfo
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: "#/components/schemas/infoDto"
-                type: array
-          description: Successful response
-      summary: Get public server statistics
-      tags:
-      - public
   /api/v2/users/{userId}:
     delete:
       operationId: deleteUser
@@ -1749,88 +1358,6 @@ paths:
       security:
       - token: []
       summary: Update user information by userId
-      tags:
-      - users
-  /api/v2/users/{userId}/profile_picture_small:
-    get:
-      operationId: getUserProfileImageSmall
-      parameters:
-      - explode: false
-        in: path
-        name: userId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        explode: true
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-        style: form
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: User does not exist
-      security:
-      - token: []
-      summary: Get the small profile picture of a user by userId
-      tags:
-      - users
-  /api/v2/users/{userId}/profile_picture:
-    get:
-      operationId: getUserProfileImage
-      parameters:
-      - explode: false
-        in: path
-        name: userId
-        required: true
-        schema:
-          $ref: "#/components/schemas/id"
-        style: simple
-      - description: "When true, this endpoint redirects directly to the target image\
-          \ otherwise the image URL is returned"
-        explode: true
-        in: query
-        name: redirect
-        required: false
-        schema:
-          default: false
-          type: boolean
-        style: form
-      responses:
-        "200":
-          content:
-            image/*:
-              schema:
-                $ref: "#/components/schemas/imageUrl"
-          description: Successful response
-        "301":
-          description: Successful redirect to image
-        "404":
-          content:
-            text/plain; charset=utf-8:
-              schema:
-                $ref: "#/components/schemas/longString"
-          description: User does not exist
-      security:
-      - token: []
-      summary: Get the profile picture of a user by userId
       tags:
       - users
   /api/v2/users/{userId}/xp:
@@ -2073,44 +1600,6 @@ paths:
       - token: []
       tags:
       - ranking
-  /api/v2/ranking/search:
-    get:
-      operationId: searchRanking
-      parameters:
-      - explode: true
-        in: query
-        name: search
-        required: false
-        schema:
-          type: string
-        style: form
-      - description: page number
-        explode: true
-        in: query
-        name: page
-        required: false
-        schema:
-          type: integer
-        style: form
-      - description: page size. Defaults to 20
-        explode: true
-        in: query
-        name: size
-        required: false
-        schema:
-          default: 20
-          type: integer
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/rankingSearchDto"
-          description: "List of countries, states and counties"
-      summary: Search for a location
-      tags:
-      - ranking
   /api/v2/map:
     get:
       operationId: getMapInfo
@@ -2150,105 +1639,6 @@ paths:
       - token: []
       tags:
       - ranking
-  /api/v2/map/geojson:
-    get:
-      description: Gets the geojson info of a specific gid
-      operationId: getGeoJson
-      parameters:
-      - description: County ID. Only one allowed
-        explode: true
-        in: query
-        name: gid2
-        required: false
-        schema:
-          type: string
-        style: form
-      - description: State ID. Only one allowed
-        explode: true
-        in: query
-        name: gid1
-        required: false
-        schema:
-          type: string
-        style: form
-      - description: Country ID. Only one allowed
-        explode: true
-        in: query
-        name: gid0
-        required: false
-        schema:
-          type: string
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  type: string
-                type: array
-          description: OK
-        "404":
-          description: Country not found
-      security:
-      - token: []
-      tags:
-      - ranking
-  /api/v2/status:
-    get:
-      operationId: getStatus
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/status"
-          description: Successful response
-      security:
-      - token: []
-      summary: Gets the status of the server and user specific information
-      tags:
-      - auth
-  /api/v2/admin/mail:
-    post:
-      operationId: sendAdminMail
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminMailDto"
-      responses:
-        "200":
-          description: Successfully sent mail(s)
-        "400":
-          description: Failure
-      security:
-      - token: []
-      summary: Send an admin mail
-      tags:
-      - admin
-  /api/v2/admin/notification:
-    post:
-      description: Post a notification with a given title and body to a specific topic
-      operationId: sendNotification
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/notificationDto"
-        required: true
-      responses:
-        "201":
-          description: Notification sent
-        "401":
-          description: Not authorized to send notifications
-        "500":
-          description: Internal server error
-      security:
-      - token: []
-      summary: Post a notification to a specific topic
-      tags:
-      - admin
   /api/v3/sync:
     get:
       operationId: sync
@@ -2273,6 +1663,40 @@ paths:
       summary: Sync all pins and groups based on last seen date
       tags:
       - pins
+  /api/v3/sync/bootstrap:
+    get:
+      description: "Returns the authenticated user's profile, XP, like count, achievements,\
+        \ joined groups, custom group pin design catalogs, and deduplicated pin updates\
+        \ in a single response. Pass the previous syncCursor as since for incremental\
+        \ updates."
+      operationId: syncBootstrap
+      parameters:
+      - description: Optional server syncCursor timestamp from a previous bootstrap
+          response
+        explode: true
+        in: query
+        name: since
+        required: false
+        schema:
+          format: date-time
+          type: string
+        style: form
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/bootstrapSyncDto"
+          description: Consolidated bootstrap or delta snapshot
+        "400":
+          description: Invalid since timestamp
+        "401":
+          description: Authentication required
+      security:
+      - token: []
+      summary: Fetch consolidated initial application state or incremental delta
+      tags:
+      - bootstrap
   /api/v3/public/auth/email-link/request:
     post:
       description: Always returns the same accepted response for eligible and ineligible
@@ -2502,32 +1926,17 @@ paths:
       - sessionAuth
       x-availability: disabled
       x-feature-flag: public_email_login
-  /api/v3/admin/session/bootstrap:
-    post:
-      description: Create or refresh a pre-authentication browser session and issue
-        a CSRF token bound to its challenge.
-      operationId: bootstrapAdminSession
+  /api/v3/admin/metrics:
+    get:
+      operationId: getAdminMetrics
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/adminSessionBootstrapDto"
-          description: Pre-authentication session and CSRF token
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Shared rate limit exceeded; response is membership independent.
-          headers:
-            Retry-After:
-              description: Number of seconds before retrying.
-              explode: false
-              schema:
-                minimum: 0
-                type: integer
-              style: simple
+                $ref: "#/components/schemas/adminMetricsDto"
+          description: "Current totals, seven-day comparisons, and a 30-day daily\
+            \ series"
         "503":
           content:
             application/json:
@@ -2535,285 +1944,9 @@ paths:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
       security: []
-      summary: Bootstrap an admin browser session
+      summary: Read aggregate dashboard metrics
       tags:
-      - adminSession
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/session/login:
-    post:
-      description: Start the password challenge; this endpoint never issues a consumer
-        JWT or refresh token.
-      operationId: adminSessionLogin
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminSessionLoginRequestDto"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminSessionLoginResponseDto"
-          description: Password accepted and an MFA challenge is pending
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Shared rate limit exceeded; response is membership independent.
-          headers:
-            Retry-After:
-              description: Number of seconds before retrying.
-              explode: false
-              schema:
-                minimum: 0
-                type: integer
-              style: simple
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Begin an admin password and MFA login
-      tags:
-      - adminSession
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/session/mfa:
-    post:
-      description: Complete the one-use MFA challenge and rotate the CSRF token on
-        authentication.
-      operationId: completeAdminSessionMfa
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminMfaRequestDto"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminSessionDto"
-          description: Authenticated admin session with capabilities
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Shared rate limit exceeded; response is membership independent.
-          headers:
-            Retry-After:
-              description: Number of seconds before retrying.
-              explode: false
-              schema:
-                minimum: 0
-                type: integer
-              style: simple
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Complete admin MFA
-      tags:
-      - adminSession
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/session/reauthenticate:
-    post:
-      description: Refresh recent MFA freshness for a specific action and rotate the
-        CSRF token.
-      operationId: reauthenticateAdminSession
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminReauthenticateRequestDto"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminSessionDto"
-          description: Session with renewed recent MFA freshness
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Reauthenticate an admin session for a sensitive action
-      tags:
-      - adminSession
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/session/logout:
-    post:
-      description: Revoke the opaque admin session and clear its browser cookie.
-      operationId: logoutAdminSession
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      responses:
-        "204":
-          description: Admin session revoked; operation is idempotent
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Log out of the admin session
-      tags:
-      - adminSession
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/session:
-    get:
-      description: Restore the current admin session and capabilities after a page
-        reload.
-      operationId: getAdminSession
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminSessionDto"
-          description: Current authenticated session
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Restore the current admin session
-      tags:
-      - adminSession
-      x-availability: disabled
-      x-feature-flag: web_admin_api
+      - adminMetrics
   /api/v3/admin/users:
     get:
       description: "Return bounded account records without tokens, password hashes,\
@@ -2891,31 +2024,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/adminUserPageDto"
           description: Bounded user page
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "503":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Search administrative user records
       tags:
       - adminUsers
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/users/{userId}:
     get:
       operationId: getAdminUser
@@ -2936,18 +2054,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/adminUserDetailsDto"
           description: Administrative user details
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -2960,19 +2066,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Get one administrative user record
       tags:
       - adminUsers
-      x-availability: disabled
-      x-feature-flag: web_admin_api
     patch:
-      description: "Requires the users.write capability, CSRF, and recent action-bound\
-        \ MFA. Email changes require normal security state with no password reset\
-        \ pending and remain unverified until confirmed; status and password-restriction\
-        \ changes revoke existing credentials and sessions. A stale auth generation\
-        \ returns 409."
+      description: Email changes require normal security state with no password reset
+        pending and remain unverified until confirmed; status and password-restriction
+        changes revoke existing credentials and sessions. A stale auth generation
+        returns 409.
       operationId: updateAdminUser
       parameters:
       - description: Stable account identifier. This value cannot be changed.
@@ -2982,17 +2084,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -3014,18 +2105,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3045,13 +2124,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Edit one user's profile and account status
       tags:
       - adminUsers
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/users/{userId}/verify-email:
     post:
       operationId: verifyAdminUserEmail
@@ -3063,17 +2139,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       responses:
@@ -3089,18 +2154,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3120,13 +2173,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Verify one user email as an administrator
       tags:
       - adminUsers
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/users/{userId}/login-link:
     post:
       operationId: sendAdminUserLoginLink
@@ -3138,17 +2188,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -3171,18 +2210,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3208,18 +2235,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Queue a one-time login link to one user's current email
       tags:
       - adminUsers
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/users/{userId}/password-reset:
     post:
       description: Send a password recovery email to one user's verified email. The
-        user's current password remains active until they complete recovery. Requires
-        recent MFA bound to security.recovery_resend.
+        user's current password remains active until they complete recovery.
       operationId: sendAdminUserPasswordResetLink
       parameters:
       - description: Stable account identifier.
@@ -3231,17 +2254,6 @@ paths:
           format: uuid
           type: string
         style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
       responses:
         "202":
           description: Password recovery email sent
@@ -3251,18 +2263,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3282,13 +2282,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Send one user's password recovery email as an administrator
       tags:
       - adminUsers
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/campaigns:
     get:
       operationId: listAdminCampaigns
@@ -3327,45 +2324,18 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "503":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: List content-only campaigns
       tags:
       - adminCampaigns
-      x-availability: disabled
-      x-feature-flag: web_admin_api
     post:
       operationId: createAdminCampaign
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
       requestBody:
         content:
           application/json:
@@ -3385,31 +2355,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "503":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Create a content-only campaign
       tags:
       - adminCampaigns
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/campaigns/{campaignId}:
     delete:
       operationId: deleteAdminCampaign
@@ -3421,17 +2376,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -3449,18 +2393,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3480,13 +2412,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Delete a draft campaign
       tags:
       - adminCampaigns
-      x-availability: disabled
-      x-feature-flag: web_admin_api
     get:
       operationId: getAdminCampaign
       parameters:
@@ -3512,18 +2441,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3536,13 +2453,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Get a content-only campaign
       tags:
       - adminCampaigns
-      x-availability: disabled
-      x-feature-flag: web_admin_api
     patch:
       operationId: updateAdminCampaign
       parameters:
@@ -3553,17 +2467,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -3585,18 +2488,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3616,13 +2507,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Update a content-only campaign
       tags:
       - adminCampaigns
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/campaigns/{campaignId}/archive:
     post:
       operationId: archiveAdminCampaign
@@ -3634,17 +2522,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -3666,18 +2543,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -3697,720 +2562,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Archive a campaign
       tags:
       - adminCampaigns
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/audiences/preview:
-    post:
-      description: Resolve an explicit account or report audience into an immutable
-        actor/action/payload-bound snapshot.
-      operationId: previewAdminAudience
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminAudiencePreviewRequestDto"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminAudiencePreviewResponseDto"
-          description: Snapshot preview is ready
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminAudiencePreviewResponseDto"
-          description: Snapshot materialization is queued
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Revision, payload, audience, or idempotency key conflicts\
-            \ with current state."
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Shared rate limit exceeded; response is membership independent.
-          headers:
-            Retry-After:
-              description: Number of seconds before retrying.
-              explode: false
-              schema:
-                minimum: 0
-                type: integer
-              style: simple
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Preview an explicit administrative audience
-      tags:
-      - adminAudiences
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/audiences/{audienceId}:
-    get:
-      operationId: getAdminAudience
-      parameters:
-      - description: Immutable audience snapshot identifier.
-        explode: false
-        in: path
-        name: audienceId
-        required: true
-        schema:
-          format: uuid
-          type: string
-        style: simple
-      - description: Opaque cursor returned by the preceding page.
-        explode: true
-        in: query
-        name: cursor
-        required: false
-        schema:
-          maxLength: 512
-          type: string
-        style: form
-      - description: Maximum number of records in the page; defaults to 25 and is
-          capped at 100.
-        explode: true
-        in: query
-        name: limit
-        required: false
-        schema:
-          default: 25
-          maximum: 100
-          minimum: 1
-          type: integer
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminAudiencePageDto"
-          description: Snapshot members and exclusions
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The resource is absent or not visible to the caller.
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Read an administrative audience snapshot
-      tags:
-      - adminAudiences
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/jobs:
-    get:
-      operationId: listAdminJobs
-      parameters:
-      - description: Opaque cursor returned by the preceding page.
-        explode: true
-        in: query
-        name: cursor
-        required: false
-        schema:
-          maxLength: 512
-          type: string
-        style: form
-      - description: Maximum number of records in the page; defaults to 25 and is
-          capped at 100.
-        explode: true
-        in: query
-        name: limit
-        required: false
-        schema:
-          default: 25
-          maximum: 100
-          minimum: 1
-          type: integer
-        style: form
-      - description: Restrict jobs to a lifecycle state.
-        explode: true
-        in: query
-        name: status
-        required: false
-        schema:
-          $ref: "#/components/schemas/adminJobStatus"
-        style: form
-      - description: Restrict jobs to one action.
-        explode: true
-        in: query
-        name: action
-        required: false
-        schema:
-          $ref: "#/components/schemas/adminActionKind"
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminJobPageDto"
-          description: Bounded job page
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: List administrative action jobs
-      tags:
-      - adminJobs
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-    post:
-      description: Commit exactly one unexpired preview snapshot and action. The Idempotency-Key
-        header is required.
-      operationId: createAdminJob
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      - description: Client-generated business key; reusing it with a different payload
-          returns 409.
-        explode: false
-        in: header
-        name: Idempotency-Key
-        required: true
-        schema:
-          maxLength: 128
-          minLength: 8
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminJobCreateRequestDto"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminJobAcceptedDto"
-          description: Job accepted for durable processing
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Revision, payload, audience, or idempotency key conflicts\
-            \ with current state."
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Shared rate limit exceeded; response is membership independent.
-          headers:
-            Retry-After:
-              description: Number of seconds before retrying.
-              explode: false
-              schema:
-                minimum: 0
-                type: integer
-              style: simple
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Commit an administrative action job
-      tags:
-      - adminJobs
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/jobs/{jobId}:
-    get:
-      operationId: getAdminJob
-      parameters:
-      - description: Durable job identifier.
-        explode: false
-        in: path
-        name: jobId
-        required: true
-        schema:
-          format: uuid
-          type: string
-        style: simple
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminJobDto"
-          description: Job status and counts
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The resource is absent or not visible to the caller.
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Read an administrative job
-      tags:
-      - adminJobs
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/jobs/{jobId}/recipients:
-    get:
-      operationId: listAdminJobRecipients
-      parameters:
-      - description: Durable job identifier.
-        explode: false
-        in: path
-        name: jobId
-        required: true
-        schema:
-          format: uuid
-          type: string
-        style: simple
-      - description: Opaque cursor returned by the preceding page.
-        explode: true
-        in: query
-        name: cursor
-        required: false
-        schema:
-          maxLength: 512
-          type: string
-        style: form
-      - description: Maximum number of records in the page; defaults to 25 and is
-          capped at 100.
-        explode: true
-        in: query
-        name: limit
-        required: false
-        schema:
-          default: 25
-          maximum: 100
-          minimum: 1
-          type: integer
-        style: form
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminJobRecipientPageDto"
-          description: Recipient outcomes without token material
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The resource is absent or not visible to the caller.
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: List job recipient outcomes
-      tags:
-      - adminJobs
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/jobs/{jobId}/retry:
-    post:
-      operationId: retryAdminJob
-      parameters:
-      - description: Durable job identifier.
-        explode: false
-        in: path
-        name: jobId
-        required: true
-        schema:
-          format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      - description: Client-generated business key; reusing it with a different payload
-          returns 409.
-        explode: false
-        in: header
-        name: Idempotency-Key
-        required: true
-        schema:
-          maxLength: 128
-          minLength: 8
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminJobCommandRequestDto"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminJobAcceptedDto"
-          description: Eligible failed work queued for retry
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The resource is absent or not visible to the caller.
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Revision, payload, audience, or idempotency key conflicts\
-            \ with current state."
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Retry eligible failed job work
-      tags:
-      - adminJobs
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/jobs/{jobId}/cancel:
-    post:
-      operationId: cancelAdminJob
-      parameters:
-      - description: Durable job identifier.
-        explode: false
-        in: path
-        name: jobId
-        required: true
-        schema:
-          format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      - description: Client-generated business key; reusing it with a different payload
-          returns 409.
-        explode: false
-        in: header
-        name: Idempotency-Key
-        required: true
-        schema:
-          maxLength: 128
-          minLength: 8
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminJobCommandRequestDto"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminJobAcceptedDto"
-          description: Pending job work cancelled
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "404":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The resource is absent or not visible to the caller.
-        "409":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Revision, payload, audience, or idempotency key conflicts\
-            \ with current state."
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Cancel pending job work
-      tags:
-      - adminJobs
-      x-availability: disabled
-      x-feature-flag: web_admin_api
-  /api/v3/admin/messages/test:
-    post:
-      description: Validate a message and deliver only to the explicit test recipient;
-        action tokens are never returned.
-      operationId: sendAdminTestMessage
-      parameters:
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
-          type: string
-        style: simple
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/adminTestMessageRequestDto"
-        required: true
-      responses:
-        "202":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/adminTestMessageAcceptedDto"
-          description: Test delivery accepted
-        "400":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
-        "429":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Shared rate limit exceeded; response is membership independent.
-          headers:
-            Retry-After:
-              description: Number of seconds before retrying.
-              explode: false
-              schema:
-                minimum: 0
-                type: integer
-              style: simple
-        "503":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
-      summary: Send an administrative test message
-      tags:
-      - adminMessages
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/reports:
     get:
       operationId: listAdminReports
@@ -4460,31 +2615,16 @@ paths:
               schema:
                 $ref: "#/components/schemas/adminReportPageDto"
           description: Bounded report inbox page
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "503":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: List reports for administrative review
       tags:
       - adminReports
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/reports/{reportId}:
     get:
       operationId: getAdminReport
@@ -4515,18 +2655,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/adminReportDto"
           description: Report details and bounded history
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -4539,13 +2667,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Read one report and its notes
       tags:
       - adminReports
-      x-availability: disabled
-      x-feature-flag: web_admin_api
     patch:
       operationId: updateAdminReport
       parameters:
@@ -4556,17 +2681,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -4588,18 +2702,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -4619,13 +2721,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Apply a revision-checked report transition
       tags:
       - adminReports
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/reports/{reportId}/notes:
     get:
       operationId: listAdminReportNotes
@@ -4673,18 +2772,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -4697,13 +2784,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: List all administrative report notes
       tags:
       - adminReports
-      x-availability: disabled
-      x-feature-flag: web_admin_api
     post:
       operationId: addAdminReportNote
       parameters:
@@ -4714,17 +2798,6 @@ paths:
         required: true
         schema:
           format: uuid
-          type: string
-        style: simple
-      - description: Double-submit CSRF value issued by the admin session bootstrap
-          and rotated after MFA or reauthentication.
-        explode: false
-        in: header
-        name: X-CSRF-Token
-        required: true
-        schema:
-          maxLength: 256
-          minLength: 16
           type: string
         style: simple
       requestBody:
@@ -4746,18 +2819,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Request is malformed or a token/action is invalid.
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
         "404":
           content:
             application/json:
@@ -4770,13 +2831,10 @@ paths:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: Add an administrative report note
       tags:
       - adminReports
-      x-availability: disabled
-      x-feature-flag: web_admin_api
   /api/v3/admin/audit:
     get:
       operationId: listAdminAudit
@@ -4817,7 +2875,8 @@ paths:
         name: action
         required: false
         schema:
-          $ref: "#/components/schemas/adminActionKind"
+          maxLength: 64
+          type: string
         style: form
       responses:
         "200":
@@ -4825,32 +2884,17 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/adminAuditPageDto"
-          description: Permission-filtered audit page without secrets
-        "401":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: "Authentication is missing, expired, revoked, or invalid."
-        "403":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/apiErrorDto"
-          description: The authenticated principal lacks the required capability.
+          description: "Audit page, newest first, without secrets"
         "503":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/apiErrorDto"
           description: Feature is disabled or a required local provider is unavailable.
-      security:
-      - adminSession: []
+      security: []
       summary: List administrative audit events
       tags:
       - adminAudit
-      x-availability: disabled
-      x-feature-flag: web_admin_api
 components:
   parameters:
     adminCursor:
@@ -4884,30 +2928,6 @@ components:
       required: true
       schema:
         format: uuid
-        type: string
-      style: simple
-    csrfHeader:
-      description: Double-submit CSRF value issued by the admin session bootstrap
-        and rotated after MFA or reauthentication.
-      explode: false
-      in: header
-      name: X-CSRF-Token
-      required: true
-      schema:
-        maxLength: 256
-        minLength: 16
-        type: string
-      style: simple
-    idempotencyKey:
-      description: Client-generated business key; reusing it with a different payload
-        returns 409.
-      explode: false
-      in: header
-      name: Idempotency-Key
-      required: true
-      schema:
-        maxLength: 128
-        minLength: 8
         type: string
       style: simple
     reportIdempotencyKey:
@@ -5129,214 +3149,6 @@ components:
       required:
       - refreshToken
       type: object
-    adminSessionState:
-      enum:
-      - pre_authentication
-      - mfa_required
-      - authenticated
-      type: string
-    adminSessionBootstrapDto:
-      description: Pre-authentication state created before password login; the CSRF
-        value is bound to its challenge cookie.
-      example:
-        csrfToken: csrf-bootstrap-value
-        expiresAt: 2026-09-14T12:30:00Z
-        sessionState: pre_authentication
-      properties:
-        csrfToken:
-          maxLength: 256
-          minLength: 16
-          type: string
-        expiresAt:
-          format: date-time
-          type: string
-        sessionState:
-          $ref: "#/components/schemas/adminSessionState"
-      required:
-      - csrfToken
-      - expiresAt
-      - sessionState
-      type: object
-    adminSessionLoginRequestDto:
-      description: Admin credentials for the password challenge. Consumer credentials
-        never grant this session.
-      example:
-        password: password-kept-out-of-logs
-        username: operator
-      properties:
-        password:
-          maxLength: 256
-          minLength: 8
-          type: string
-        username:
-          maxLength: 255
-          minLength: 1
-          type: string
-      required:
-      - password
-      - username
-      type: object
-    adminSessionLoginResponseDto:
-      description: One-use password challenge awaiting TOTP completion.
-      example:
-        challengeId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        csrfToken: csrf-login-value
-        expiresAt: 2026-09-14T12:05:00Z
-        sessionState: mfa_required
-      properties:
-        challengeId:
-          format: uuid
-          type: string
-        csrfToken:
-          maxLength: 256
-          minLength: 16
-          type: string
-        expiresAt:
-          format: date-time
-          type: string
-        sessionState:
-          enum:
-          - mfa_required
-          type: string
-      required:
-      - challengeId
-      - csrfToken
-      - expiresAt
-      - sessionState
-      type: object
-    adminMfaRequestDto:
-      description: One-use TOTP challenge response.
-      example:
-        challengeId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        code: "123456"
-      properties:
-        challengeId:
-          format: uuid
-          type: string
-        code:
-          maxLength: 32
-          minLength: 6
-          type: string
-      required:
-      - challengeId
-      - code
-      type: object
-    adminReauthenticateRequestDto:
-      description: Recent MFA proof bound to one sensitive action.
-      example:
-        action: mark_compromised
-        code: "123456"
-      properties:
-        action:
-          $ref: "#/components/schemas/adminActionKind"
-        code:
-          maxLength: 32
-          minLength: 6
-          type: string
-      required:
-      - action
-      - code
-      type: object
-    adminSessionDto:
-      description: Opaque browser admin session state restored by GET; no consumer
-        JWT or refresh credential is included.
-      example:
-        authenticatedAt: 2026-09-14T04:00:00Z
-        capabilities:
-        - users.read
-        - security.revoke
-        csrfToken: csrf-authenticated-value
-        idleExpiresAt: 2026-09-14T04:30:00Z
-        lastActivityAt: 2026-09-14T04:10:00Z
-        permissions:
-        - users.read
-        recentMfaAt: 2026-09-14T04:10:00Z
-        sessionId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        sessionState: authenticated
-        userId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        username: operator
-      properties:
-        authenticatedAt:
-          format: date-time
-          type: string
-        capabilities:
-          items:
-            maxLength: 128
-            type: string
-          maxItems: 100
-          type: array
-        csrfToken:
-          maxLength: 256
-          minLength: 16
-          type: string
-        idleExpiresAt:
-          format: date-time
-          type: string
-        lastActivityAt:
-          format: date-time
-          type: string
-        permissions:
-          items:
-            maxLength: 128
-            type: string
-          maxItems: 100
-          type: array
-        recentMfaAt:
-          format: date-time
-          nullable: true
-          type: string
-        sessionId:
-          format: uuid
-          type: string
-        sessionState:
-          enum:
-          - authenticated
-          type: string
-        userId:
-          format: uuid
-          type: string
-        username:
-          maxLength: 256
-          type: string
-      required:
-      - authenticatedAt
-      - capabilities
-      - csrfToken
-      - idleExpiresAt
-      - lastActivityAt
-      - permissions
-      - sessionId
-      - sessionState
-      - userId
-      - username
-      type: object
-    adminActionKind:
-      enum:
-      - email
-      - login_link
-      - push
-      - revoke_sessions
-      - mark_compromised
-      - recovery_resend
-      - report_resolve
-      - report_dismiss
-      - jobs.control
-      - messages.test
-      - reports.review
-      - campaigns.write
-      - users.write
-      type: string
-    audienceKind:
-      enum:
-      - selected
-      - filter
-      - all
-      type: string
-    audienceResourceKind:
-      enum:
-      - accounts
-      - reports
-      type: string
     adminSecurityState:
       enum:
       - normal
@@ -5345,21 +3157,211 @@ components:
       - secured_manual_recovery_required
       - deleted
       type: string
-    adminJobStatus:
-      enum:
-      - pending
-      - running
-      - completed
-      - completed_with_errors
-      - paused
-      - cancelled
-      type: string
     adminReportStatus:
       enum:
       - open
       - resolved
       - dismissed
       type: string
+    adminMetricsDto:
+      description: "Aggregate counts without personal data. new* values cover the\
+        \ last seven days and *Previous the seven days before. Active users have a\
+        \ session used within 1, 7, or 30 days. Email values cover login emails from\
+        \ the last seven days."
+      example:
+        newUsers: 0
+        totalUsers: 0
+        newLikesPrevious: 0
+        newPins: 0
+        dailyActiveUsers: 0
+        verifiedUsers: 0
+        newGroupsPrevious: 0
+        weeklyActiveUsers: 0
+        openReports: 0
+        newUsersPrevious: 0
+        newPhotosPrevious: 0
+        totalGroups: 0
+        emailsPending: 0
+        emailsSent: 0
+        newPinsPrevious: 0
+        newGroups: 0
+        newPhotos: 0
+        emailsFailed: 0
+        totalPins: 0
+        daily:
+        - date: 2000-01-23T04:56:07.000+00:00
+          newUsers: 0
+          newPins: 0
+        - date: 2000-01-23T04:56:07.000+00:00
+          newUsers: 0
+          newPins: 0
+        - date: 2000-01-23T04:56:07.000+00:00
+          newUsers: 0
+          newPins: 0
+        - date: 2000-01-23T04:56:07.000+00:00
+          newUsers: 0
+          newPins: 0
+        - date: 2000-01-23T04:56:07.000+00:00
+          newUsers: 0
+          newPins: 0
+        generatedAt: 2000-01-23T04:56:07.000+00:00
+        totalPhotos: 0
+        newLikes: 0
+        totalLikes: 0
+        monthlyActiveUsers: 0
+      properties:
+        dailyActiveUsers:
+          format: int64
+          minimum: 0
+          type: integer
+        emailsFailed:
+          format: int64
+          minimum: 0
+          type: integer
+        emailsPending:
+          format: int64
+          minimum: 0
+          type: integer
+        emailsSent:
+          format: int64
+          minimum: 0
+          type: integer
+        monthlyActiveUsers:
+          format: int64
+          minimum: 0
+          type: integer
+        newGroups:
+          format: int64
+          minimum: 0
+          type: integer
+        newGroupsPrevious:
+          format: int64
+          minimum: 0
+          type: integer
+        newLikes:
+          format: int64
+          minimum: 0
+          type: integer
+        newLikesPrevious:
+          format: int64
+          minimum: 0
+          type: integer
+        newPhotos:
+          format: int64
+          minimum: 0
+          type: integer
+        newPhotosPrevious:
+          format: int64
+          minimum: 0
+          type: integer
+        newPins:
+          format: int64
+          minimum: 0
+          type: integer
+        newPinsPrevious:
+          format: int64
+          minimum: 0
+          type: integer
+        newUsers:
+          format: int64
+          minimum: 0
+          type: integer
+        newUsersPrevious:
+          format: int64
+          minimum: 0
+          type: integer
+        openReports:
+          format: int64
+          minimum: 0
+          type: integer
+        totalGroups:
+          format: int64
+          minimum: 0
+          type: integer
+        totalLikes:
+          format: int64
+          minimum: 0
+          type: integer
+        totalPhotos:
+          format: int64
+          minimum: 0
+          type: integer
+        totalPins:
+          format: int64
+          minimum: 0
+          type: integer
+        totalUsers:
+          format: int64
+          minimum: 0
+          type: integer
+        verifiedUsers:
+          format: int64
+          minimum: 0
+          type: integer
+        weeklyActiveUsers:
+          format: int64
+          minimum: 0
+          type: integer
+        daily:
+          description: "One entry per UTC day, oldest first, including days without\
+            \ activity."
+          items:
+            $ref: "#/components/schemas/adminMetricsDayDto"
+          maxItems: 30
+          type: array
+        generatedAt:
+          format: date-time
+          type: string
+      required:
+      - daily
+      - dailyActiveUsers
+      - emailsFailed
+      - emailsPending
+      - emailsSent
+      - generatedAt
+      - monthlyActiveUsers
+      - newGroups
+      - newGroupsPrevious
+      - newLikes
+      - newLikesPrevious
+      - newPhotos
+      - newPhotosPrevious
+      - newPins
+      - newPinsPrevious
+      - newUsers
+      - newUsersPrevious
+      - openReports
+      - totalGroups
+      - totalLikes
+      - totalPhotos
+      - totalPins
+      - totalUsers
+      - verifiedUsers
+      - weeklyActiveUsers
+      type: object
+    adminMetricsDayDto:
+      example:
+        date: 2000-01-23T04:56:07.000+00:00
+        newUsers: 0
+        newPins: 0
+      properties:
+        date:
+          description: Start of the UTC day.
+          format: date-time
+          type: string
+        newPins:
+          format: int64
+          minimum: 0
+          type: integer
+        newUsers:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+      - date
+      - newPins
+      - newUsers
+      type: object
     adminUserDto:
       description: Bounded administrative account summary. Credential material is
         intentionally absent.
@@ -5449,15 +3451,6 @@ components:
       allOf:
       - $ref: "#/components/schemas/adminUserDto"
       - properties:
-          adminPermissions:
-            description: Current admin permission list. Returned only to superadmins;
-              superadmin grants every current and future permission.
-            items:
-              maxLength: 128
-              minLength: 1
-              type: string
-            maxItems: 100
-            type: array
           accountActivated:
             type: boolean
           communicationOptOut:
@@ -5487,12 +3480,6 @@ components:
         communicationOptOut: true
         isAdmin: true
         securityState: normal
-        adminPermissions:
-        - adminPermissions
-        - adminPermissions
-        - adminPermissions
-        - adminPermissions
-        - adminPermissions
         createdAt: 2000-01-23T04:56:07.000+00:00
         emailVerified: true
         accountActivated: true
@@ -5511,18 +3498,11 @@ components:
         communicationOptOut:
           nullable: true
           type: boolean
-        adminPermissions:
-          description: "Replacement permission list for an existing active admin membership.\
-            \ Only superadmins may set it. The superadmin entry grants every current\
-            \ and future permission, and an empty list removes all permissions."
-          items:
-            maxLength: 128
-            minLength: 1
-            type: string
-          maxItems: 100
+        isAdmin:
+          description: Grants or revokes moderator rights inside the consumer app.
+            It has no effect on access to these admin endpoints.
           nullable: true
-          type: array
-          x-preserve-null-default: true
+          type: boolean
         expectedAuthGeneration:
           description: Auth generation from the displayed user details. Rejects edits
             based on stale security state.
@@ -5785,983 +3765,6 @@ components:
             \ an uncertain request."
           format: uuid
           type: string
-      type: object
-    adminUserFilterDto:
-      description: Validated server-side account filter. Filter evaluation never happens
-        in the client.
-      example:
-        includeAdmins: false
-        resource: accounts
-        securityStatuses:
-        - normal
-        verifiedEmail: true
-      properties:
-        createdAfter:
-          format: date-time
-          nullable: true
-          type: string
-        createdBefore:
-          format: date-time
-          nullable: true
-          type: string
-        email:
-          format: email
-          maxLength: 320
-          nullable: true
-          type: string
-        id:
-          format: uuid
-          nullable: true
-          type: string
-        includeAdmins:
-          default: false
-          type: boolean
-        resource:
-          enum:
-          - accounts
-          type: string
-        securityStatuses:
-          items:
-            $ref: "#/components/schemas/adminSecurityState"
-          maxItems: 8
-          minItems: 1
-          nullable: true
-          type: array
-        username:
-          maxLength: 256
-          nullable: true
-          type: string
-        verifiedEmail:
-          nullable: true
-          type: boolean
-      required:
-      - resource
-      type: object
-    adminReportFilterDto:
-      description: Validated server-side report filter. Filter evaluation never happens
-        in the client.
-      example:
-        assigneeUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        createdAfter: 2026-01-01T00:00:00Z
-        resource: reports
-        statuses:
-        - open
-        types:
-        - abuse
-      properties:
-        assigneeUserId:
-          format: uuid
-          nullable: true
-          type: string
-        createdAfter:
-          format: date-time
-          nullable: true
-          type: string
-        createdBefore:
-          format: date-time
-          nullable: true
-          type: string
-        resource:
-          enum:
-          - reports
-          type: string
-        statuses:
-          items:
-            $ref: "#/components/schemas/adminReportStatus"
-          maxItems: 3
-          minItems: 1
-          nullable: true
-          type: array
-        types:
-          items:
-            maxLength: 64
-            minLength: 1
-            type: string
-          maxItems: 32
-          minItems: 1
-          nullable: true
-          type: array
-      required:
-      - resource
-      type: object
-    adminAudienceFilter:
-      description: Resource-tagged filter union. Account and report criteria cannot
-        be applied across resource types.
-      discriminator:
-        mapping:
-          accounts: "#/components/schemas/adminUserFilterDto"
-          reports: "#/components/schemas/adminReportFilterDto"
-        propertyName: resource
-      oneOf:
-      - $ref: "#/components/schemas/adminUserFilterDto"
-      - $ref: "#/components/schemas/adminReportFilterDto"
-      x-canonical-audience-filter-union: true
-    selectedAudience:
-      description: Explicit bounded IDs; report actions interpret IDs as report IDs.
-      properties:
-        ids:
-          items:
-            format: uuid
-            type: string
-          maxItems: 10000
-          minItems: 1
-          type: array
-        kind:
-          enum:
-          - selected
-          type: string
-        resource:
-          $ref: "#/components/schemas/audienceResourceKind"
-      required:
-      - ids
-      - kind
-      - resource
-      type: object
-    filterAudience:
-      description: Explicit validated filter evaluated once into an immutable snapshot.
-      properties:
-        filter:
-          $ref: "#/components/schemas/adminAudienceFilter"
-        kind:
-          enum:
-          - filter
-          type: string
-        resource:
-          $ref: "#/components/schemas/audienceResourceKind"
-      required:
-      - filter
-      - kind
-      - resource
-      type: object
-    allAudience:
-      description: "All eligible records of the declared resource type, after server-side\
-        \ safety checks."
-      properties:
-        kind:
-          enum:
-          - all
-          type: string
-        resource:
-          $ref: "#/components/schemas/audienceResourceKind"
-      required:
-      - kind
-      - resource
-      type: object
-    adminAudience:
-      description: Discriminated explicit selection/filter/all union. Empty audiences
-        are invalid.
-      discriminator:
-        mapping:
-          all: "#/components/schemas/allAudience"
-          filter: "#/components/schemas/filterAudience"
-          selected: "#/components/schemas/selectedAudience"
-        propertyName: kind
-      oneOf:
-      - $ref: "#/components/schemas/selectedAudience"
-      - $ref: "#/components/schemas/filterAudience"
-      - $ref: "#/components/schemas/allAudience"
-      properties:
-        kind:
-          $ref: "#/components/schemas/audienceKind"
-      required:
-      - kind
-      type: object
-      x-canonical-audience-union: true
-      x-canonical-branches:
-        discriminator: kind
-        required:
-          all: []
-          filter:
-          - filter
-          selected:
-          - ids
-    emailActionDto:
-      description: Server-sanitized email action payload.
-      properties:
-        action:
-          enum:
-          - email
-          type: string
-        body:
-          maxLength: 10000
-          minLength: 1
-          type: string
-        messageHtml:
-          description: Optional server-sanitized preview input; scripts and admin
-            DOM access are rejected.
-          maxLength: 20000
-          nullable: true
-          type: string
-        subject:
-          maxLength: 200
-          minLength: 1
-          type: string
-      required:
-      - action
-      - body
-      - subject
-      type: object
-    loginLinkActionDto:
-      properties:
-        action:
-          enum:
-          - login_link
-          type: string
-        reason:
-          maxLength: 512
-          nullable: true
-          type: string
-      required:
-      - action
-      type: object
-    pushActionDto:
-      properties:
-        action:
-          enum:
-          - push
-          type: string
-        body:
-          maxLength: 2000
-          minLength: 1
-          type: string
-        title:
-          maxLength: 200
-          minLength: 1
-          type: string
-      required:
-      - action
-      - body
-      - title
-      type: object
-    revokeSessionsActionDto:
-      properties:
-        action:
-          enum:
-          - revoke_sessions
-          type: string
-        reason:
-          maxLength: 512
-          minLength: 1
-          type: string
-      required:
-      - action
-      - reason
-      type: object
-    markCompromisedActionDto:
-      properties:
-        action:
-          enum:
-          - mark_compromised
-          type: string
-        reason:
-          maxLength: 512
-          minLength: 1
-          type: string
-      required:
-      - action
-      - reason
-      type: object
-    recoveryResendActionDto:
-      properties:
-        action:
-          enum:
-          - recovery_resend
-          type: string
-        reason:
-          maxLength: 512
-          minLength: 1
-          type: string
-      required:
-      - action
-      - reason
-      type: object
-    reportResolveActionDto:
-      properties:
-        action:
-          enum:
-          - report_resolve
-          type: string
-        note:
-          maxLength: 2000
-          nullable: true
-          type: string
-      required:
-      - action
-      type: object
-    reportDismissActionDto:
-      properties:
-        action:
-          enum:
-          - report_dismiss
-          type: string
-        note:
-          maxLength: 2000
-          nullable: true
-          type: string
-      required:
-      - action
-      type: object
-    adminAction:
-      description: Discriminated action and payload union. The action kind is bound
-        into preview and job payload hashes.
-      discriminator:
-        mapping:
-          email: "#/components/schemas/emailActionDto"
-          login_link: "#/components/schemas/loginLinkActionDto"
-          mark_compromised: "#/components/schemas/markCompromisedActionDto"
-          push: "#/components/schemas/pushActionDto"
-          recovery_resend: "#/components/schemas/recoveryResendActionDto"
-          report_dismiss: "#/components/schemas/reportDismissActionDto"
-          report_resolve: "#/components/schemas/reportResolveActionDto"
-          revoke_sessions: "#/components/schemas/revokeSessionsActionDto"
-        propertyName: action
-      example:
-        action: email
-      oneOf:
-      - $ref: "#/components/schemas/emailActionDto"
-      - $ref: "#/components/schemas/loginLinkActionDto"
-      - $ref: "#/components/schemas/pushActionDto"
-      - $ref: "#/components/schemas/revokeSessionsActionDto"
-      - $ref: "#/components/schemas/markCompromisedActionDto"
-      - $ref: "#/components/schemas/recoveryResendActionDto"
-      - $ref: "#/components/schemas/reportResolveActionDto"
-      - $ref: "#/components/schemas/reportDismissActionDto"
-      properties:
-        action:
-          $ref: "#/components/schemas/adminActionKind"
-      required:
-      - action
-      type: object
-      x-canonical-action-union: true
-      x-canonical-branches:
-        discriminator: action
-        required:
-          email:
-          - body
-          - subject
-          login_link: []
-          mark_compromised:
-          - reason
-          push:
-          - body
-          - title
-          recovery_resend:
-          - reason
-          report_dismiss: []
-          report_resolve: []
-          revoke_sessions:
-          - reason
-    adminAudiencePreviewRequestDto:
-      example:
-        action:
-          action: login_link
-        audience:
-          ids:
-          - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          kind: selected
-          resource: accounts
-      properties:
-        action:
-          $ref: "#/components/schemas/adminAction"
-        audience:
-          $ref: "#/components/schemas/adminAudience"
-      required:
-      - action
-      - audience
-      type: object
-    adminAudienceCountsDto:
-      description: "Counts are calculated by the server and distinguish accounts,\
-        \ eligible recipients, and device deliveries."
-      example:
-        accountAudienceCount: 1
-        deviceDeliveryCount: 0
-        excludedCount: 0
-        eligibleRecipientCount: 1
-      properties:
-        accountAudienceCount:
-          format: int64
-          minimum: 0
-          type: integer
-        deviceDeliveryCount:
-          format: int64
-          minimum: 0
-          type: integer
-        excludedCount:
-          format: int64
-          minimum: 0
-          type: integer
-        eligibleRecipientCount:
-          format: int64
-          minimum: 0
-          type: integer
-      required:
-      - accountAudienceCount
-      - deviceDeliveryCount
-      - eligibleRecipientCount
-      - excludedCount
-      type: object
-    adminAudienceExclusionDto:
-      example:
-        reason: reason
-        resource: accounts
-        id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-      properties:
-        id:
-          format: uuid
-          type: string
-        reason:
-          maxLength: 256
-          type: string
-        resource:
-          $ref: "#/components/schemas/audienceResourceKind"
-      required:
-      - id
-      - reason
-      - resource
-      type: object
-    adminAudienceMemberDto:
-      example:
-        reason: reason
-        resource: null
-        eligible: true
-        id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-      properties:
-        eligible:
-          type: boolean
-        id:
-          format: uuid
-          type: string
-        reason:
-          maxLength: 256
-          nullable: true
-          type: string
-        resource:
-          $ref: "#/components/schemas/audienceResourceKind"
-      required:
-      - eligible
-      - id
-      - resource
-      type: object
-    adminAudiencePreviewDto:
-      description: "Ready immutable snapshot preview bound to actor, action, payload\
-        \ hash and expiry."
-      example:
-        action:
-          action: login_link
-        counts:
-          accountAudienceCount: 1
-          deviceDeliveryCount: 0
-          excludedCount: 0
-          eligibleRecipientCount: 1
-        expiresAt: 2026-09-14T04:15:00Z
-        exclusions: []
-        payloadHash: sha256-payload-hash
-        snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        status: ready
-      properties:
-        action:
-          $ref: "#/components/schemas/adminAction"
-        actorUserId:
-          format: uuid
-          type: string
-        counts:
-          $ref: "#/components/schemas/adminAudienceCountsDto"
-        expiresAt:
-          format: date-time
-          type: string
-        exclusions:
-          items:
-            $ref: "#/components/schemas/adminAudienceExclusionDto"
-          maxItems: 100
-          type: array
-        payloadHash:
-          maxLength: 128
-          minLength: 16
-          type: string
-        resource:
-          $ref: "#/components/schemas/audienceResourceKind"
-        snapshotId:
-          format: uuid
-          type: string
-        status:
-          enum:
-          - pending
-          - ready
-          - expired
-          - failed
-          type: string
-      required:
-      - action
-      - actorUserId
-      - counts
-      - exclusions
-      - expiresAt
-      - payloadHash
-      - resource
-      - snapshotId
-      - status
-      type: object
-    adminAudiencePreviewAcceptedDto:
-      description: Large snapshot materialization accepted as a disabled-feature job.
-      properties:
-        jobId:
-          format: uuid
-          type: string
-        snapshotId:
-          format: uuid
-          type: string
-        status:
-          enum:
-          - pending
-          type: string
-      required:
-      - jobId
-      - snapshotId
-      - status
-      type: object
-    adminAudiencePreviewResponseDto:
-      description: Preview result shared by the ready 200 and queued 202 responses.
-        Both statuses include snapshotId and status; a ready result includes the preview
-        fields and a pending result includes jobId. The server must not return a pending
-        result with HTTP 200 or a ready result with HTTP 202.
-      example:
-        jobId: 146b6c7f-0b8a-43b9-b35d-6489e6daee92
-        snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        status: pending
-      properties:
-        action:
-          allOf:
-          - $ref: "#/components/schemas/adminAction"
-          nullable: true
-        actorUserId:
-          format: uuid
-          nullable: true
-          type: string
-        counts:
-          allOf:
-          - $ref: "#/components/schemas/adminAudienceCountsDto"
-          nullable: true
-        expiresAt:
-          format: date-time
-          nullable: true
-          type: string
-        exclusions:
-          items:
-            $ref: "#/components/schemas/adminAudienceExclusionDto"
-          maxItems: 100
-          nullable: true
-          type: array
-        jobId:
-          format: uuid
-          nullable: true
-          type: string
-        payloadHash:
-          maxLength: 128
-          minLength: 16
-          nullable: true
-          type: string
-        resource:
-          allOf:
-          - $ref: "#/components/schemas/audienceResourceKind"
-          nullable: true
-        snapshotId:
-          format: uuid
-          type: string
-        status:
-          enum:
-          - pending
-          - ready
-          - expired
-          - failed
-          type: string
-      required:
-      - snapshotId
-      - status
-      type: object
-    adminAudiencePageDto:
-      description: Snapshot metadata and a bounded cursor page of members; no implicit
-        filter rerun is allowed.
-      example:
-        nextCursor: nextCursor
-        snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        counts:
-          accountAudienceCount: 1
-          deviceDeliveryCount: 0
-          excludedCount: 0
-          eligibleRecipientCount: 1
-        exclusions:
-        - reason: reason
-          resource: accounts
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: accounts
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: accounts
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: accounts
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: accounts
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        items:
-        - reason: reason
-          resource: null
-          eligible: true
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: null
-          eligible: true
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: null
-          eligible: true
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: null
-          eligible: true
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        - reason: reason
-          resource: null
-          eligible: true
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        expiresAt: 2000-01-23T04:56:07.000+00:00
-        status: pending
-      properties:
-        counts:
-          $ref: "#/components/schemas/adminAudienceCountsDto"
-        exclusions:
-          items:
-            $ref: "#/components/schemas/adminAudienceExclusionDto"
-          maxItems: 100
-          type: array
-        expiresAt:
-          format: date-time
-          type: string
-        items:
-          items:
-            $ref: "#/components/schemas/adminAudienceMemberDto"
-          maxItems: 100
-          type: array
-        nextCursor:
-          maxLength: 512
-          nullable: true
-          type: string
-        snapshotId:
-          format: uuid
-          type: string
-        status:
-          enum:
-          - pending
-          - ready
-          - expired
-          - failed
-          type: string
-      required:
-      - counts
-      - exclusions
-      - expiresAt
-      - items
-      - snapshotId
-      - status
-      type: object
-    adminJobCreateRequestDto:
-      description: Confirm one unexpired snapshot and exact action payload; Idempotency-Key
-        is a required header.
-      properties:
-        action:
-          $ref: "#/components/schemas/adminAction"
-        payloadHash:
-          maxLength: 128
-          minLength: 16
-          type: string
-        snapshotId:
-          format: uuid
-          type: string
-      required:
-      - action
-      - payloadHash
-      - snapshotId
-      type: object
-    adminJobCommandRequestDto:
-      description: Optional bounded reason for a retry or cancellation command.
-      properties:
-        reason:
-          maxLength: 512
-          nullable: true
-          type: string
-      type: object
-    adminJobAcceptedDto:
-      example:
-        jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        status: pending
-      properties:
-        jobId:
-          format: uuid
-          type: string
-        status:
-          $ref: "#/components/schemas/adminJobStatus"
-      required:
-      - jobId
-      - status
-      type: object
-    adminJobDto:
-      description: "Job status includes safe counts and provider outcomes, never action\
-        \ tokens or password values."
-      example:
-        createdAt: 2000-01-23T04:56:07.000+00:00
-        jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        counts:
-          accountAudienceCount: 1
-          deviceDeliveryCount: 0
-          excludedCount: 0
-          eligibleRecipientCount: 1
-        action:
-          action: email
-        cancellationRequested: true
-        status: pending
-        updatedAt: 2000-01-23T04:56:07.000+00:00
-      properties:
-        action:
-          $ref: "#/components/schemas/adminAction"
-        actorUserId:
-          format: uuid
-          type: string
-        cancellationRequested:
-          type: boolean
-        counts:
-          $ref: "#/components/schemas/adminAudienceCountsDto"
-        createdAt:
-          format: date-time
-          type: string
-        jobId:
-          format: uuid
-          type: string
-        snapshotId:
-          format: uuid
-          type: string
-        status:
-          $ref: "#/components/schemas/adminJobStatus"
-        updatedAt:
-          format: date-time
-          type: string
-      required:
-      - action
-      - actorUserId
-      - cancellationRequested
-      - counts
-      - createdAt
-      - jobId
-      - snapshotId
-      - status
-      - updatedAt
-      type: object
-    adminJobPageDto:
-      example:
-        nextCursor: nextCursor
-        items:
-        - createdAt: 2000-01-23T04:56:07.000+00:00
-          jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          counts:
-            accountAudienceCount: 1
-            deviceDeliveryCount: 0
-            excludedCount: 0
-            eligibleRecipientCount: 1
-          action:
-            action: email
-          cancellationRequested: true
-          status: pending
-          updatedAt: 2000-01-23T04:56:07.000+00:00
-        - createdAt: 2000-01-23T04:56:07.000+00:00
-          jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          counts:
-            accountAudienceCount: 1
-            deviceDeliveryCount: 0
-            excludedCount: 0
-            eligibleRecipientCount: 1
-          action:
-            action: email
-          cancellationRequested: true
-          status: pending
-          updatedAt: 2000-01-23T04:56:07.000+00:00
-        - createdAt: 2000-01-23T04:56:07.000+00:00
-          jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          counts:
-            accountAudienceCount: 1
-            deviceDeliveryCount: 0
-            excludedCount: 0
-            eligibleRecipientCount: 1
-          action:
-            action: email
-          cancellationRequested: true
-          status: pending
-          updatedAt: 2000-01-23T04:56:07.000+00:00
-        - createdAt: 2000-01-23T04:56:07.000+00:00
-          jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          counts:
-            accountAudienceCount: 1
-            deviceDeliveryCount: 0
-            excludedCount: 0
-            eligibleRecipientCount: 1
-          action:
-            action: email
-          cancellationRequested: true
-          status: pending
-          updatedAt: 2000-01-23T04:56:07.000+00:00
-        - createdAt: 2000-01-23T04:56:07.000+00:00
-          jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          snapshotId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          counts:
-            accountAudienceCount: 1
-            deviceDeliveryCount: 0
-            excludedCount: 0
-            eligibleRecipientCount: 1
-          action:
-            action: email
-          cancellationRequested: true
-          status: pending
-          updatedAt: 2000-01-23T04:56:07.000+00:00
-      properties:
-        items:
-          items:
-            $ref: "#/components/schemas/adminJobDto"
-          maxItems: 100
-          type: array
-        nextCursor:
-          maxLength: 512
-          nullable: true
-          type: string
-      required:
-      - items
-      type: object
-    adminJobRecipientDto:
-      description: One bounded recipient outcome; delivery tokens and provider secrets
-        are omitted.
-      example:
-        accountId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        reason: reason
-        deviceCount: 0
-        lastAttemptAt: 2000-01-23T04:56:07.000+00:00
-        attemptCount: 0
-        outcome: skipped
-      properties:
-        accountId:
-          format: uuid
-          type: string
-        attemptCount:
-          minimum: 0
-          type: integer
-        deviceCount:
-          minimum: 0
-          type: integer
-        lastAttemptAt:
-          format: date-time
-          nullable: true
-          type: string
-        outcome:
-          enum:
-          - skipped
-          - secured
-          - queued
-          - provider_accepted
-          - failed
-          - unknown_delivery
-          type: string
-        reason:
-          maxLength: 256
-          nullable: true
-          type: string
-      required:
-      - accountId
-      - attemptCount
-      - deviceCount
-      - outcome
-      type: object
-    adminJobRecipientPageDto:
-      example:
-        nextCursor: nextCursor
-        items:
-        - accountId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          reason: reason
-          deviceCount: 0
-          lastAttemptAt: 2000-01-23T04:56:07.000+00:00
-          attemptCount: 0
-          outcome: skipped
-        - accountId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          reason: reason
-          deviceCount: 0
-          lastAttemptAt: 2000-01-23T04:56:07.000+00:00
-          attemptCount: 0
-          outcome: skipped
-        - accountId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          reason: reason
-          deviceCount: 0
-          lastAttemptAt: 2000-01-23T04:56:07.000+00:00
-          attemptCount: 0
-          outcome: skipped
-        - accountId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          reason: reason
-          deviceCount: 0
-          lastAttemptAt: 2000-01-23T04:56:07.000+00:00
-          attemptCount: 0
-          outcome: skipped
-        - accountId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          reason: reason
-          deviceCount: 0
-          lastAttemptAt: 2000-01-23T04:56:07.000+00:00
-          attemptCount: 0
-          outcome: skipped
-      properties:
-        items:
-          items:
-            $ref: "#/components/schemas/adminJobRecipientDto"
-          maxItems: 100
-          type: array
-        nextCursor:
-          maxLength: 512
-          nullable: true
-          type: string
-      required:
-      - items
-      type: object
-    adminTestMessageRequestDto:
-      description: Explicit account test recipient using the same action validation
-        as a job.
-      properties:
-        action:
-          $ref: "#/components/schemas/adminAction"
-        recipientUserId:
-          format: uuid
-          type: string
-      required:
-      - action
-      - recipientUserId
-      type: object
-    adminTestMessageAcceptedDto:
-      example:
-        jobId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-        accepted: true
-      properties:
-        accepted:
-          type: boolean
-        jobId:
-          format: uuid
-          nullable: true
-          type: string
-      required:
-      - accepted
       type: object
     adminReportTargetDto:
       description: Target remains reviewable after account deletion.
@@ -7168,7 +4171,7 @@ components:
         reason: reason
         actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
         occurredAt: 2000-01-23T04:56:07.000+00:00
-        action: email
+        action: action
         details:
           key: details
         targetUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
@@ -7176,7 +4179,8 @@ components:
         outcome: outcome
       properties:
         action:
-          $ref: "#/components/schemas/adminActionKind"
+          maxLength: 64
+          type: string
         actorUserId:
           format: uuid
           nullable: true
@@ -7218,7 +4222,7 @@ components:
         - reason: reason
           actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
           occurredAt: 2000-01-23T04:56:07.000+00:00
-          action: email
+          action: action
           details:
             key: details
           targetUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
@@ -7227,7 +4231,7 @@ components:
         - reason: reason
           actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
           occurredAt: 2000-01-23T04:56:07.000+00:00
-          action: email
+          action: action
           details:
             key: details
           targetUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
@@ -7236,7 +4240,7 @@ components:
         - reason: reason
           actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
           occurredAt: 2000-01-23T04:56:07.000+00:00
-          action: email
+          action: action
           details:
             key: details
           targetUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
@@ -7245,7 +4249,7 @@ components:
         - reason: reason
           actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
           occurredAt: 2000-01-23T04:56:07.000+00:00
-          action: email
+          action: action
           details:
             key: details
           targetUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
@@ -7254,7 +4258,7 @@ components:
         - reason: reason
           actorUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
           occurredAt: 2000-01-23T04:56:07.000+00:00
-          action: email
+          action: action
           details:
             key: details
           targetUserId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
@@ -7618,10 +4622,6 @@ components:
           nullable: true
           type: string
       type: object
-    imageUrl:
-      example: https://storage.example.com/stick-it/1/1.png
-      format: url
-      type: string
     memberResponseDto:
       example:
         ranking: 0
@@ -7889,6 +4889,7 @@ components:
     galleryPhotoPageDto:
       example:
         nextCursor: nextCursor
+        pinCount: 0
         items:
         - pin:
             image: https://storage.example.com/stick-it/1/1.png
@@ -7941,6 +4942,12 @@ components:
           type: array
         nextCursor:
           type: string
+        pinCount:
+          description: Distinct visible pins in the whole scope. Returned on the first
+            page only.
+          format: int32
+          nullable: true
+          type: integer
       required:
       - items
       type: object
@@ -8107,6 +5114,10 @@ components:
           example: https://storage.example.com/stick-it/1/1.png
           format: url
           type: string
+        imageThumbnail:
+          description: Signed URL for the small server-generated pin preview.
+          format: url
+          type: string
         imageBlurhash:
           description: Compact BlurHash placeholder for the pin image.
           maxLength: 16
@@ -8134,111 +5145,6 @@ components:
       - id
       - latitude
       - longitude
-      type: object
-    nearbyPinDto:
-      example:
-        distanceMeters: 0
-        groupName: groupName
-        pin:
-          image: https://storage.example.com/stick-it/1/1.png
-          creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          latitude: -75.5850925717018
-          groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          description: description
-          title: A familiar place
-          isGone: false
-          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-          creationDate: 2017-01-10T14:55:32+01:00
-          longitude: 36.988422590534526
-      properties:
-        pin:
-          $ref: "#/components/schemas/pinWithOptionalImageDto"
-        distanceMeters:
-          minimum: 0
-          type: integer
-        groupName:
-          type: string
-      required:
-      - distanceMeters
-      - groupName
-      - pin
-      type: object
-    nearbyPinsDto:
-      example:
-        items:
-        - distanceMeters: 0
-          groupName: groupName
-          pin:
-            image: https://storage.example.com/stick-it/1/1.png
-            creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            latitude: -75.5850925717018
-            groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            description: description
-            title: A familiar place
-            isGone: false
-            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            creationDate: 2017-01-10T14:55:32+01:00
-            longitude: 36.988422590534526
-        - distanceMeters: 0
-          groupName: groupName
-          pin:
-            image: https://storage.example.com/stick-it/1/1.png
-            creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            latitude: -75.5850925717018
-            groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            description: description
-            title: A familiar place
-            isGone: false
-            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            creationDate: 2017-01-10T14:55:32+01:00
-            longitude: 36.988422590534526
-        - distanceMeters: 0
-          groupName: groupName
-          pin:
-            image: https://storage.example.com/stick-it/1/1.png
-            creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            latitude: -75.5850925717018
-            groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            description: description
-            title: A familiar place
-            isGone: false
-            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            creationDate: 2017-01-10T14:55:32+01:00
-            longitude: 36.988422590534526
-        - distanceMeters: 0
-          groupName: groupName
-          pin:
-            image: https://storage.example.com/stick-it/1/1.png
-            creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            latitude: -75.5850925717018
-            groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            description: description
-            title: A familiar place
-            isGone: false
-            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            creationDate: 2017-01-10T14:55:32+01:00
-            longitude: 36.988422590534526
-        - distanceMeters: 0
-          groupName: groupName
-          pin:
-            image: https://storage.example.com/stick-it/1/1.png
-            creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            latitude: -75.5850925717018
-            groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            description: description
-            title: A familiar place
-            isGone: false
-            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
-            creationDate: 2017-01-10T14:55:32+01:00
-            longitude: 36.988422590534526
-      properties:
-        items:
-          items:
-            $ref: "#/components/schemas/nearbyPinDto"
-          maxItems: 10
-          type: array
-      required:
-      - items
       type: object
     pinLikeDto:
       example:
@@ -8269,23 +5175,6 @@ components:
           type: integer
       required:
       - likeCount
-      type: object
-    infoDto:
-      example:
-        num-groups: 6.027456183070403
-        num-users: 0.8008281904610115
-        num-pins: 1.4658129805029452
-      properties:
-        num-users:
-          type: number
-        num-groups:
-          type: number
-        num-pins:
-          type: number
-      required:
-      - num-groups
-      - num-pins
-      - num-users
       type: object
     userInfoDto:
       example:
@@ -8658,10 +5547,6 @@ components:
       items:
         $ref: "#/components/schemas/userRankingDto_inner"
       type: array
-    rankingSearchDto:
-      items:
-        $ref: "#/components/schemas/rankingSearchDto_inner"
-      type: array
     latitude:
       maximum: 90
       minimum: -90
@@ -8670,10 +5555,6 @@ components:
       maximum: 180
       minimum: -180
       type: number
-    radiusMeters:
-      maximum: 1000
-      minimum: 1
-      type: integer
     mapInfoDto:
       example:
         gid2: gid2
@@ -8721,69 +5602,216 @@ components:
       - name0
       - name2
       type: object
-    status:
+    bootstrapSyncDto:
       example:
-        notifications:
-        - notifications
-        - notifications
-        token-validity: 2017-01-10T14:55:32+01:00
+        achievements:
+        - claimed: true
+          achievementId: 0
+          thresholdValue: 6
+          thresholdUp: true
+          currentValue: 1
+          name: First stick
+          description: Add your first stick.
+          track: sticks
+          difficulty: easy
+          rewardXp: 20
+          claimable: false
+          rewardAvailable: true
+          definitionVersion: 2
+        - claimed: true
+          achievementId: 0
+          thresholdValue: 6
+          thresholdUp: true
+          currentValue: 1
+          name: First stick
+          description: Add your first stick.
+          track: sticks
+          difficulty: easy
+          rewardXp: 20
+          claimable: false
+          rewardAvailable: true
+          definitionVersion: 2
+        userProfileImage: userProfileImage
+        userXp:
+          currentLevel: 0
+          totalXp: 0
+          nextLevelXp: 0
+          currentLevelXp: 0
+        groups:
+        - lastUpdated: 2017-01-10T14:55:32+01:00
+          bestSeason:
+            season:
+              month: 6
+              year: 1
+              id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+              seasonNumber: 5
+            rank: 2
+            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+            points: 5
+          profileImageSmall: https://storage.example.com/stick-it/1/1.png
+          visibility: 0
+          group_admin: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          invite_url: invite_url
+          name: name
+          link: link
+          pinImage: https://storage.example.com/stick-it/1/1.png
+          description: description
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          profileImage: https://storage.example.com/stick-it/1/1.png
+        - lastUpdated: 2017-01-10T14:55:32+01:00
+          bestSeason:
+            season:
+              month: 6
+              year: 1
+              id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+              seasonNumber: 5
+            rank: 2
+            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+            points: 5
+          profileImageSmall: https://storage.example.com/stick-it/1/1.png
+          visibility: 0
+          group_admin: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          invite_url: invite_url
+          name: name
+          link: link
+          pinImage: https://storage.example.com/stick-it/1/1.png
+          description: description
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          profileImage: https://storage.example.com/stick-it/1/1.png
+        pins:
+        - image: https://storage.example.com/stick-it/1/1.png
+          creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          latitude: -75.5850925717018
+          groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          description: description
+          title: A familiar place
+          isGone: false
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          creationDate: 2017-01-10T14:55:32+01:00
+          longitude: 36.988422590534526
+        - image: https://storage.example.com/stick-it/1/1.png
+          creationUser: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          latitude: -75.5850925717018
+          groupId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          description: description
+          title: A familiar place
+          isGone: false
+          id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          creationDate: 2017-01-10T14:55:32+01:00
+          longitude: 36.988422590534526
+        syncCursor: 2000-01-23T04:56:07.000+00:00
+        userProfileImageSmall: userProfileImageSmall
+        userLikeCount: 0
+        deletedPins:
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        profilePinIds:
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        - 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+        achievementsUnchanged: true
+        groupPinDesigns:
+          key:
+            designs:
+            - bodyColor: bodyColor
+              shadow: true
+              shape: teardrop
+              imageZoom: 1.9041184274605605
+              imageBorderColor: imageBorderColor
+              imageInset: 0.6406625523688092
+              badge: none
+              outlineWidth: 2.8186883283166644
+              name: name
+              outlineColor: outlineColor
+              style: classic
+              imageAlignmentY: 0.19242678333663643
+              imageAlignmentX: -0.706837403899411
+            - bodyColor: bodyColor
+              shadow: true
+              shape: teardrop
+              imageZoom: 1.9041184274605605
+              imageBorderColor: imageBorderColor
+              imageInset: 0.6406625523688092
+              badge: none
+              outlineWidth: 2.8186883283166644
+              name: name
+              outlineColor: outlineColor
+              style: classic
+              imageAlignmentY: 0.19242678333663643
+              imageAlignmentX: -0.706837403899411
+            revision: 1
+        user:
+          bestSeason:
+            season:
+              month: 6
+              year: 1
+              id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+              seasonNumber: 5
+            rank: 2
+            id: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+            points: 5
+          description: description
+          isMessagingRegistered: true
+          userId: 046b6c7f-0b8a-43b9-b35d-6489e6daee91
+          username: username
+          selectedBatch: 0
+        fullSync: true
       properties:
-        notifications:
+        achievements:
           items:
-            description: A notification message list to be shown to the user
+            $ref: "#/components/schemas/userAchievementsDto_inner"
+          type: array
+        achievementsUnchanged:
+          type: boolean
+        deletedPins:
+          items:
+            format: uuid
             type: string
           type: array
-        token-validity:
-          example: 2017-01-10T14:55:32+01:00
+        fullSync:
+          type: boolean
+        groupPinDesigns:
+          additionalProperties:
+            $ref: "#/components/schemas/groupPinDesignCatalogDto"
+          type: object
+        groups:
+          items:
+            $ref: "#/components/schemas/groupDto"
+          type: array
+        pins:
+          items:
+            $ref: "#/components/schemas/pinWithOptionalImageDto"
+          type: array
+        profilePinIds:
+          items:
+            format: uuid
+            type: string
+          type: array
+        syncCursor:
           format: date-time
           type: string
+        user:
+          $ref: "#/components/schemas/userInfoDto"
+        userLikeCount:
+          format: int64
+          type: integer
+        userProfileImage:
+          type: string
+        userProfileImageSmall:
+          type: string
+        userXp:
+          $ref: "#/components/schemas/userXpDto"
       required:
-      - notifications
-      - token-validity
-      type: object
-    adminMailDto:
-      properties:
-        mails:
-          description: List of emails when null all users will get this mail
-          items:
-            format: email
-            type: string
-          nullable: true
-          type: array
-        subject:
-          maxLength: 256
-          type: string
-        message:
-          description: Plaintext message
-          nullable: false
-          type: string
-        messageHtml:
-          description: Html message
-          nullable: true
-          type: string
-      required:
-      - mails
-      - message
-      - subject
-      type: object
-    notificationDto:
-      properties:
-        title:
-          description: The title of the notification
-          example: This is a notification
-          type: string
-        body:
-          description: The body of the notification
-          example: This is the notification body
-          type: string
-        topic:
-          description: The topic to send the notification to
-          example: info
-          type: string
-      required:
-      - body
-      - title
-      - topic
+      - achievements
+      - deletedPins
+      - fullSync
+      - groupPinDesigns
+      - groups
+      - pins
+      - profilePinIds
+      - syncCursor
+      - user
+      - userLikeCount
+      - userXp
       type: object
     syncDto:
       example:
@@ -8882,15 +5910,6 @@ components:
       - deletedPins
       - groupUpdates
       type: object
-    image:
-      example: !!binary |-
-        aVZCT1J3MEtHZ29BQUFBTlNVaEVVZ0FBQUFFQUFBQUJDQVFBQUFDMUhBd0NBQUFBQzBsRVFWUjQy
-        bU5rK0E4QUFRVUJBU2NZNDJZQUFBQUFTVVZPUks1Q1lJST0=
-      format: byte
-      type: string
-    visibility:
-      description: "The visibility of the group. 0 for public, 1 for private"
-      type: integer
     seasonItemDto:
       example:
         season:
@@ -8919,14 +5938,6 @@ components:
       - rank
       - season
       type: object
-    email:
-      format: email
-      maximum: 265
-      type: string
-    veryLongStringNullable:
-      maxLength: 1024
-      nullable: true
-      type: string
     seasonDto:
       example:
         month: 6
@@ -9087,31 +6098,6 @@ components:
           minimum: 0
           type: integer
       type: object
-    rankingSearchDto_inner:
-      example:
-        gid: DE
-        adminLevel: 0
-        name: Germany
-      properties:
-        adminLevel:
-          description: "0: Country, 1: State, 2: County/City"
-          example: 0
-          maximum: 2
-          minimum: 0
-          type: integer
-        name:
-          description: "Name of the country, state or county"
-          example: Germany
-          type: string
-        gid:
-          description: "ID of the country, state or county"
-          example: DE
-          type: string
-      required:
-      - adminLevel
-      - gid
-      - name
-      type: object
     syncDto_groupUpdates_inner:
       description: A group and its respective pin changes
       example:
@@ -9249,12 +6235,6 @@ components:
       - thresholdValue
       type: object
   securitySchemes:
-    adminSession:
-      description: Opaque Secure HttpOnly host-only admin cookie. CSRF and Origin
-        checks are required for mutations.
-      in: cookie
-      name: admin_session
-      type: apiKey
     token:
       bearerFormat: JWT
       scheme: bearer

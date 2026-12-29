@@ -41,7 +41,7 @@ final class GlobalDataServiceProvider
   }
 }
 
-String _$globalDataServiceHash() => r'8a9e61afb8f2d81b1a33413207bea7a14a2b7686';
+String _$globalDataServiceHash() => r'5fe9a47bc5ef970187e848597bf1cc16118b39b9';
 
 abstract class _$GlobalDataService extends $Notifier<GlobalDataDto> {
   GlobalDataDto build();
@@ -85,7 +85,7 @@ final class AuthServiceProvider
   AuthService create() => AuthService();
 }
 
-String _$authServiceHash() => r'b7e31b09b7b095525de869e2d3f2cc35e8549749';
+String _$authServiceHash() => r'2de4a9d1ded3d7020b23fe4d8f2577d6fe37fcc5';
 
 abstract class _$AuthService extends $AsyncNotifier<bool> {
   FutureOr<bool> build();
@@ -244,7 +244,7 @@ final class LastSeenProvider extends $NotifierProvider<LastSeen, DateTime?> {
   }
 }
 
-String _$lastSeenHash() => r'b4f24d4f840100f24821ac2ea1675825cae33292';
+String _$lastSeenHash() => r'eba2928880dfc3a794e3bec79b2752cf6e164b85';
 
 final class LastSeenFamily extends $Family
     with

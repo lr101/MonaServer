@@ -8,59 +8,62 @@ part 'group_order_service.g.dart';
 
 @riverpod
 class GroupOrderService extends _$GroupOrderService {
+  static const _listEquality = ListEquality<String>();
+
   @override
   List<String> build() {
-    final userGroupList = ref.watch(
-      userGroupServiceProvider.select((e) => e.value?.map((e) => e.groupId).toList() ?? [],),
+    final userGroupKey = ref.watch(
+      userGroupServiceProvider.select(
+        (e) => e.value?.map((e) => e.groupId).join('\u0000') ?? '',
+      ),
     );
-    if (userGroupList.isEmpty) {
+    if (userGroupKey.isEmpty) {
       return [];
-    } else {
-      return _syncGroupsWithUserList(userGroupList);
     }
+    return _syncGroupsWithUserList(userGroupKey.split('\u0000'));
   }
 
   List<String> _syncGroupsWithUserList(List<String> userGroupList) {
     final sharedPrefs = ref.watch(sharedPreferencesProvider);
     final orderedGroups = sharedPrefs.getStringList('groupOrder') ?? [];
     final userGroupSet = Set<String>.from(userGroupList);
-    final List<String> updatedGroups = orderedGroups.where(userGroupSet.contains).toList();
-    updatedGroups.addAll(userGroupList.where((id) => !updatedGroups.contains(id)));
-    sharedPrefs.setStringList('groupOrder', updatedGroups);
+    final List<String> updatedGroups = orderedGroups
+        .where(userGroupSet.contains)
+        .toList();
+    final updatedSet = Set<String>.from(updatedGroups);
+    updatedGroups.addAll(
+      userGroupList.where((id) => !updatedSet.contains(id)),
+    );
+    if (!_listEquality.equals(orderedGroups, updatedGroups)) {
+      sharedPrefs.setStringList('groupOrder', updatedGroups);
+    }
     return updatedGroups;
   }
 
   void setList(List<String> groupIds) {
-    final sharedPrefs = ref.watch(sharedPreferencesProvider);
+    final sharedPrefs = ref.read(sharedPreferencesProvider);
     sharedPrefs.setStringList('groupOrder', groupIds);
     state = groupIds;
   }
 }
 
 @riverpod
-String roundGroupId(Ref ref) => throw UnimplementedError();
-
-@riverpod
 class GroupActiveService extends _$GroupActiveService {
-  
   @override
   List<String> build() {
     final userGroups = ref.read(userGroupServiceProvider).value ?? [];
     final orderedIds = ref.watch(groupOrderServiceProvider);
+    final activeSet = <String>{
+      for (final g in userGroups)
+        if (g.isActivated) g.groupId,
+    };
 
-    final backendActiveIds = <String>[];
-    for (final id in orderedIds) {
-      final group = userGroups.firstWhereOrNull(
-        (g) => g.groupId == id
-      );
-      if (group != null && group.isActivated) {
-        backendActiveIds.add(id);
-      }
-    }
-    return backendActiveIds;
+    return [
+      for (final id in orderedIds)
+        if (activeSet.contains(id)) id,
+    ];
   }
 
-  /// Toggles the activation state INSTANTLY locally, then calls the backend.
   void toggle(String groupId, bool isActive) {
     final orderedIds = ref.read(groupOrderServiceProvider);
     final currentActiveSet = state.toSet();
@@ -73,5 +76,20 @@ class GroupActiveService extends _$GroupActiveService {
 
     state = orderedIds.where((id) => currentActiveSet.contains(id)).toList();
     ref.read(userGroupServiceProvider.notifier).setIsActive(groupId, isActive);
+  }
+
+  void selectAll(List<String> groupIds) {
+    final orderedIds = ref.read(groupOrderServiceProvider);
+    final currentActiveSet = state.toSet();
+    final toActivate = [
+      for (final id in groupIds)
+        if (!currentActiveSet.contains(id)) id,
+    ];
+    if (toActivate.isEmpty) return;
+    currentActiveSet.addAll(toActivate);
+    state = orderedIds.where((id) => currentActiveSet.contains(id)).toList();
+    ref
+        .read(userGroupServiceProvider.notifier)
+        .setIsActiveMultiple(toActivate, true);
   }
 }

@@ -10,12 +10,10 @@ import (
 	"github.com/lrprojects/monaserver/internal/db"
 )
 
-// Ranking service — mirrors RankingServiceImpl.
 type Ranking struct{ q *db.Queries }
 
 func NewRanking(q *db.Queries) *Ranking { return &Ranking{q: q} }
 
-// UserRankingItem mirrors UserRankingDtoInner.
 type UserRankingItem struct {
 	RankNr             int       `json:"rankNr"`
 	Points             int32     `json:"points"`
@@ -26,7 +24,6 @@ type UserRankingItem struct {
 	SelectedBatchColor *string   `json:"selectedBatchColor,omitempty"`
 }
 
-// GroupRankingItem mirrors GroupRankingDtoInner.
 type GroupRankingItem struct {
 	RankNr      int       `json:"rankNr"`
 	Points      int32     `json:"points"`
@@ -34,22 +31,6 @@ type GroupRankingItem struct {
 	Name        string    `json:"name"`
 	Visibility  int       `json:"visibility"`
 	Description *string   `json:"description,omitempty"`
-}
-
-// BoundaryItem mirrors RankingSearchDtoInner.
-type BoundaryItem struct {
-	Level int32  `json:"level"`
-	Gid   string `json:"gid"`
-	Name  string `json:"name"`
-}
-
-// MapInfoItem mirrors MapInfoDto.
-type MapInfoItem struct {
-	Gid0, Gid1, Gid2    *string `json:"-"`
-	Name0, Name1, Name2 *string `json:"-"`
-	// Flattened for JSON
-	Gid  *string `json:"gid,omitempty"`
-	Name *string `json:"name,omitempty"`
 }
 
 func (s *Ranking) UserRanking(ctx context.Context, gid0, gid1, gid2 *string, since *time.Time, season bool, page, size int32) ([]UserRankingItem, error) {
@@ -108,18 +89,6 @@ func (s *Ranking) MapInfo(ctx context.Context, lat, lng float64) ([]db.MapInfoRo
 		return []db.MapInfoRow{}, nil
 	}
 	return []db.MapInfoRow{*row}, nil
-}
-
-func (s *Ranking) SearchBoundaries(ctx context.Context, search *string, page, size int32) ([]BoundaryItem, error) {
-	rows, err := s.q.SearchBoundaries(ctx, search, size, page*size)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]BoundaryItem, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, BoundaryItem{Level: r.Level, Gid: r.Gid, Name: r.Name})
-	}
-	return out, nil
 }
 
 func sinceValue(since *time.Time, season bool) *time.Time {

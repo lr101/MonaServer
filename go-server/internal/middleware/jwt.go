@@ -10,28 +10,25 @@ import (
 	"github.com/lrprojects/monaserver/internal/token"
 )
 
-// UserLookup confirms that the JWT subject still identifies an existing user.
-// It is kept as the base interface so older service/test doubles remain source
-// compatible.
 type UserLookup interface {
 	GetUsername(ctx context.Context, id uuid.UUID) (string, error)
 }
 
-// SecurityLookup is the stronger principal lookup used by generation-aware
-// servers. A lookup must read current state from the database; the middleware
-// never trusts state copied into a JWT.
 type SecurityLookup interface {
 	UserLookup
 	GetSecurityState(ctx context.Context, id uuid.UUID) (*PrincipalSecurityState, error)
 	IsAdmin(ctx context.Context, id uuid.UUID) (bool, error)
 }
 
-// PrincipalLookup is an alias retained for callers that describe the same
-// dependency in terms of principal loading.
-type PrincipalLookup = SecurityLookup
+type PrincipalAuth struct {
+	State   PrincipalSecurityState
+	IsAdmin bool
+}
 
-// JWT parses Bearer token, loads user, and injects UserID + Role into context.
-// Missing or invalid tokens return 401.
+type PrincipalAuthLookup interface {
+	GetPrincipalAuth(ctx context.Context, id uuid.UUID) (*PrincipalAuth, error)
+}
+
 func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +44,29 @@ func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 				return
 			}
 			uid := claims.UserID
+			if fast, ok := lookup.(PrincipalAuthLookup); ok {
+				auth, err := fast.GetPrincipalAuth(r.Context(), uid)
+				if err != nil || auth == nil || auth.State.IsDeleted {
+					apperrors.WriteJSONError(w, "user not found", http.StatusUnauthorized)
+					return
+				}
+				if !stateAllowsBearer(&auth.State, claims.GenerationPresent, claims.AuthGeneration) {
+					apperrors.WriteJSONError(w, "invalid token", http.StatusUnauthorized)
+					return
+				}
+				if auth.State.SignupPending {
+					apperrors.WriteJSONError(w, "email is not confirmed", http.StatusForbidden)
+					return
+				}
+				role := RoleUser
+				if auth.IsAdmin {
+					role = RoleAdmin
+				}
+				ctx := WithUser(r.Context(), uid, role)
+				ctx = WithSecurityState(ctx, auth.State)
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 			_, err = lookup.GetUsername(r.Context(), uid)
 			if err != nil {
 				apperrors.WriteJSONError(w, "user not found", http.StatusUnauthorized)
@@ -76,8 +96,6 @@ func JWT(tok *token.Helper, lookup UserLookup) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r.WithContext(ctx))
 				return
 			}
-			// Legacy lookup implementations still identify ordinary users by
-			// username, but username equality never grants administrator access.
 			ctx := WithUser(r.Context(), uid, role)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
@@ -94,7 +112,6 @@ func stateAllowsBearer(state *PrincipalSecurityState, generationPresent bool, ge
 	return state.AuthGeneration == 0
 }
 
-// RequireRole enforces that the request has the given role (or ADMIN).
 func RequireRole(required string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -107,7 +124,6 @@ func RequireRole(required string) func(http.Handler) http.Handler {
 				apperrors.WriteJSONError(w, "forbidden", http.StatusForbidden)
 				return
 			}
-			// USER role: both USER and ADMIN pass
 			next.ServeHTTP(w, r)
 		})
 	}

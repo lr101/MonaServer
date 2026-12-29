@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	dbgen "github.com/lrprojects/monaserver/internal/gen/db"
@@ -128,4 +129,50 @@ func (q *Queries) UpdateGroupPinDesignCatalog(ctx context.Context, groupID uuid.
 		updated = []GroupPinDesign{}
 	}
 	return GroupPinDesignCatalog{Revision: row.Revision, Designs: updated}, nil
+}
+
+func (q *Queries) ListGroupPinDesignCatalogsByGroupIDs(ctx context.Context, groupIDs []uuid.UUID) (map[uuid.UUID]GroupPinDesignCatalog, error) {
+	out := make(map[uuid.UUID]GroupPinDesignCatalog, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	pgIDs := make([]pgtype.UUID, len(groupIDs))
+	for i, id := range groupIDs {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.ListGroupPinDesignCatalogsByGroupIDs(ctx, pgIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		var designs []GroupPinDesign
+		if err := json.Unmarshal(row.Designs, &designs); err != nil {
+			return nil, err
+		}
+		if designs == nil {
+			designs = []GroupPinDesign{}
+		}
+		out[goUUID(row.GroupID)] = GroupPinDesignCatalog{Revision: row.Revision, Designs: designs}
+	}
+	return out, nil
+}
+
+func (q *Queries) ListGroupAchievementClaimsByGroupIDs(ctx context.Context, groupIDs []uuid.UUID) (map[uuid.UUID][]int32, error) {
+	out := make(map[uuid.UUID][]int32, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	pgIDs := make([]pgtype.UUID, len(groupIDs))
+	for i, id := range groupIDs {
+		pgIDs[i] = pgUUID(id)
+	}
+	rows, err := q.g.ListGroupAchievementClaimsByGroupIDs(ctx, pgIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		gid := goUUID(row.GroupID)
+		out[gid] = append(out[gid], row.AchievementID)
+	}
+	return out, nil
 }

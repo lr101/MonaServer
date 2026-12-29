@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../../build/image-probe', import.meta.url)));
-// Independently encoded 1x1 red PNG.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
 const mime = { '.js': 'application/javascript', '.mjs': 'application/javascript', '.wasm': 'application/wasm', '.html': 'text/html', '.png': 'image/png', '.json': 'application/json' };
 let target;
@@ -19,25 +18,19 @@ const storage = createServer((req, res) => {
   res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'image/png' });
   res.end(png);
 });
-const apiPaths = new Set([
-  '/api/v2/pins/local-image/image',
-  '/api/v2/users/local-image/profile_picture',
-  '/api/v2/users/local-image/profile_picture_small',
-  '/api/v2/groups/local-image/profile_image',
-  '/api/v2/groups/local-image/profile_image_small',
-  '/api/v2/groups/local-image/pin_image',
-]);
 const app = createServer(async (req, res) => {
   try {
     const pathname = new URL(req.url, 'http://localhost').pathname;
-    if (apiPaths.has(pathname)) {
-      apiRequests++;
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end(`${storageOrigin}/image.png`);
+    if (pathname === '/api/v3/batch') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { requests } = JSON.parse(body);
+      apiRequests += requests.length;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ results: requests.map(({ kind, id }) => ({ kind, id, status: 200, imageUrl: `${storageOrigin}/image.png` })) }));
       return;
     }
     if (pathname === '/seed.png') { res.writeHead(200, { 'Content-Type': 'image/png' }).end(png); return; }
-    // The diagnostic entry point needs no third-party page scripts or config.
     if (pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end('<!doctype html><html><head><base href="/"></head><body><script src="flutter_bootstrap.js" async></script></body></html>');
@@ -48,7 +41,7 @@ const app = createServer(async (req, res) => {
     let body = await readFile(filename);
     if (pathname === '/flutter_bootstrap.js') {
       const text = body.toString();
-      const pattern = /(_flutter\.buildConfig\s*=\s*)(\{.*?\})(;\s*\n\s*_flutter\.loader\.load)/s;
+      const pattern = /(_flutter\.buildConfig\s*=\s*)(\{.*\})(;)$/m;
       assert.match(text, pattern, 'Expected Flutter build configuration');
       body = text.replace(pattern, (_, prefix, json, suffix) => {
         const config = JSON.parse(json);
@@ -98,20 +91,19 @@ try {
         assert.equal(await page.getAttribute('body', 'data-image-probe'), 'passed', `${target}/${mode}`);
         assert.deepEqual(blocked, [], 'Unexpected external request was blocked');
         assert.deepEqual(errors, [], 'Browser runtime errors');
-        const expectedDownloads = mode === 'migration' ? 0 : 6;
+        const expectedDownloads = mode === 'migration' ? 0 : 4;
         assert.equal(apiRequests, expectedDownloads, 'Image URL requests');
         assert.equal(imageRequests, expectedDownloads, 'Cross-origin PNG downloads');
         if (mode === 'fresh') {
-          // Reopen the browser database and verify the images survive reload.
           await page.reload();
           await page.waitForFunction(() => document.body.hasAttribute('data-image-probe'), null, { timeout: 60000 });
           assert.equal(await page.getAttribute('body', 'data-image-probe'), 'passed');
-          assert.equal(apiRequests, 6, 'Warm cache must not request URLs again');
-          assert.equal(imageRequests, 6, 'Warm cache must not download again');
+          assert.equal(apiRequests, 4, 'Warm cache must not request URLs again');
+          assert.equal(imageRequests, 4, 'Warm cache must not download again');
           assert.deepEqual(blocked, []);
           assert.deepEqual(errors, []);
         }
-        console.log(`PASS ${target}/${mode}: all six image types decoded`);
+        console.log(`PASS ${target}/${mode}: all four image types decoded`);
       } finally {
         await context.close();
       }

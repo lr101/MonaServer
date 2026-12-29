@@ -1,9 +1,6 @@
-import 'dart:async';
-
 import 'package:buff_lisa/features/navigation/presentation/floating_navigation_dock.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Retains visited destinations while the viewport slides to the selected page.
 class NavigationPages extends StatefulWidget {
   const NavigationPages({
     super.key,
@@ -19,11 +16,13 @@ class NavigationPages extends StatefulWidget {
 class _NavigationPagesState extends State<NavigationPages> {
   static const int _retainedPageLimit = 2;
   late final PageController _controller;
+  late final int _pinnedHomeIndex;
   final List<int> _retainedPages = [];
 
   @override
   void initState() {
     super.initState();
+    _pinnedHomeIndex = widget.selectedIndex;
     _controller = PageController(initialPage: widget.selectedIndex);
     _rememberPage(widget.selectedIndex);
   }
@@ -33,7 +32,7 @@ class _NavigationPagesState extends State<NavigationPages> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedIndex != widget.selectedIndex) {
       _rememberPage(widget.selectedIndex);
-      _selectPage();
+      _selectPage(previousIndex: oldWidget.selectedIndex);
     }
   }
 
@@ -54,22 +53,22 @@ class _NavigationPagesState extends State<NavigationPages> {
     }
   }
 
-  void _selectPage() {
+  void _selectPage({int? previousIndex}) {
     if (!_controller.hasClients) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _selectPage();
+        if (mounted) _selectPage(previousIndex: previousIndex);
       });
       return;
     }
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final multiHop =
+        previousIndex != null && (widget.selectedIndex - previousIndex).abs() > 1;
+    if (MediaQuery.disableAnimationsOf(context) || multiHop) {
       _controller.jumpToPage(widget.selectedIndex);
     } else {
-      unawaited(
-        _controller.animateToPage(
-          widget.selectedIndex,
-          duration: navigationTransitionDuration,
-          curve: Curves.easeInOutCubic,
-        ),
+      _controller.animateToPage(
+        widget.selectedIndex,
+        duration: navigationTransitionDuration,
+        curve: Curves.easeOutCubic,
       );
     }
   }
@@ -89,7 +88,7 @@ class _NavigationPagesState extends State<NavigationPages> {
         _RetainedNavigationPage(
           key: ValueKey(index),
           active: index == widget.selectedIndex,
-          retained: _retainedPages.contains(index),
+          retained: index == _pinnedHomeIndex || _retainedPages.contains(index),
           child: widget.children[index],
         ),
     ],
@@ -113,21 +112,37 @@ class _RetainedNavigationPage extends StatefulWidget {
 
 class _RetainedNavigationPageState extends State<_RetainedNavigationPage>
     with AutomaticKeepAliveClientMixin {
+  bool _hasMountedChild = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _hasMountedChild = widget.active;
+  }
+
   @override
   bool get wantKeepAlive => widget.retained;
 
   @override
   void didUpdateWidget(covariant _RetainedNavigationPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.active) {
+      _hasMountedChild = true;
+    }
     if (oldWidget.retained != widget.retained) updateKeepAlive();
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return ExcludeSemantics(
-      excluding: !widget.active,
-      child: TickerMode(enabled: widget.active, child: widget.child),
+    if (!_hasMountedChild && !widget.active) {
+      return const SizedBox.shrink();
+    }
+    return RepaintBoundary(
+      child: ExcludeSemantics(
+        excluding: !widget.active,
+        child: TickerMode(enabled: widget.active, child: widget.child),
+      ),
     );
   }
 }

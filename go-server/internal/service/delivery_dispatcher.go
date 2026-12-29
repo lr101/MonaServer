@@ -15,7 +15,6 @@ import (
 
 const (
 	KindEmailDelivery    = "delivery.email"
-	KindPushDelivery     = "delivery.push"
 	KindRecoveryDelivery = "delivery.recovery"
 
 	DeliveryStatusPending  = "pending"
@@ -24,24 +23,14 @@ const (
 	DeliveryStatusUnknown  = "unknown_delivery"
 )
 
-// DeliveryJobPayload is intentionally only an attempt reference. Recipient
-// addresses, push tokens, and login/recovery action tokens remain inside the
-// encrypted delivery-attempt payload and never appear in durable job details.
 type DeliveryJobPayload struct {
 	AttemptID uuid.UUID `json:"attemptId"`
 }
 
-// DeliveryPayload is encrypted before persistence. Exactly one channel field
-// must be populated by the dispatcher.
 type DeliveryPayload struct {
 	Email *EmailContent `json:"email,omitempty"`
-	Push  *PushMessage  `json:"push,omitempty"`
 }
 
-// DeliveryAttemptValidationError marks a payload failure that is terminal
-// for the current delivery attempt. The dispatcher records Code and clears
-// the encrypted payload; the underlying sentinel remains available to
-// callers that need to distinguish expiry, key rotation, and corruption.
 type DeliveryAttemptValidationError struct {
 	Code  string
 	Cause error
@@ -75,25 +64,20 @@ type DeliveryAttemptStore interface {
 	GetDeliveryAttempt(context.Context, uuid.UUID) (*db.DeliveryAttempt, error)
 	UpdateDeliveryAttemptOutcome(context.Context, uuid.UUID, string, *string, *string, *string, *time.Time) error
 	ClearDeliveryAttemptPayload(context.Context, uuid.UUID, time.Time) (bool, error)
-	DisableDeviceRegistration(context.Context, uuid.UUID, uuid.UUID) error
 }
 
-// DeliveryDispatcher decrypts one attempt, invokes the channel adapter, and
-// records a structured provider outcome. It does not own a transaction around
-// provider I/O; the durable worker lease supplies crash/retry fencing.
 type DeliveryDispatcher struct {
 	attempts DeliveryAttemptStore
 	keys     *DeliveryKeyRing
 	email    *EmailDelivery
-	push     *PushDelivery
 	clock    func() time.Time
 }
 
-func NewDeliveryDispatcher(attempts DeliveryAttemptStore, keys *DeliveryKeyRing, email *EmailDelivery, push *PushDelivery, clock func() time.Time) *DeliveryDispatcher {
+func NewDeliveryDispatcher(attempts DeliveryAttemptStore, keys *DeliveryKeyRing, email *EmailDelivery, clock func() time.Time) *DeliveryDispatcher {
 	if clock == nil {
 		clock = time.Now
 	}
-	return &DeliveryDispatcher{attempts: attempts, keys: keys, email: email, push: push, clock: clock}
+	return &DeliveryDispatcher{attempts: attempts, keys: keys, email: email, clock: clock}
 }
 
 func RegisterDeliveryHandlers(worker *jobs.Worker, dispatcher *DeliveryDispatcher) error {
@@ -103,21 +87,10 @@ func RegisterDeliveryHandlers(worker *jobs.Worker, dispatcher *DeliveryDispatche
 	if err := jobs.RegisterTyped(worker, KindEmailDelivery, dispatcher.handleEmail); err != nil {
 		return err
 	}
-	if err := jobs.RegisterTyped(worker, KindRecoveryDelivery, dispatcher.handleEmail); err != nil {
-		return err
-	}
-	return jobs.RegisterTyped(worker, KindPushDelivery, dispatcher.handlePush)
+	return jobs.RegisterTyped(worker, KindRecoveryDelivery, dispatcher.handleEmail)
 }
 
-func (d *DeliveryDispatcher) handleEmail(ctx context.Context, job jobs.Job, payload DeliveryJobPayload) jobs.Result {
-	return d.handle(ctx, job, payload, false)
-}
-
-func (d *DeliveryDispatcher) handlePush(ctx context.Context, job jobs.Job, payload DeliveryJobPayload) jobs.Result {
-	return d.handle(ctx, job, payload, true)
-}
-
-func (d *DeliveryDispatcher) handle(ctx context.Context, _ jobs.Job, payload DeliveryJobPayload, push bool) jobs.Result {
+func (d *DeliveryDispatcher) handleEmail(ctx context.Context, _ jobs.Job, payload DeliveryJobPayload) jobs.Result {
 	if d == nil || d.attempts == nil || payload.AttemptID == uuid.Nil {
 		return jobs.Failed(errors.New("invalid delivery attempt"))
 	}
@@ -155,25 +128,12 @@ func (d *DeliveryDispatcher) handle(ctx context.Context, _ jobs.Job, payload Del
 	if err := json.Unmarshal(plaintext, &message); err != nil {
 		return d.recordFailure(ctx, attempt.ID, "delivery_payload_invalid", nil)
 	}
-	var providerResult ProviderResult
-	if push {
-		if attempt.Channel != "push" || message.Push == nil {
-			return d.recordFailure(ctx, attempt.ID, "delivery_channel_mismatch", nil)
-		}
-		if d.push == nil {
-			providerResult = ProviderResult{Outcome: ProviderDisabled, ErrorCode: "provider_disabled"}
-		} else {
-			providerResult = d.push.Send(ctx, *message.Push)
-		}
-	} else {
-		if attempt.Channel == "push" || message.Email == nil {
-			return d.recordFailure(ctx, attempt.ID, "delivery_channel_mismatch", nil)
-		}
-		if d.email == nil {
-			providerResult = ProviderResult{Outcome: ProviderDisabled, ErrorCode: "provider_disabled"}
-		} else {
-			providerResult = d.email.Send(ctx, *message.Email)
-		}
+	if attempt.Channel != "email" || message.Email == nil {
+		return d.recordFailure(ctx, attempt.ID, "delivery_channel_mismatch", nil)
+	}
+	providerResult := ProviderResult{Outcome: ProviderDisabled, ErrorCode: "provider_disabled"}
+	if d.email != nil {
+		providerResult = d.email.Send(ctx, *message.Email)
 	}
 	return d.recordProviderResult(ctx, attempt, providerResult)
 }
@@ -219,11 +179,6 @@ func (d *DeliveryDispatcher) recordProviderResult(ctx context.Context, attempt *
 	}
 	if err := d.clearPayload(ctx, attempt.ID); err != nil {
 		return jobs.Retry(err)
-	}
-	if IsInvalidDeviceToken(result) && attempt.DeviceID != nil && attempt.AccountID != nil {
-		if err := d.attempts.DisableDeviceRegistration(ctx, *attempt.DeviceID, *attempt.AccountID); err != nil {
-			return jobs.Retry(err)
-		}
 	}
 	jobResult := result.JobResult()
 	if result.Outcome == ProviderTransientFailure || result.Outcome == ProviderUnknownDelivery {

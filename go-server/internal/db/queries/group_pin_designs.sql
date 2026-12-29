@@ -3,6 +3,17 @@ SELECT revision, designs
 FROM group_pin_designs
 WHERE group_id = $1;
 
+-- name: ListGroupPinDesignCatalogsByGroupIDs :many
+SELECT group_id, revision, designs
+FROM group_pin_designs
+WHERE group_id = ANY(sqlc.arg('group_ids')::uuid[]);
+
+-- name: ListGroupAchievementClaimsByGroupIDs :many
+SELECT group_id, achievement_id
+FROM group_achievement_claims
+WHERE group_id = ANY(sqlc.arg('group_ids')::uuid[])
+ORDER BY group_id, achievement_id;
+
 -- name: UpdateGroupPinDesignCatalog :one
 INSERT INTO group_pin_designs AS stored (
     group_id, revision, designs

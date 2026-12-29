@@ -1,7 +1,6 @@
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Supplies the category identity to a milestone displayed in a track list.
 class AchievementTrackScope extends InheritedWidget {
   const AchievementTrackScope({
     super.key,
@@ -20,7 +19,6 @@ class AchievementTrackScope extends InheritedWidget {
       oldWidget.hasBulkCollect != hasBulkCollect;
 }
 
-/// The same compact milestone surface for personal and group achievements.
 class AchievementCard extends StatelessWidget {
   const AchievementCard({
     super.key,
@@ -264,7 +262,6 @@ class AchievementCard extends StatelessWidget {
               vertical: MediaQuery.sizeOf(context).width >= 820 ? 12 : 8,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
                   width: MediaQuery.sizeOf(context).width >= 820 ? 40 : 36,

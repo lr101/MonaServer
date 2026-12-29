@@ -1,11 +1,10 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 import 'package:openapi/api.dart';
 
-/// Admits an exchanged credential through the established consumer session
-/// lifecycle. It never writes credentials itself.
 class GlobalDataEmailLoginAdmissionAdapter implements EmailLoginAdmissionPort {
   GlobalDataEmailLoginAdmissionAdapter({
     required this.global,
@@ -66,11 +65,8 @@ class GlobalDataEmailLoginAdmissionAdapter implements EmailLoginAdmissionPort {
   ) async {
     try {
       await revoker?.call(credentials);
-    } catch (_) {
-      // The consumed email-link credential cannot be replayed. Revocation is
-      // useful cleanup, but failures must not expose transport details.
+    } catch (error, stack) {
+      reportFailure(FailureSite.revokeCredential, error, stack);
     }
   }
 }
-
-typedef EmailLoginSessionAdapter = GlobalDataEmailLoginAdmissionAdapter;

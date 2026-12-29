@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
-import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
@@ -480,12 +479,7 @@ void main() {
       ProviderScope(
         overrides: [
           groupDetailsProvider('group-id').overrideWith(
-            (ref) => Stream.value(
-              const GroupDetailsState(
-                group: null,
-                pins: AsyncData<List<PinEntity>>([]),
-              ),
-            ),
+            (ref) => Stream.value(const GroupDetailsState(group: null)),
           ),
         ],
         child: const MaterialApp(home: UserGroupOverview(groupId: 'group-id')),
@@ -500,7 +494,7 @@ void main() {
 }
 
 GroupDetailsState _details(GroupEntity group) =>
-    GroupDetailsState(group: group, pins: const AsyncData<List<PinEntity>>([]));
+    GroupDetailsState(group: group);
 
 class _EmptyUserGroupService extends UserGroupService {
   @override

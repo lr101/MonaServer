@@ -62,7 +62,7 @@ class RoundImage extends ConsumerWidget {
                 ),
               ),
             ),
-            if (child != null) child!,
+            ?child,
           ],
         ),
       ),

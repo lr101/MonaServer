@@ -1,15 +1,17 @@
+import 'dart:async';
+
 import 'package:buff_lisa/data/database/account_session.dart';
+import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
-import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker.dart';
+import 'package:buff_lisa/features/map_home/data/pin_cluster_index.dart';
 import 'package:flutter/animation.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-part 'map_state.freezed.dart';
 part 'map_state.g.dart';
 
 abstract interface class LocationPermissionGateway {
@@ -42,11 +44,15 @@ class MapLocationAnimator {
     required this.controller,
     required this.move,
     required this.onComplete,
-  });
+  }) : _curvedAnimation = CurvedAnimation(
+         parent: controller,
+         curve: Curves.easeOutCubic,
+       );
 
   final AnimationController controller;
   final void Function(LatLng center, double zoom) move;
   final void Function(LatLng center, double zoom) onComplete;
+  final CurvedAnimation _curvedAnimation;
   VoidCallback? _animationListener;
   AnimationStatusListener? _statusListener;
 
@@ -55,9 +61,20 @@ class MapLocationAnimator {
     required double currentZoom,
     required LatLng destination,
     required double destinationZoom,
+    Duration? duration,
   }) {
     controller.stop();
     _removeListeners();
+
+    if (duration == Duration.zero) {
+      move(destination, destinationZoom);
+      onComplete(destination, destinationZoom);
+      return;
+    }
+
+    if (duration != null) {
+      controller.duration = duration;
+    }
 
     final latitude = Tween<double>(
       begin: currentCenter.latitude,
@@ -68,15 +85,14 @@ class MapLocationAnimator {
       end: destination.longitude,
     );
     final zoom = Tween<double>(begin: currentZoom, end: destinationZoom);
-    final animation = CurvedAnimation(
-      parent: controller,
-      curve: Curves.fastOutSlowIn,
-    );
 
     _animationListener = () {
       move(
-        LatLng(latitude.evaluate(animation), longitude.evaluate(animation)),
-        zoom.evaluate(animation),
+        LatLng(
+          latitude.evaluate(_curvedAnimation),
+          longitude.evaluate(_curvedAnimation),
+        ),
+        zoom.evaluate(_curvedAnimation),
       );
     };
     _statusListener = (status) {
@@ -94,6 +110,7 @@ class MapLocationAnimator {
   void dispose() {
     controller.stop();
     _removeListeners();
+    _curvedAnimation.dispose();
   }
 
   void _removeListeners() {
@@ -110,22 +127,41 @@ class MapLocationAnimator {
   }
 }
 
-@freezed
-abstract class MapState with _$MapState {
-  const factory MapState({required List<Marker> markers}) = _MapState;
-}
+PinClusterIndex _buildPinClusterIndexInIsolate(List<PinEntity> pins) =>
+    PinClusterIndex.build(pins);
 
-@Riverpod(keepAlive: true)
-class MapStates extends _$MapStates {
+class _PinClusterIndexNotifier extends Notifier<PinClusterIndex> {
+  static const int _isolateThreshold = 1000;
+  int _buildGeneration = 0;
+
   @override
-  MapState build() {
-    return MapState(
-      markers: ref.watch(activatedPinsWithoutLoadingProvider).map((pin) {
-        return CustomMarkerWidget(pinDto: pin);
-      }).toList(),
-    );
+  PinClusterIndex build() {
+    final pins = ref.watch(activatedPinsWithoutLoadingProvider);
+    final previous = stateOrNull;
+    if (previous != null) {
+      final reused = previous.reuseGeometryIfUnchanged(pins);
+      if (reused != null) return reused;
+    }
+    final generation = ++_buildGeneration;
+    if (!kIsWeb && pins.length > _isolateThreshold) {
+      final snapshot = pins.toList(growable: false);
+      unawaited(
+        compute(_buildPinClusterIndexInIsolate, snapshot).then((built) {
+          if (ref.mounted && _buildGeneration == generation) {
+            state = built;
+          }
+        }),
+      );
+      return previous ?? PinClusterIndex.build(const []);
+    }
+    return PinClusterIndex.build(pins);
   }
 }
+
+final pinClusterIndexProvider =
+    NotifierProvider<_PinClusterIndexNotifier, PinClusterIndex>(
+      _PinClusterIndexNotifier.new,
+    );
 
 @Riverpod(keepAlive: true)
 Stream<Position> currentLocation(Ref ref) async* {

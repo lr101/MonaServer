@@ -6,36 +6,41 @@ import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design.dart';
 import 'package:buff_lisa/widgets/custom_marker/presentation/custom_marker_content.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pre-rendered bitmaps for map pins and cluster bubbles.
-///
-/// The cluster layer rebuilds, relays out and repaints every visible marker
-/// on each frame of a pan or zoom. Painting the pin widgets directly means a
-/// path shadow, a path clip, an outline and a filtered image per pin per
-/// frame, and two blurred shadows per cluster bubble. That cost grows with the
-/// number of visible items and made dense maps stutter. Each distinct pin or
-/// bubble is therefore painted once into a device-resolution image, and the
-/// map draws only that image afterwards.
 class MapMarkerBitmaps {
   MapMarkerBitmaps._();
 
-  /// Extra space around the marker box so shadows are not cut off.
   static const double pinMargin = 4;
 
-  /// Bubble bitmaps cover the full 80×80 cluster slot around the 48×48
-  /// touch target, which leaves room for the blurred shadows.
   static const double bubbleMargin = 16;
 
   static const int _maxEntries = 256;
 
-  static final _decoded = _Lru<Uint8List, ui.Image>(_maxEntries);
+  static void _scheduleImageDispose(ui.Image image) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+  }
+
+  static final _decoded = _Lru<Uint8List, ui.Image>(
+    _maxEntries,
+    onEvict: _scheduleImageDispose,
+  );
   static final _decoding = <Uint8List, Future<void>>{};
   static final _failed = Expando<bool>('map-marker-decode-failed');
-  static final _pins = _Lru<_PinBitmapKey, ui.Image>(_maxEntries);
-  static final _bubbles = _Lru<_BubbleBitmapKey, ui.Image>(_maxEntries);
+  static final _pins = _Lru<_PinBitmapKey, ui.Image>(
+    _maxEntries,
+    onEvict: _scheduleImageDispose,
+  );
+  static final _bubbles = _Lru<_BubbleBitmapKey, ui.Image>(
+    _maxEntries,
+    onEvict: _scheduleImageDispose,
+  );
+  static final _bubbleBackgrounds = _Lru<_BubbleBackgroundKey, ui.Image>(
+    16,
+    onEvict: _scheduleImageDispose,
+  );
+  static final _bubbleLabels = _Lru<_BubbleLabelKey, _CachedBubbleLabel>(
+    _maxEntries,
+  );
 
-  /// Returns the pin bitmap if the group image is already decoded. Otherwise
-  /// it starts decoding, calls [onReady] when done and returns null, so the
-  /// caller can show the regular widget meanwhile.
   static ui.Image? pin({
     required Uint8List imageBytes,
     required MapPinDesign design,
@@ -84,7 +89,6 @@ class MapMarkerBitmaps {
     });
   }
 
-  /// Returns the cluster bubble bitmap for [count].
   static ui.Image bubble({
     required int count,
     required Color primaryContainer,
@@ -116,17 +120,106 @@ class MapMarkerBitmaps {
     );
   }
 
+  static void paintBubble(
+    Canvas canvas, {
+    required Offset center,
+    required int count,
+    required Color primaryContainer,
+    required TextStyle textStyle,
+    required TextScaler textScaler,
+    required TextDirection textDirection,
+    required double devicePixelRatio,
+    required Paint bitmapPaint,
+  }) {
+    final bgKey = (
+      primaryContainer: primaryContainer,
+      devicePixelRatio: devicePixelRatio,
+    );
+    final bg = _bubbleBackgrounds[bgKey] ??= _record(
+      const Size.square(clusterBubbleHitSize),
+      bubbleMargin,
+      devicePixelRatio,
+      (c) => _paintClusterBubbleBackground(
+        c,
+        primaryContainer: primaryContainer,
+        textDirection: textDirection,
+      ),
+    );
+
+    const half = clusterBubbleHitSize / 2;
+    canvas.drawImageRect(
+      bg,
+      Rect.fromLTWH(0, 0, bg.width.toDouble(), bg.height.toDouble()),
+      Rect.fromLTWH(
+        center.dx - half - bubbleMargin,
+        center.dy - half - bubbleMargin,
+        clusterBubbleHitSize + bubbleMargin * 2,
+        clusterBubbleHitSize + bubbleMargin * 2,
+      ),
+      bitmapPaint,
+    );
+
+    final labelKey = (
+      count: count,
+      textStyle: textStyle,
+      textScaler: textScaler,
+      textDirection: textDirection,
+    );
+    var label = _bubbleLabels[labelKey];
+    if (label == null) {
+      final painter = TextPainter(
+        text: TextSpan(text: count.toString(), style: textStyle),
+        textDirection: textDirection,
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      const available = _clusterBubbleDiameter - 2 * 2 - 2 * 3;
+      final fit = math.min(
+        1.0,
+        math.min(available / painter.width, available / painter.height),
+      );
+      label = _CachedBubbleLabel(painter, fit);
+      final evicted = _bubbleLabels.putAndReturnEvicted(labelKey, label);
+      evicted?.painter.dispose();
+    }
+
+    canvas
+      ..save()
+      ..translate(center.dx, center.dy)
+      ..scale(label.fit)
+      ..translate(-label.painter.width / 2, -label.painter.height / 2);
+    label.painter.paint(canvas, Offset.zero);
+    canvas.restore();
+  }
+
   @visibleForTesting
   static void clear() {
+    for (final img in _decoded.values) {
+      img.dispose();
+    }
     _decoded.clear();
     _decoding.clear();
+    for (final img in _pins.values) {
+      img.dispose();
+    }
     _pins.clear();
+    for (final img in _bubbles.values) {
+      img.dispose();
+    }
     _bubbles.clear();
+    for (final img in _bubbleBackgrounds.values) {
+      img.dispose();
+    }
+    _bubbleBackgrounds.clear();
+    for (final label in _bubbleLabels.values) {
+      label.painter.dispose();
+    }
+    _bubbleLabels.clear();
   }
 
   static Future<void> _decode(Uint8List bytes) async {
     try {
-      final codec = await ui.instantiateImageCodec(bytes);
+      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 144);
       final frame = await codec.getNextFrame();
       codec.dispose();
       _decoded[bytes] = frame.image;
@@ -158,8 +251,6 @@ class MapMarkerBitmaps {
   }
 }
 
-/// Paints the same pin as [PinMarkerImage] at [size] (which must keep the
-/// 48:56 marker aspect ratio) with [image] as the group picture.
 void paintMapPin(
   Canvas canvas,
   Size size, {
@@ -207,7 +298,6 @@ void paintMapPin(
       image: image,
       fit: BoxFit.cover,
       colorFilter: colorFilter,
-      filterQuality: FilterQuality.medium,
     );
   } else {
     final center = Offset(width / 2, height / 2);
@@ -221,7 +311,6 @@ void paintMapPin(
       image: image,
       fit: BoxFit.cover,
       colorFilter: colorFilter,
-      filterQuality: FilterQuality.medium,
     );
   }
   canvas.restore();
@@ -298,11 +387,28 @@ void paintMapPin(
   }
 }
 
-/// Size of the cluster bubble touch target.
 const double clusterBubbleHitSize = 48;
 const double _clusterBubbleDiameter = 34;
 
-/// Paints the map cluster bubble inside a [clusterBubbleHitSize] square.
+void _paintClusterBubbleBackground(
+  Canvas canvas, {
+  required Color primaryContainer,
+  required TextDirection textDirection,
+}) {
+  const inset = (clusterBubbleHitSize - _clusterBubbleDiameter) / 2;
+  final decoration = clusterBubbleDecoration(primaryContainer);
+  final boxPainter = decoration.createBoxPainter();
+  boxPainter.paint(
+    canvas,
+    const Offset(inset, inset),
+    ImageConfiguration(
+      size: const Size.square(_clusterBubbleDiameter),
+      textDirection: textDirection,
+    ),
+  );
+  boxPainter.dispose();
+}
+
 void paintClusterBubble(
   Canvas canvas, {
   required int count,
@@ -311,15 +417,10 @@ void paintClusterBubble(
   required TextScaler textScaler,
   required TextDirection textDirection,
 }) {
-  const inset = (clusterBubbleHitSize - _clusterBubbleDiameter) / 2;
-  final decoration = clusterBubbleDecoration(primaryContainer);
-  decoration.createBoxPainter().paint(
+  _paintClusterBubbleBackground(
     canvas,
-    const Offset(inset, inset),
-    ImageConfiguration(
-      size: const Size.square(_clusterBubbleDiameter),
-      textDirection: textDirection,
-    ),
+    primaryContainer: primaryContainer,
+    textDirection: textDirection,
   );
 
   final painter = TextPainter(
@@ -328,8 +429,6 @@ void paintClusterBubble(
     textScaler: textScaler,
     maxLines: 1,
   )..layout();
-  // Same as the scale-down FittedBox inside the bubble's 2px border and 3px
-  // padding.
   const available = _clusterBubbleDiameter - 2 * 2 - 2 * 3;
   final fit = math.min(
     1.0,
@@ -345,7 +444,6 @@ void paintClusterBubble(
   painter.dispose();
 }
 
-/// Decoration of the orange cluster bubble.
 BoxDecoration clusterBubbleDecoration(Color primaryContainer) => BoxDecoration(
   shape: BoxShape.circle,
   color: primaryContainer == const Color(0xFFE88F1D)
@@ -366,7 +464,6 @@ BoxDecoration clusterBubbleDecoration(Color primaryContainer) => BoxDecoration(
   ],
 );
 
-/// Text style of the number on a cluster bubble.
 const TextStyle clusterBubbleTextStyle = TextStyle(
   fontSize: 14.0,
   fontWeight: FontWeight.w800,
@@ -399,7 +496,6 @@ void _paintIcon(
   painter.dispose();
 }
 
-/// Draws a cached marker bitmap over its layout box plus [margin].
 class MarkerBitmapPainter extends CustomPainter {
   const MarkerBitmapPainter(this.image, {required this.margin});
 
@@ -424,44 +520,6 @@ class MarkerBitmapPainter extends CustomPainter {
   @override
   bool shouldRepaint(MarkerBitmapPainter oldDelegate) =>
       !identical(oldDelegate.image, image) || oldDelegate.margin != margin;
-}
-
-/// Cluster bubble drawn from a cached bitmap.
-class MapClusterBubble extends StatelessWidget {
-  const MapClusterBubble({super.key, required this.count, this.onTap});
-
-  final int count;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final image = MapMarkerBitmaps.bubble(
-      count: count,
-      primaryContainer: Theme.of(context).colorScheme.primaryContainer,
-      textStyle: DefaultTextStyle.of(context).style
-          .merge(clusterBubbleTextStyle),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
-      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-    );
-    return Align(
-      child: Semantics(
-        button: true,
-        label: count == 1 ? 'Show 1 pin' : 'Show $count pins',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: CustomPaint(
-            size: const Size.square(clusterBubbleHitSize),
-            painter: MarkerBitmapPainter(
-              image,
-              margin: MapMarkerBitmaps.bubbleMargin,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _PinBitmapKey {
@@ -527,13 +585,33 @@ typedef _BubbleBitmapKey = ({
   double devicePixelRatio,
 });
 
-/// Small insertion-ordered cache. Evicted images are left to the garbage
-/// collector because a painter may still be drawing them this frame.
+typedef _BubbleBackgroundKey = ({
+  Color primaryContainer,
+  double devicePixelRatio,
+});
+
+typedef _BubbleLabelKey = ({
+  int count,
+  TextStyle textStyle,
+  TextScaler textScaler,
+  TextDirection textDirection,
+});
+
+class _CachedBubbleLabel {
+  const _CachedBubbleLabel(this.painter, this.fit);
+
+  final TextPainter painter;
+  final double fit;
+}
+
 class _Lru<K, V> {
-  _Lru(this.capacity);
+  _Lru(this.capacity, {this.onEvict});
 
   final int capacity;
+  final void Function(V value)? onEvict;
   final _map = <K, V>{};
+
+  Iterable<V> get values => _map.values;
 
   V? operator [](K key) {
     final value = _map.remove(key);
@@ -542,12 +620,21 @@ class _Lru<K, V> {
   }
 
   void operator []=(K key, V value) {
-    _map
-      ..remove(key)
-      ..[key] = value;
-    while (_map.length > capacity) {
-      _map.remove(_map.keys.first);
+    final evicted = putAndReturnEvicted(key, value);
+    if (evicted != null) onEvict?.call(evicted);
+  }
+
+  V? putAndReturnEvicted(K key, V value) {
+    final replaced = _map.remove(key);
+    if (replaced != null && !identical(replaced, value)) {
+      onEvict?.call(replaced);
     }
+    _map[key] = value;
+    V? evicted;
+    while (_map.length > capacity) {
+      evicted = _map.remove(_map.keys.first);
+    }
+    return evicted;
   }
 
   void clear() => _map.clear();

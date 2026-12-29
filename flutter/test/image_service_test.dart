@@ -11,23 +11,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:transparent_image/transparent_image.dart';
 
 void main() {
-  test('pin image stream forwards encoded bytes without predecoding', () async {
+  test('image stream forwards encoded bytes without predecoding', () async {
     final bytes = Uint8List.fromList(kTransparentImage);
-    final repository = _RecordingImageRepository(ImageType.pin)
+    final repository = _RecordingImageRepository(ImageType.group)
       ..watchedBytes = bytes;
     final container = ProviderContainer(
-      overrides: [pinImageRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        groupProfileRepoProvider.overrideWithValue(repository),
+        userGroupServiceProvider.overrideWith(_FakeUserGroupService.new),
+      ],
     );
     addTearDown(container.dispose);
 
     final subscription = container.listen(
-      pinImageBytesProvider('pin-1'),
+      groupProfilePictureByIdProvider('group-1'),
       (_, _) {},
       fireImmediately: true,
     );
     addTearDown(subscription.close);
 
-    final image = await container.read(pinImageBytesProvider('pin-1').future);
+    final image = await container.read(
+      groupProfilePictureByIdProvider('group-1').future,
+    );
 
     expect(image, same(bytes));
   });
@@ -116,9 +121,10 @@ void main() {
     },
   );
 
-  test('search thumbnails use the supplied URL after subscribing', () async {
+  test('group image provider watches before fetching the image', () async {
     final repository = _RecordingImageRepository(ImageType.groupSmall)
-      ..urlFetchGate = Completer<void>();
+      ..fetchGate = Completer<void>();
+    final firstEmission = Completer<void>();
     final container = ProviderContainer(
       overrides: [
         groupProfileSmallRepoProvider.overrideWithValue(repository),
@@ -136,49 +142,7 @@ void main() {
     await container.read(userGroupServiceProvider.future);
 
     final subscription = container.listen(
-      groupProfilePictureSmallByUrlProvider((
-        groupId: 'group-1',
-        url: 'https://example.com/group-small.png',
-      )),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(subscription.close);
-
-    await repository.urlFetchStarted.future.timeout(
-      const Duration(milliseconds: 100),
-    );
-
-    expect(repository.events, ['watch-created', 'watch-listened', 'fetch-url']);
-    expect(repository.fetches, isEmpty);
-    expect(repository.urlFetches, [
-      ('group-1', 'https://example.com/group-small.png', false, true),
-    ]);
-    repository.urlFetchGate!.complete();
-  });
-
-  test('group pin image provider watches before fetching the image', () async {
-    final repository = _RecordingImageRepository(ImageType.groupPin)
-      ..fetchGate = Completer<void>();
-    final firstEmission = Completer<void>();
-    final container = ProviderContainer(
-      overrides: [
-        groupPinImageRepoProvider.overrideWithValue(repository),
-        userGroupServiceProvider.overrideWith(_FakeUserGroupService.new),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    final membershipSubscription = container.listen(
-      userGroupServiceProvider,
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(membershipSubscription.close);
-    await container.read(userGroupServiceProvider.future);
-
-    final subscription = container.listen(
-      groupPinImageByIdProvider('group-1'),
+      groupProfilePictureSmallByIdProvider('group-1'),
       (_, value) {
         if (value.hasValue && !firstEmission.isCompleted) {
           firstEmission.complete();
@@ -194,13 +158,13 @@ void main() {
     repository.fetchGate!.complete();
   });
 
-  test('group pin image provider forwards refresh errors', () async {
+  test('group image provider forwards refresh errors', () async {
     final error = StateError('refresh failed');
-    final repository = _RecordingImageRepository(ImageType.groupPin)
+    final repository = _RecordingImageRepository(ImageType.groupSmall)
       ..fetchError = error;
     final container = ProviderContainer(
       overrides: [
-        groupPinImageRepoProvider.overrideWithValue(repository),
+        groupProfileSmallRepoProvider.overrideWithValue(repository),
         userGroupServiceProvider.overrideWith(_FakeUserGroupService.new),
       ],
     );
@@ -216,7 +180,7 @@ void main() {
 
     final errorFuture = Completer<Object>();
     final subscription = container.listen(
-      groupPinImageByIdProvider('group-1'),
+      groupProfilePictureSmallByIdProvider('group-1'),
       (_, value) {
         value.whenOrNull(
           error: (error, _) {
@@ -252,44 +216,21 @@ class _RecordingImageRepository implements IImageRepository {
   final ImageType type;
   final List<(String, bool)> fetches = [];
   final List<(String, String, bool)> overrides = [];
-  final List<(String, String, bool, bool)> urlFetches = [];
   final List<String> events = [];
   Completer<void>? fetchGate;
   Object? fetchError;
-  Completer<void>? urlFetchGate;
-  final urlFetchStarted = Completer<void>();
-  Object? urlFetchError;
   Uint8List? watchedBytes;
 
   @override
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) async {
     events.add('fetch');
     fetches.add((id, keepAlive));
     await fetchGate?.future;
     final error = fetchError;
-    if (error != null) throw error;
-    return null;
-  }
-
-  @override
-  Future<Uint8List?> fetchImageFromUrl(
-    String id,
-    String url,
-    bool keepAlive, {
-    bool fallbackToEndpoint = true,
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
-    ImageRequestCancellation? cancellation,
-  }) async {
-    events.add('fetch-url');
-    urlFetches.add((id, url, keepAlive, fallbackToEndpoint));
-    if (!urlFetchStarted.isCompleted) urlFetchStarted.complete();
-    await urlFetchGate?.future;
-    final error = urlFetchError;
     if (error != null) throw error;
     return null;
   }

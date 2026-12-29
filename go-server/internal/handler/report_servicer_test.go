@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -49,20 +50,13 @@ func setupReportHandlerDB(t *testing.T) (*db.Queries, uuid.UUID, uuid.UUID) {
 	return q, reporterID, adminID
 }
 
-func reportAdminContext(adminID uuid.UUID) context.Context {
-	return reportContextWithCapabilities(adminID, []string{"reports.read", "reports.review", "reports.resolve", "reports.dismiss"})
-}
-
-func reportSuperadminContext(adminID uuid.UUID) context.Context {
-	return reportContextWithCapabilities(adminID, []string{"superadmin"})
-}
-
-func reportContextWithCapabilities(adminID uuid.UUID, capabilities []string) context.Context {
-	principal := middleware.AdminPrincipal{
-		UserID: adminID.String(), State: "authenticated", Capabilities: capabilities,
+func testDatabaseURL(t *testing.T) string {
+	t.Helper()
+	dsn := strings.TrimSpace(os.Getenv("TEST_DATABASE_URL"))
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set; skipping integration test")
 	}
-	ctx := middleware.WithAdminPrincipal(context.Background(), principal)
-	return middleware.WithUser(ctx, adminID, middleware.RoleAdmin)
+	return dsn
 }
 
 type captureReportServicer struct {
@@ -119,7 +113,7 @@ func TestReportErrorResponseExposesConflictAndRateLimit(t *testing.T) {
 
 func TestCreateReportPersistsWithoutSMTPAndRejectsForgedReporter(t *testing.T) {
 	q, reporterID, _ := setupReportHandlerDB(t)
-	servicer := NewReportServicer(nil, q)
+	servicer := NewReportServicer(nil, q, service.ReportServiceConfig{})
 	ctx := middleware.WithUser(context.Background(), reporterID, middleware.RoleUser)
 
 	response, err := servicer.CreateReport(ctx, genserver.ReportDto{UserId: reporterID.String(), Report: "Bug", Message: "details"}, "explicit-key")
@@ -207,7 +201,7 @@ func TestReportTargetFromDTOCarriesExplicitKind(t *testing.T) {
 
 func TestCreateReportRejectsInvalidTargetBeforePersistence(t *testing.T) {
 	userID := uuid.New()
-	servicer := NewReportServicer(nil, nil)
+	servicer := NewReportServicer(nil, nil, service.ReportServiceConfig{})
 	ctx := middleware.WithUser(context.Background(), userID, middleware.RoleUser)
 
 	for _, test := range []struct {
@@ -249,7 +243,7 @@ func TestCreateReportPersistsStructuredTarget(t *testing.T) {
 	targetIDText := targetID.String()
 	targetKind := "user"
 
-	response, err := NewReportServicer(nil, q).CreateReport(
+	response, err := NewReportServicer(nil, q, service.ReportServiceConfig{}).CreateReport(
 		middleware.WithUser(context.Background(), reporterID, middleware.RoleUser),
 		genserver.ReportDto{UserId: reporterID.String(), Report: "Bug", Message: "target details", TargetId: &targetIDText, TargetKind: &targetKind},
 		"structured-target-key",
@@ -280,7 +274,7 @@ func stringPointer(value string) *string {
 }
 
 func TestCreateReportAuthenticatedWithoutRepositoryDoesNotMailOnly(t *testing.T) {
-	servicer := NewReportServicer(nil, nil)
+	servicer := NewReportServicer(nil, nil, service.ReportServiceConfig{})
 	userID := uuid.New()
 	response, err := servicer.CreateReport(middleware.WithUser(context.Background(), userID, middleware.RoleUser), genserver.ReportDto{
 		UserId: userID.String(), Report: "Bug", Message: "details",
@@ -318,24 +312,16 @@ func TestCaptureReportRequestCarriesIdempotencyAndClientIP(t *testing.T) {
 	}
 }
 
-func TestAdminReportHandlerRequiresCapabilityAndSupportsReviewWorkflow(t *testing.T) {
-	q, reporterID, adminID := setupReportHandlerDB(t)
-	reports := service.NewReportService(q)
+func TestAdminReportHandlerSupportsReviewWorkflow(t *testing.T) {
+	q, reporterID, _ := setupReportHandlerDB(t)
+	reports := service.NewReportService(q, service.ReportServiceConfig{})
 	created, err := reports.Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "review details"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
 	}
 	servicer := NewAdminReportsServicer(q, reports)
 
-	unauthorized, err := servicer.ListAdminReports(context.Background(), "", 25, "", "")
-	if err != nil {
-		t.Fatalf("unauthorized list: %v", err)
-	}
-	if unauthorized.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthorized list status = %d, want 401", unauthorized.Code)
-	}
-
-	ctx := reportSuperadminContext(adminID)
+	ctx := context.Background()
 	listed, err := servicer.ListAdminReports(ctx, "", 25, "", "")
 	if err != nil || listed.Code != http.StatusOK {
 		t.Fatalf("list reports = %#v err=%v", listed, err)
@@ -345,7 +331,7 @@ func TestAdminReportHandlerRequiresCapabilityAndSupportsReviewWorkflow(t *testin
 		t.Fatalf("list body = %#v", listed.Body)
 	}
 
-	updated, err := servicer.UpdateAdminReport(ctx, created.ID.String(), "", genserver.AdminReportUpdateRequestDto{
+	updated, err := servicer.UpdateAdminReport(ctx, created.ID.String(), genserver.AdminReportUpdateRequestDto{
 		ExpectedRevision: created.Revision, Status: genserver.RESOLVED,
 		Note: stringPtr("handled"),
 	})
@@ -357,22 +343,22 @@ func TestAdminReportHandlerRequiresCapabilityAndSupportsReviewWorkflow(t *testin
 		t.Fatalf("updated body = %#v", updated.Body)
 	}
 
-	stale, err := servicer.UpdateAdminReport(ctx, created.ID.String(), "", genserver.AdminReportUpdateRequestDto{
+	stale, err := servicer.UpdateAdminReport(ctx, created.ID.String(), genserver.AdminReportUpdateRequestDto{
 		ExpectedRevision: created.Revision, Status: genserver.OPEN,
 	})
 	if err != nil || stale.Code != http.StatusConflict {
 		t.Fatalf("stale update = %#v err=%v", stale, err)
 	}
 
-	note, err := servicer.AddAdminReportNote(ctx, created.ID.String(), "", genserver.AdminReportNoteRequestDto{Text: "follow-up"})
+	note, err := servicer.AddAdminReportNote(ctx, created.ID.String(), genserver.AdminReportNoteRequestDto{Text: "follow-up"})
 	if err != nil || note.Code != http.StatusCreated {
 		t.Fatalf("add note = %#v err=%v", note, err)
 	}
 }
 
-func TestAdminReportUpdateUsesReviewCapabilityAndExplicitNullClearsAssignee(t *testing.T) {
-	q, reporterID, adminID := setupReportHandlerDB(t)
-	reports := service.NewReportService(q)
+func TestAdminReportUpdateExplicitNullClearsAssignee(t *testing.T) {
+	q, reporterID, _ := setupReportHandlerDB(t)
+	reports := service.NewReportService(q, service.ReportServiceConfig{})
 	created, err := reports.Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "assignment clear"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
@@ -384,38 +370,32 @@ func TestAdminReportUpdateUsesReviewCapabilityAndExplicitNullClearsAssignee(t *t
 		t.Fatalf("insert assignee: %v", err)
 	}
 	servicer := NewAdminReportsServicer(q, reports)
-	assigned, err := servicer.UpdateAdminReport(reportAdminContext(adminID), created.ID.String(), "", genserver.AdminReportUpdateRequestDto{
+	assigned, err := servicer.UpdateAdminReport(context.Background(), created.ID.String(), genserver.AdminReportUpdateRequestDto{
 		ExpectedRevision: created.Revision, Status: genserver.OPEN, AssigneeUserId: stringPtr(assigneeID.String()),
 	})
 	if err != nil || assigned.Code != http.StatusOK {
 		t.Fatalf("assign report = %#v err=%v", assigned, err)
 	}
-	reviewOnly := middleware.WithAdminPrincipal(context.Background(), middleware.AdminPrincipal{
-		UserID: adminID.String(), State: "authenticated", Capabilities: []string{"reports.read", "reports.review"},
-	})
-	reviewOnly = middleware.WithUser(reviewOnly, adminID, middleware.RoleAdmin)
 	controller := genserver.NewAdminReportsAPIController(servicer)
 	router := chi.NewRouter()
 	for _, route := range controller.OrderedRoutes() {
 		router.Method(route.Method, route.Pattern, route.HandlerFunc)
 	}
 	omitted := httptest.NewRequest(http.MethodPatch, "/api/v3/admin/reports/"+created.ID.String(), strings.NewReader(`{"expectedRevision":2,"status":"open"}`))
-	omitted = omitted.WithContext(reviewOnly)
 	omittedRecorder := httptest.NewRecorder()
 	router.ServeHTTP(omittedRecorder, omitted)
 	if omittedRecorder.Code != http.StatusOK {
-		t.Fatalf("review-only omitted assignee status = %d, body=%s", omittedRecorder.Code, omittedRecorder.Body.String())
+		t.Fatalf("omitted assignee status = %d, body=%s", omittedRecorder.Code, omittedRecorder.Body.String())
 	}
 	stored, err := q.GetReport(context.Background(), created.ID)
 	if err != nil || stored == nil || stored.AssigneeUserID == nil || *stored.AssigneeUserID != assigneeID {
 		t.Fatalf("omitted assignee = %#v err=%v", stored, err)
 	}
 	request := httptest.NewRequest(http.MethodPatch, "/api/v3/admin/reports/"+created.ID.String(), strings.NewReader(`{"expectedRevision":3,"status":"dismissed","assigneeUserId":null}`))
-	request = request.WithContext(reviewOnly)
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
-		t.Fatalf("review-only explicit clear status = %d, body=%s", recorder.Code, recorder.Body.String())
+		t.Fatalf("explicit clear status = %d, body=%s", recorder.Code, recorder.Body.String())
 	}
 	stored, err = q.GetReport(context.Background(), created.ID)
 	if err != nil || stored == nil || stored.Status != db.ReportStatusDismissed || stored.AssigneeUserID != nil {
@@ -424,21 +404,20 @@ func TestAdminReportUpdateUsesReviewCapabilityAndExplicitNullClearsAssignee(t *t
 }
 
 func TestAdminReportGeneratedControllerBindsCursorAndPath(t *testing.T) {
-	q, reporterID, adminID := setupReportHandlerDB(t)
-	created, err := service.NewReportService(q).Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "controller details"})
+	q, reporterID, _ := setupReportHandlerDB(t)
+	created, err := service.NewReportService(q, service.ReportServiceConfig{}).Submit(context.Background(), service.ReportSubmission{ReporterID: reporterID, Body: "controller details"})
 	if err != nil {
 		t.Fatalf("submit report: %v", err)
 	}
-	if _, err := service.NewReportService(q).AddNote(reportAdminContext(adminID), service.ReportNoteInput{ReportID: created.ID, ActorID: adminID, Body: "history note"}); err != nil {
+	if _, err := service.NewReportService(q, service.ReportServiceConfig{}).AddNote(context.Background(), service.ReportNoteInput{ReportID: created.ID, Body: "history note"}); err != nil {
 		t.Fatalf("add history note: %v", err)
 	}
-	controller := genserver.NewAdminReportsAPIController(NewAdminReportsServicer(q))
+	controller := genserver.NewAdminReportsAPIController(NewAdminReportsServicer(q, service.NewReportService(q, service.ReportServiceConfig{})))
 	router := chi.NewRouter()
 	for _, route := range controller.OrderedRoutes() {
 		router.Method(route.Method, route.Pattern, route.HandlerFunc)
 	}
 	request := httptest.NewRequest(http.MethodGet, "/api/v3/admin/reports?limit=1", nil)
-	request = request.WithContext(reportAdminContext(adminID))
 	recorder := httptest.NewRecorder()
 	router.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -452,7 +431,6 @@ func TestAdminReportGeneratedControllerBindsCursorAndPath(t *testing.T) {
 		t.Fatalf("controller items = %d, want 1", len(body.Items))
 	}
 	notesRequest := httptest.NewRequest(http.MethodGet, "/api/v3/admin/reports/"+created.ID.String()+"/notes?limit=1", nil)
-	notesRequest = notesRequest.WithContext(reportAdminContext(adminID))
 	notesRecorder := httptest.NewRecorder()
 	router.ServeHTTP(notesRecorder, notesRequest)
 	if notesRecorder.Code != http.StatusOK {

@@ -1,5 +1,4 @@
 import 'package:buff_lisa/features/achievement/presentation/achievement_card.dart';
-import 'package:buff_lisa/features/achievement/presentation/achievement_tier_carousel.dart';
 import 'package:material_ui/material_ui.dart';
 
 class AchievementTrackData<T> {
@@ -25,7 +24,6 @@ IconData achievementTrackIcon(String id) => switch (id) {
   _ => Icons.favorite_outline,
 };
 
-/// Current goals first, with an explicit catalog of every tier.
 class AchievementTrackBrowser<T> extends StatefulWidget {
   const AchievementTrackBrowser({
     super.key,
@@ -91,7 +89,10 @@ class _AchievementTrackBrowserState<T>
     );
   }
 
-  List<Widget> _buildCardLayout(List<Widget> cards, {required bool twoColumns}) {
+  List<Widget> _buildCardLayout(
+    List<Widget> cards, {
+    required bool twoColumns,
+  }) {
     if (!twoColumns) {
       return [
         for (final card in cards)
@@ -122,13 +123,10 @@ class _AchievementTrackBrowserState<T>
     List<AchievementTrackData<T>> tracks, {
     bool hasBulkCollect = false,
     required bool twoColumns,
-  }) => _buildCardLayout(
-    [
-      for (final track in tracks)
-        _tier(track, _active(track), hasBulkCollect: hasBulkCollect),
-    ],
-    twoColumns: twoColumns,
-  );
+  }) => _buildCardLayout([
+    for (final track in tracks)
+      _tier(track, _active(track), hasBulkCollect: hasBulkCollect),
+  ], twoColumns: twoColumns);
 
   Future<void> _handleCollectAll(List<AchievementTrackData<T>> ready) async {
     final onCollectAll = widget.onCollectAll;
@@ -297,20 +295,13 @@ class _AchievementTrackBrowserState<T>
             ),
             if (stackActionsBelow) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  collectAllButton,
-                  const Spacer(),
-                  allTiersMenu,
-                ],
-              ),
+              Row(children: [collectAllButton, const Spacer(), allTiersMenu]),
             ],
             const SizedBox(height: 10),
             if (selected != null) ...[
-              ..._buildCardLayout(
-                [for (final tier in selected.tiers) _tier(selected, tier)],
-                twoColumns: twoColumns,
-              ),
+              ..._buildCardLayout([
+                for (final tier in selected.tiers) _tier(selected, tier),
+              ], twoColumns: twoColumns),
             ] else ...[
               if (ready.isNotEmpty) ...[
                 if (widget.showTitle)
@@ -345,4 +336,13 @@ class _AchievementTrackBrowserState<T>
       },
     );
   }
+}
+
+int activeAchievementTierIndex<T>(
+  List<T> tiers,
+  bool Function(T tier) isClaimed,
+) {
+  if (tiers.isEmpty) return 0;
+  final activeIndex = tiers.indexWhere((tier) => !isClaimed(tier));
+  return activeIndex < 0 ? tiers.length - 1 : activeIndex;
 }

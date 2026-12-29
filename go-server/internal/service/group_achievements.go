@@ -75,7 +75,6 @@ func (s *Group) ClaimAchievement(ctx context.Context, groupID, memberID uuid.UUI
 		if claimed {
 			return nil
 		}
-		// A concurrent member may have claimed it after the initial progress read.
 		latest, err := s.q.ListGroupAchievementClaims(ctx, groupID)
 		if err != nil {
 			return err

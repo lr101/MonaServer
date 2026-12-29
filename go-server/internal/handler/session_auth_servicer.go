@@ -10,9 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// SessionAuthServicer revokes only the submitted credential owned by the
-// authenticated consumer. This is used when an exchanged link cannot be
-// admitted into the current Flutter session.
 type SessionAuthServicer struct{ security *service.AccountSecurity }
 
 func NewSessionAuthServicer(security *service.AccountSecurity) *SessionAuthServicer {
@@ -21,15 +18,15 @@ func NewSessionAuthServicer(security *service.AccountSecurity) *SessionAuthServi
 
 func (s *SessionAuthServicer) RevokeOwnSession(ctx context.Context, request genserver.SessionRevokeRequestDto) (genserver.ImplResponse, error) {
 	if s == nil || s.security == nil {
-		return publicAuthErrorResponse(service.ErrEmailDeliveryUnavailable)
+		return publicAuthErrorResponse(ctx, service.ErrEmailDeliveryUnavailable)
 	}
 	caller, ok := ctxUserID(ctx)
 	refreshID, err := uuid.Parse(request.RefreshToken)
 	if !ok || err != nil {
-		return publicAuthErrorResponse(apperrors.ErrBadRequest)
+		return publicAuthErrorResponse(ctx, apperrors.ErrBadRequest)
 	}
 	if err := s.security.RevokeOwnSession(ctx, caller, refreshID); err != nil {
-		return publicAuthErrorResponse(err)
+		return publicAuthErrorResponse(ctx, err)
 	}
 	return genserver.Response(http.StatusNoContent, nil), nil
 }

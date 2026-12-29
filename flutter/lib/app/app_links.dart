@@ -3,8 +3,6 @@ import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
-/// The validated navigation payload captured from an Android App Link.
-/// Callback tokens stay in [EmailLinkLaunchData], which redacts its token.
 final class AppLaunchData {
   const AppLaunchData({this.emailLink, this.groupInviteLocation});
 
@@ -96,15 +94,10 @@ String? _parseGroupInviteLocation(Uri incoming) {
 
 final appLaunchDataProvider = Provider<AppLaunchData?>((ref) => null);
 
-/// Holds an invite destination while the user signs in. It is consumed by the
-/// router after authentication so the invitation survives password or email
-/// link login without putting the invite code in a login callback URL.
 final pendingAppDestinationProvider = StateProvider<String?>(
   (ref) => ref.watch(appLaunchDataProvider)?.groupInviteLocation,
 );
 
-/// Production supplies the native app_links stream. Widget and browser apps
-/// use an empty stream unless their composition root overrides it.
 final appLinkEventsProvider = Provider<Stream<Uri>>(
   (ref) => const Stream<Uri>.empty(),
 );

@@ -10,7 +10,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// MembersServicer implements genserver.MembersAPIServicer.
 type MembersServicer struct {
 	member *service.Member
 	guard  *service.Guard
@@ -87,9 +86,11 @@ func (s *MembersServicer) DeleteMemberFromGroup(ctx context.Context, groupID, us
 		return genserver.Response(http.StatusUnauthorized, nil), nil
 	}
 	isSelf := caller == target
-	isAdmin, _ := s.guard.IsGroupAdmin(ctx, gid, caller)
-	if !isSelf && !isAdmin {
-		return genserver.Response(http.StatusForbidden, nil), nil
+	if !isSelf {
+		isAdmin, _ := s.guard.IsGroupAdmin(ctx, gid, caller)
+		if !isAdmin {
+			return genserver.Response(http.StatusForbidden, nil), nil
+		}
 	}
 	if err := s.member.Leave(ctx, gid, target); err != nil {
 		return serviceErrResp(ctx, err), nil

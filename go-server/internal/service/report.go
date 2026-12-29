@@ -19,11 +19,10 @@ import (
 
 	"github.com/lrprojects/monaserver/internal/apperrors"
 	"github.com/lrprojects/monaserver/internal/db"
+	"github.com/lrprojects/monaserver/internal/safelog"
 )
 
 const (
-	// These limits are intentionally at or below the limits in the frozen API
-	// DTOs. The service remains safe when called without the generated handler.
 	MaxReportBodyBytes          = 10000
 	MaxReportLegacyBytes        = 10000
 	MaxReportNoteBytes          = 2000
@@ -36,17 +35,9 @@ const (
 )
 
 var (
-	ErrReportNotFound      = apperrors.ErrNotFound
-	ErrReportUnauthorized  = apperrors.ErrUnauthorized
-	ErrReportForbidden     = apperrors.ErrForbidden
-	ErrReportConflict      = apperrors.ErrConflict
-	ErrReportRateLimited   = apperrors.New(http.StatusTooManyRequests, "too many reports")
-	ErrReportInvalidCursor = apperrors.ErrBadRequest
+	ErrReportRateLimited = apperrors.New(http.StatusTooManyRequests, "too many reports")
 )
 
-// ReportSubmission contains the server-owned fields of a legacy report. The
-// reporter is supplied by the authenticated request boundary; callers must
-// never copy a user id from an untrusted report body into ReporterID.
 type ReportSubmission struct {
 	ID            uuid.UUID
 	ReporterID    uuid.UUID
@@ -62,19 +53,15 @@ type ReportSubmission struct {
 
 type ReportReviewInput struct {
 	ReportID         uuid.UUID
-	ActorID          uuid.UUID
 	ExpectedRevision int64
 	Status           string
 	AssigneeUserID   *uuid.UUID
-	// AssigneeSet distinguishes an omitted assignment from an explicit clear.
-	// A non-nil AssigneeUserID implies set for compatibility with older callers.
-	AssigneeSet bool
-	Note        *string
+	AssigneeSet      bool
+	Note             *string
 }
 
 type ReportNoteInput struct {
 	ReportID uuid.UUID
-	ActorID  uuid.UUID
 	Body     string
 }
 
@@ -106,8 +93,6 @@ type ReportNotePage struct {
 	NextCursor *string
 }
 
-// ReportService owns report persistence and review transitions. SMTP is kept
-// outside this service so a provider outage cannot roll back a saved report.
 type ReportService struct {
 	q   *db.Queries
 	cfg ReportServiceConfig
@@ -117,9 +102,6 @@ type ReportService struct {
 type reportRequestIDContextKey struct{}
 type reportClientIPContextKey struct{}
 
-// WithReportRequestID lets the HTTP adapter pass an Idempotency-Key through
-// the generated service signature. The raw value is used only as a bounded
-// database key and is never included in audit metadata or mail.
 func WithReportRequestID(ctx context.Context, value string) context.Context {
 	return context.WithValue(ctx, reportRequestIDContextKey{}, value)
 }
@@ -145,8 +127,6 @@ func ReportClientIP(ctx context.Context) string {
 }
 
 type ReportServiceConfig struct {
-	// HMACKey is required by the always-on HTTP report route. Direct service
-	// callers may omit it when they do not need quota admission.
 	HMACKey           []byte
 	HMACKeyID         string
 	SubmissionLimit   int64
@@ -154,9 +134,6 @@ type ReportServiceConfig struct {
 	SubmissionWindow  time.Duration
 }
 
-// ReportRateLimitError keeps the quota window boundary at the service edge so
-// HTTP adapters can expose the same retry duration in the response envelope
-// and Retry-After header.
 type ReportRateLimitError struct {
 	RetryAt time.Time
 	Now     time.Time
@@ -184,21 +161,14 @@ func (e *ReportRateLimitError) RetryAfterSeconds() int32 {
 	return int32(seconds)
 }
 
-// Validate checks the configuration required to protect report quota keys.
-// The HTTP route is always mounted, so its composition must fail closed when
-// the deployment has not supplied a secret.
 func (c ReportServiceConfig) Validate() error {
 	if len(bytes.TrimSpace(c.HMACKey)) == 0 {
-		return errors.New("report HMAC key is required")
+		return safelog.Message("report HMAC key is required")
 	}
 	return nil
 }
 
-func NewReportService(q *db.Queries, configs ...ReportServiceConfig) *ReportService {
-	cfg := ReportServiceConfig{}
-	if len(configs) > 0 {
-		cfg = configs[0]
-	}
+func NewReportService(q *db.Queries, cfg ReportServiceConfig) *ReportService {
 	if cfg.SubmissionLimit <= 0 {
 		cfg.SubmissionLimit = 10
 	}
@@ -212,12 +182,6 @@ func NewReportService(q *db.Queries, configs ...ReportServiceConfig) *ReportServ
 		cfg.HMACKeyID = "report-v1"
 	}
 	return &ReportService{q: q, cfg: cfg, now: time.Now}
-}
-
-// NewReportReviewService is a descriptive constructor alias for composition
-// code that names this service after its administrative use.
-func NewReportReviewService(q *db.Queries, configs ...ReportServiceConfig) *ReportService {
-	return NewReportService(q, configs...)
 }
 
 func (s *ReportService) SetClock(now func() time.Time) {
@@ -240,10 +204,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 	var stored *db.Report
 	err := s.q.InTxRetry(ctx, func(tx *db.Queries) error {
 		insert := input
-		// Read and lock the user row before acquiring the report-target advisory
-		// lock. User.Delete already holds this row lock when it enters
-		// HardDeleteUser, so this order prevents a report submission and account
-		// deletion from waiting on each other in opposite orders.
 		if insert.TargetID != nil && isReportUserTarget(insert.TargetKind) {
 			target, err := tx.GetReportTargetSnapshot(ctx, *insert.TargetID)
 			if err != nil {
@@ -259,8 +219,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 				}
 				insert.TargetDeleted = target.Deleted
 			} else {
-				// A hard-deleted target cannot provide a name, but its identity is
-				// still a deleted target in the review record.
 				insert.TargetDeleted = true
 			}
 		}
@@ -272,9 +230,6 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 			return err
 		}
 		if !inserted {
-			// The unique request key was committed by another transaction while
-			// this insert waited. Read it in a new statement snapshot and compare
-			// only the caller-owned payload fields before replaying it.
 			if insert.RequestID == nil {
 				return db.ErrIdempotencyConflict
 			}
@@ -288,13 +243,10 @@ func (s *ReportService) Submit(ctx context.Context, input ReportSubmission) (*db
 			stored = existing
 			return nil
 		}
-		// Quota admission is inside the same transaction as the winning insert.
-		// A replay or a loser never reaches this call, and a rejected winner
-		// rolls back its quota increment together with the report row.
 		if err := s.admitSubmissionTx(ctx, tx, insert); err != nil {
 			return err
 		}
-		return createReportAudit(ctx, tx, input.ReporterID, stored, "report_submitted")
+		return createReportAudit(ctx, tx, &input.ReporterID, stored, "report_submitted")
 	})
 	if errors.Is(err, db.ErrIdempotencyConflict) {
 		return nil, apperrors.ErrConflict
@@ -393,9 +345,6 @@ func (s *ReportService) Get(ctx context.Context, id uuid.UUID, noteLimit int) (*
 	return &ReportDetail{Report: report, Notes: notes}, nil
 }
 
-// ListNotes exposes the complete append-only note history through a newest
-// first keyset page. The detail DTO remains bounded while this endpoint lets a
-// client continue until every note has been read.
 func (s *ReportService) ListNotes(ctx context.Context, input ReportNoteListInput) (*ReportNotePage, error) {
 	if s == nil || s.q == nil {
 		return nil, apperrors.ErrUnavailable
@@ -449,7 +398,7 @@ func (s *ReportService) Review(ctx context.Context, input ReportReviewInput) (*d
 	if s == nil || s.q == nil {
 		return nil, apperrors.ErrUnavailable
 	}
-	if input.ReportID == uuid.Nil || input.ActorID == uuid.Nil || input.ExpectedRevision <= 0 || !validReportStatus(input.Status) {
+	if input.ReportID == uuid.Nil || input.ExpectedRevision <= 0 || !validReportStatus(input.Status) {
 		return nil, apperrors.ErrBadRequest
 	}
 	if input.Note != nil {
@@ -494,11 +443,11 @@ func (s *ReportService) Review(ctx context.Context, input ReportReviewInput) (*d
 			return apperrors.ErrConflict
 		}
 		if input.Note != nil {
-			if _, err := tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, AuthorUserID: &input.ActorID, Body: *input.Note}); err != nil {
+			if _, err := tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, Body: *input.Note}); err != nil {
 				return err
 			}
 		}
-		return createReportReviewAudit(ctx, tx, input.ActorID, before, updated, assigneeSet, input.Note != nil)
+		return createReportReviewAudit(ctx, tx, before, updated, assigneeSet, input.Note != nil)
 	})
 	if err != nil {
 		return nil, mapReportDBError(err)
@@ -510,7 +459,7 @@ func (s *ReportService) AddNote(ctx context.Context, input ReportNoteInput) (*db
 	if s == nil || s.q == nil {
 		return nil, apperrors.ErrUnavailable
 	}
-	if input.ReportID == uuid.Nil || input.ActorID == uuid.Nil {
+	if input.ReportID == uuid.Nil {
 		return nil, apperrors.ErrBadRequest
 	}
 	input.Body = strings.TrimSpace(input.Body)
@@ -526,11 +475,11 @@ func (s *ReportService) AddNote(ctx context.Context, input ReportNoteInput) (*db
 		if report == nil {
 			return apperrors.ErrNotFound
 		}
-		note, err = tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, AuthorUserID: &input.ActorID, Body: input.Body})
+		note, err = tx.CreateReportNote(ctx, db.ReportNoteParams{ID: uuid.New(), ReportID: input.ReportID, Body: input.Body})
 		if err != nil {
 			return err
 		}
-		return createReportAudit(ctx, tx, input.ActorID, report, "report_note")
+		return createReportAudit(ctx, tx, nil, report, "report_note")
 	})
 	if err != nil {
 		return nil, mapReportDBError(err)
@@ -605,8 +554,8 @@ func reportActionForTransition(previous, current string) string {
 	return "report_update"
 }
 
-func createReportAudit(ctx context.Context, q *db.Queries, actor uuid.UUID, report *db.Report, action string) error {
-	if q == nil || report == nil || actor == uuid.Nil || action == "" {
+func createReportAudit(ctx context.Context, q *db.Queries, actor *uuid.UUID, report *db.Report, action string) error {
+	if q == nil || report == nil || action == "" {
 		return apperrors.ErrBadRequest
 	}
 	metadata, err := json.Marshal(map[string]string{
@@ -621,11 +570,11 @@ func createReportAudit(ctx context.Context, q *db.Queries, actor uuid.UUID, repo
 	if report.TargetID != nil && isReportUserTarget(report.TargetKind) {
 		target = report.TargetID
 	}
-	return q.CreateAuditEvent(ctx, db.AuditEventParams{ID: uuid.New(), ActorID: &actor, TargetAccountID: target, Action: action, Metadata: metadata})
+	return q.CreateAuditEvent(ctx, db.AuditEventParams{ID: uuid.New(), ActorID: actor, TargetAccountID: target, Action: action, Metadata: metadata})
 }
 
-func createReportReviewAudit(ctx context.Context, q *db.Queries, actor uuid.UUID, before, after *db.Report, assigneeSet, noteAdded bool) error {
-	if q == nil || before == nil || after == nil || actor == uuid.Nil {
+func createReportReviewAudit(ctx context.Context, q *db.Queries, before, after *db.Report, assigneeSet, noteAdded bool) error {
+	if q == nil || before == nil || after == nil {
 		return apperrors.ErrBadRequest
 	}
 	metadata := map[string]string{
@@ -658,7 +607,7 @@ func createReportReviewAudit(ctx context.Context, q *db.Queries, actor uuid.UUID
 		target = after.TargetID
 	}
 	return q.CreateAuditEvent(ctx, db.AuditEventParams{
-		ID: uuid.New(), ActorID: &actor, TargetAccountID: target,
+		ID: uuid.New(), TargetAccountID: target,
 		Action: reportActionForTransition(before.Status, after.Status), Metadata: encoded,
 	})
 }

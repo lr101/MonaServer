@@ -3,12 +3,7 @@ name: Build admin web Docker image
 on:
   push:
     branches: [main, develop]
-  pull_request:
-    paths:
-      - "admin-web/**"
-      - "api/**"
-      - ".github/scripts/**"
-      - ".github/workflows/build-admin-web.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -17,6 +12,9 @@ permissions:
 concurrency:
   group: admin-web-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  MISE_AUTO_INSTALL: "false"
 
 jobs:
   build-and-smoke-test:
@@ -34,14 +32,13 @@ jobs:
           version="$(bash .github/scripts/read_release_version.sh)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - name: Check admin web source
-        working-directory: admin-web
-        run: |
-          node --check src/api.js
-          node --check src/state.js
-          node --check src/view-model.js
-          node --check src/main.js
-          node --test test/*.test.mjs
+      - name: Install Node.js from mise.toml
+        uses: jdx/mise-action@v5
+        with:
+          install_args: node
+
+      - name: Test and build admin web app
+        run: mise run admin-web-check
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -83,8 +80,8 @@ jobs:
 
           curl --fail --silent --show-error http://127.0.0.1:18081/ \
             | grep -F 'MonaServer Admin' >/dev/null
-          curl --fail --silent --show-error http://127.0.0.1:18081/src/main.js \
-            | grep -F "./api.js" >/dev/null
+          entry="$(curl --fail --silent --show-error http://127.0.0.1:18081/ | grep -o '/assets/[^"]*\.js')"
+          curl --fail --silent --show-error "http://127.0.0.1:18081$entry" >/dev/null
           curl --fail --silent --show-error http://127.0.0.1:18081/dashboard \
             | grep -F 'MonaServer Admin' >/dev/null
           curl --fail --silent --show-error --head http://127.0.0.1:18081/ \

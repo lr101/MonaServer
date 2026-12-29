@@ -1,10 +1,9 @@
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/xp_gain_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// A missing XP endpoint must never prevent saving a pin or claiming a reward.
-/// Read once before mutations to establish a baseline, then after confirmation.
 Future<void> readXpBestEffort(
   Ref ref,
   String userId, {
@@ -23,8 +22,8 @@ Future<void> readXpBestEffort(
       await ref
           .read(userXpProvider(userId).future)
           .timeout(const Duration(seconds: 3));
-    } catch (_) {
-      /* XP will recover on the next refresh. */
+    } catch (error, stack) {
+      reportFailure(FailureSite.xpRefresh, error, stack);
     }
   }
 
@@ -35,13 +34,10 @@ Future<void> readXpBestEffort(
       await ref
           .read(groupProgressionProvider(id).future)
           .timeout(const Duration(seconds: 3));
-    } catch (_) {
-      /* XP will recover on the next refresh. */
+    } catch (error, stack) {
+      reportFailure(FailureSite.xpRefresh, error, stack);
     }
   }
 
-  await Future.wait([
-    readUser(),
-    if (groupId != null) readGroup(groupId),
-  ]);
+  await Future.wait([readUser(), if (groupId != null) readGroup(groupId)]);
 }

@@ -24,7 +24,7 @@ test('browser monitor detects a deliberate main-thread stall', async () => {
     await page.waitForTimeout(200);
     await page.evaluate(() => {
       const end = performance.now() + 180;
-      while (performance.now() < end) { /* deliberate test stall */ }
+      while (performance.now() < end) {}
     });
     await page.waitForTimeout(200);
     const samples = await page.evaluate(() => window.__frameMonitor.stop());

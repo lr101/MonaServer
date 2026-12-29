@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"net/http"
-	"sort"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -40,8 +38,6 @@ var (
 type CampaignChannel string
 type CampaignStatus string
 
-// Campaign is a content record only. It intentionally has no audience,
-// schedule, provider, job, recipient, or delivery state.
 type Campaign struct {
 	ID              uuid.UUID
 	Name            string
@@ -97,8 +93,6 @@ type CampaignPage struct {
 	NextCursor *string
 }
 
-// CampaignStore keeps revision-sensitive persistence behind a small boundary.
-// Implementations must make the update/delete predicates atomic.
 type CampaignStore interface {
 	ListCampaigns(context.Context, CampaignListQuery) ([]Campaign, error)
 	GetCampaign(context.Context, uuid.UUID) (*Campaign, error)
@@ -116,8 +110,8 @@ func NewCampaignService(store CampaignStore) *CampaignService {
 	return &CampaignService{store: store, now: time.Now}
 }
 
-func (s *CampaignService) List(ctx context.Context, actor AdminActor, request CampaignListRequest) (*CampaignPage, error) {
-	if err := s.require(actor, "campaigns.read"); err != nil {
+func (s *CampaignService) List(ctx context.Context, request CampaignListRequest) (*CampaignPage, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	if request.Limit == 0 {
@@ -153,8 +147,8 @@ func (s *CampaignService) List(ctx context.Context, actor AdminActor, request Ca
 	return page, nil
 }
 
-func (s *CampaignService) Get(ctx context.Context, actor AdminActor, id uuid.UUID) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.read"); err != nil {
+func (s *CampaignService) Get(ctx context.Context, id uuid.UUID) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	if id == uuid.Nil {
@@ -170,8 +164,8 @@ func (s *CampaignService) Get(ctx context.Context, actor AdminActor, id uuid.UUI
 	return cloneCampaign(*campaign), nil
 }
 
-func (s *CampaignService) Create(ctx context.Context, actor AdminActor, input CampaignCreateInput) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Create(ctx context.Context, input CampaignCreateInput) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	name, body := strings.TrimSpace(input.Name), strings.TrimSpace(input.Body)
@@ -182,12 +176,12 @@ func (s *CampaignService) Create(ctx context.Context, actor AdminActor, input Ca
 	now := s.now().UTC()
 	return s.store.CreateCampaign(ctx, Campaign{
 		ID: uuid.New(), Name: name, Channel: input.Channel, Subject: subject, Title: title,
-		Body: body, Status: input.Status, Revision: 1, CreatedAt: now, UpdatedAt: now, CreatedByUserID: uuidPointer(actor.ID),
+		Body: body, Status: input.Status, Revision: 1, CreatedAt: now, UpdatedAt: now,
 	})
 }
 
-func (s *CampaignService) Update(ctx context.Context, actor AdminActor, input CampaignUpdateInput) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Update(ctx context.Context, input CampaignUpdateInput) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	name, body := strings.TrimSpace(input.Name), strings.TrimSpace(input.Body)
@@ -218,8 +212,8 @@ func (s *CampaignService) Update(ctx context.Context, actor AdminActor, input Ca
 	return updated, nil
 }
 
-func (s *CampaignService) Archive(ctx context.Context, actor AdminActor, input CampaignRevisionInput) (*Campaign, error) {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Archive(ctx context.Context, input CampaignRevisionInput) (*Campaign, error) {
+	if err := s.available(); err != nil {
 		return nil, err
 	}
 	if input.CampaignID == uuid.Nil || input.ExpectedRevision < 1 {
@@ -247,8 +241,8 @@ func (s *CampaignService) Archive(ctx context.Context, actor AdminActor, input C
 	return result, nil
 }
 
-func (s *CampaignService) Delete(ctx context.Context, actor AdminActor, input CampaignRevisionInput) error {
-	if err := s.require(actor, "campaigns.write"); err != nil {
+func (s *CampaignService) Delete(ctx context.Context, input CampaignRevisionInput) error {
+	if err := s.available(); err != nil {
 		return err
 	}
 	if input.CampaignID == uuid.Nil || input.ExpectedRevision < 1 {
@@ -274,15 +268,9 @@ func (s *CampaignService) Delete(ctx context.Context, actor AdminActor, input Ca
 	return nil
 }
 
-func (s *CampaignService) require(actor AdminActor, capability string) error {
+func (s *CampaignService) available() error {
 	if s == nil || s.store == nil {
 		return ErrAdminRepositoryAbsent
-	}
-	if !actor.Valid() {
-		return ErrAudienceUnauthorized
-	}
-	if !actor.Can(capability) {
-		return ErrAudienceForbidden
 	}
 	return nil
 }
@@ -346,10 +334,6 @@ func normalizeCampaignOptionalText(value *string) *string {
 	return &normalized
 }
 
-func uuidPointer(value uuid.UUID) *uuid.UUID {
-	return &value
-}
-
 func isMutableCampaignStatus(status CampaignStatus) bool {
 	return status == CampaignStatusDraft || status == CampaignStatusActive
 }
@@ -401,98 +385,3 @@ func cloneCampaign(value Campaign) *Campaign {
 	value.Subject, value.Title = cloneCampaignString(value.Subject), cloneCampaignString(value.Title)
 	return &value
 }
-
-// MemoryCampaignStore is an in-process store for service tests. Production
-// composition uses ProductionCampaignStore, which delegates to PostgreSQL.
-type MemoryCampaignStore struct {
-	mu    sync.RWMutex
-	items map[uuid.UUID]Campaign
-}
-
-func NewMemoryCampaignStore() *MemoryCampaignStore {
-	return &MemoryCampaignStore{items: make(map[uuid.UUID]Campaign)}
-}
-
-func (m *MemoryCampaignStore) ListCampaigns(_ context.Context, query CampaignListQuery) ([]Campaign, error) {
-	if m == nil || query.Limit < 1 {
-		return nil, ErrAdminRepositoryAbsent
-	}
-	m.mu.RLock()
-	items := make([]Campaign, 0, len(m.items))
-	for _, item := range m.items {
-		items = append(items, *cloneCampaign(item))
-	}
-	m.mu.RUnlock()
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].CreatedAt.Equal(items[j].CreatedAt) {
-			return items[i].ID.String() > items[j].ID.String()
-		}
-		return items[i].CreatedAt.After(items[j].CreatedAt)
-	})
-	filtered := items[:0]
-	for _, item := range items {
-		if query.BeforeCreatedAt != nil && (item.CreatedAt.After(*query.BeforeCreatedAt) || (item.CreatedAt.Equal(*query.BeforeCreatedAt) && query.BeforeID != nil && item.ID.String() >= query.BeforeID.String())) {
-			continue
-		}
-		filtered = append(filtered, item)
-		if len(filtered) == query.Limit {
-			break
-		}
-	}
-	return append([]Campaign(nil), filtered...), nil
-}
-
-func (m *MemoryCampaignStore) GetCampaign(_ context.Context, id uuid.UUID) (*Campaign, error) {
-	if m == nil {
-		return nil, ErrAdminRepositoryAbsent
-	}
-	m.mu.RLock()
-	item, ok := m.items[id]
-	m.mu.RUnlock()
-	if !ok {
-		return nil, nil
-	}
-	return cloneCampaign(item), nil
-}
-
-func (m *MemoryCampaignStore) CreateCampaign(_ context.Context, campaign Campaign) (*Campaign, error) {
-	if m == nil || campaign.ID == uuid.Nil {
-		return nil, ErrAdminRepositoryAbsent
-	}
-	m.mu.Lock()
-	m.items[campaign.ID] = *cloneCampaign(campaign)
-	m.mu.Unlock()
-	return cloneCampaign(campaign), nil
-}
-
-func (m *MemoryCampaignStore) UpdateCampaignIfRevision(_ context.Context, campaign Campaign, expectedRevision int64) (*Campaign, bool, error) {
-	if m == nil {
-		return nil, false, ErrAdminRepositoryAbsent
-	}
-	m.mu.Lock()
-	current, ok := m.items[campaign.ID]
-	if !ok || current.Revision != expectedRevision {
-		m.mu.Unlock()
-		return nil, false, nil
-	}
-	m.items[campaign.ID] = *cloneCampaign(campaign)
-	m.mu.Unlock()
-	return cloneCampaign(campaign), true, nil
-}
-
-func (m *MemoryCampaignStore) DeleteCampaignIfRevision(_ context.Context, id uuid.UUID, expectedRevision int64) (bool, error) {
-	if m == nil {
-		return false, ErrAdminRepositoryAbsent
-	}
-	m.mu.Lock()
-	current, ok := m.items[id]
-	if !ok || current.Revision != expectedRevision {
-		m.mu.Unlock()
-		return false, nil
-	}
-	delete(m.items, id)
-	m.mu.Unlock()
-	return true, nil
-}
-
-var _ CampaignStore = (*MemoryCampaignStore)(nil)

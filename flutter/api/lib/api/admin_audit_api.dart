@@ -10,9 +10,9 @@
 
 part of openapi.api;
 
-
 class AdminAuditApi {
-  AdminAuditApi([ApiClient? apiClient]) : apiClient = apiClient ?? defaultApiClient;
+  AdminAuditApi([ApiClient? apiClient])
+      : apiClient = apiClient ?? defaultApiClient;
 
   final ApiClient apiClient;
 
@@ -31,9 +31,14 @@ class AdminAuditApi {
   /// * [String] targetUserId:
   ///   Restrict events to one target account.
   ///
-  /// * [AdminActionKind] action:
+  /// * [String] action:
   ///   Restrict events to one action.
-  Future<Response> listAdminAuditWithHttpInfo({ String? cursor, int? limit, String? targetUserId, AdminActionKind? action, }) async {
+  Future<Response> listAdminAuditWithHttpInfo({
+    String? cursor,
+    int? limit,
+    String? targetUserId,
+    String? action,
+  }) async {
     // ignore: prefer_const_declarations
     final path = r'/api/v3/admin/audit';
 
@@ -59,7 +64,6 @@ class AdminAuditApi {
 
     const contentTypes = <String>[];
 
-
     return apiClient.invokeAPI(
       path,
       'GET',
@@ -84,19 +88,32 @@ class AdminAuditApi {
   /// * [String] targetUserId:
   ///   Restrict events to one target account.
   ///
-  /// * [AdminActionKind] action:
+  /// * [String] action:
   ///   Restrict events to one action.
-  Future<AdminAuditPageDto?> listAdminAudit({ String? cursor, int? limit, String? targetUserId, AdminActionKind? action, }) async {
-    final response = await listAdminAuditWithHttpInfo( cursor: cursor, limit: limit, targetUserId: targetUserId, action: action, );
+  Future<AdminAuditPageDto?> listAdminAudit({
+    String? cursor,
+    int? limit,
+    String? targetUserId,
+    String? action,
+  }) async {
+    final response = await listAdminAuditWithHttpInfo(
+      cursor: cursor,
+      limit: limit,
+      targetUserId: targetUserId,
+      action: action,
+    );
     if (response.statusCode >= HttpStatus.badRequest) {
       throw ApiException(response.statusCode, await _decodeBodyBytes(response));
     }
     // When a remote server returns no body with a status of 204, we shall not decode it.
     // At the time of writing this, `dart:convert` will throw an "Unexpected end of input"
     // FormatException when trying to decode an empty string.
-    if (response.body.isNotEmpty && response.statusCode != HttpStatus.noContent) {
-      return await apiClient.deserializeAsync(await _decodeBodyBytes(response), 'AdminAuditPageDto',) as AdminAuditPageDto;
-    
+    if (response.body.isNotEmpty &&
+        response.statusCode != HttpStatus.noContent) {
+      return await apiClient.deserializeAsync(
+        await _decodeBodyBytes(response),
+        'AdminAuditPageDto',
+      ) as AdminAuditPageDto;
     }
     return null;
   }

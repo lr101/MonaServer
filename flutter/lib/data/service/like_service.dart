@@ -1,6 +1,8 @@
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/user_like_entity.dart';
 import 'package:buff_lisa/data/repository/user_repository.dart';
+import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -12,6 +14,12 @@ class UserLikeService extends _$UserLikeService {
   Future<UserLikesDto> build(String userId) async {
     final userLikeRepo = ref.watch(userLikeRepositoryProvider);
     final likeApi = ref.watch(likeApiProvider);
+    if (captureSessionUserId(ref) == userId) {
+      final seedCache = ref.read(bootstrapSeedCacheProvider);
+      if (seedCache.isBootstrapping) {
+        await seedCache.waitForPendingBootstrap();
+      }
+    }
     final likes = await userLikeRepo.get(userId);
     if (likes != null) {
       return _nonNegative(UserLikesDto(likeCount: likes.likeCount));

@@ -1,3 +1,5 @@
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/core/session/session_status.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
@@ -8,7 +10,6 @@ import 'package:buff_lisa/data/service/filter_service.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/camera/platform/camera_access.dart';
-import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -29,8 +30,10 @@ class GlobalDataService extends _$GlobalDataService {
 
   late AccountSession storageSession;
 
-  /// Expiry pauses account work. Only explicit logout/account switching erases
-  /// drafts; restoring the same account after reauthentication can reuse them.
+  ({String token, DateTime issuedAt})? _issuedAccessToken;
+  ({String token, DateTime issuedAt})? get issuedAccessToken =>
+      _issuedAccessToken;
+
   Future<bool> expireSession({required int expectedGeneration}) async {
     if (!ref.mounted ||
         expectedGeneration != _generation ||
@@ -41,10 +44,12 @@ class GlobalDataService extends _$GlobalDataService {
     _generation++;
     storageSession.revoke();
     storageSession = AccountSession(false);
+    _issuedAccessToken = null;
     state = GlobalDataDto(
       userId: state.userId,
       refreshToken: null,
       cameras: state.cameras,
+      sessionEpoch: state.sessionEpoch,
     );
     await _serializeCredentials(repository.expireSession);
     return true;
@@ -65,15 +70,42 @@ class GlobalDataService extends _$GlobalDataService {
 
   Future<void> _serializeCredentials(Future<void> Function() action) {
     final result = _credentialWrites.then((_) => action());
-    _credentialWrites = result.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
+    _credentialWrites = settled(result);
     return result;
   }
 
   Future<void> logout() {
     return _logoutFuture ??= _logout().whenComplete(() => _logoutFuture = null);
+  }
+
+  Future<void>? _clearCachesFuture;
+
+  Future<void> clearCaches() {
+    return _clearCachesFuture ??= _clearCaches().whenComplete(
+      () => _clearCachesFuture = null,
+    );
+  }
+
+  Future<void> _clearCaches() async {
+    final generation = _generation;
+    final wasActive = storageSession.isActive;
+    final cleanup = ref.read(accountCleanupProvider);
+    void replaceSession({required bool active}) {
+      storageSession.revoke();
+      storageSession = AccountSession(active);
+      state = state.copyWith(sessionEpoch: state.sessionEpoch + 1);
+    }
+
+    replaceSession(active: false);
+    try {
+      await _serializeCredentials(() async {
+        if (generation == _generation) await cleanup.clearCaches();
+      });
+    } finally {
+      if (ref.mounted && generation == _generation && wasActive) {
+        replaceSession(active: true);
+      }
+    }
   }
 
   Future<void> _logout() async {
@@ -84,10 +116,12 @@ class GlobalDataService extends _$GlobalDataService {
     _generation++;
     storageSession.revoke();
     storageSession = AccountSession(false);
+    _issuedAccessToken = null;
     state = GlobalDataDto(
       userId: null,
       refreshToken: null,
       cameras: state.cameras,
+      sessionEpoch: state.sessionEpoch,
     );
     await _serializeCredentials(() async {
       Object? markerError;
@@ -109,7 +143,6 @@ class GlobalDataService extends _$GlobalDataService {
       );
     });
     _cleanupFailed = false;
-    ref.invalidate(lastSeenProvider);
     ref.invalidate(hiddenUserServiceProvider);
     ref.invalidate(hiddenPostsServiceProvider);
   }
@@ -140,8 +173,6 @@ class GlobalDataService extends _$GlobalDataService {
       final reauthenticating =
           state.sessionStatus == SessionStatus.expired &&
           state.userId == token.userId;
-      // A same-account retry cannot expose another account's data. Avoid the
-      // destructive cleanup marker so a crash or failed write keeps its drafts.
       if (!reauthenticating) {
         _cleanupFailed = true;
         await GlobalDataRepository.requirePreferenceWrite(
@@ -149,7 +180,12 @@ class GlobalDataService extends _$GlobalDataService {
         );
       }
       try {
-        await repository.login(username, token.userId, token.refreshToken);
+        await repository.login(
+          username,
+          token.userId,
+          token.refreshToken,
+          accessToken: token.accessToken,
+        );
       } catch (_) {
         if (reauthenticating) {
           await repository.expireSession();
@@ -161,6 +197,7 @@ class GlobalDataService extends _$GlobalDataService {
           userId: null,
           refreshToken: null,
           cameras: state.cameras,
+          sessionEpoch: state.sessionEpoch,
         );
         await Future.wait([
           repository.logout(),
@@ -184,16 +221,19 @@ class GlobalDataService extends _$GlobalDataService {
       accepted = true;
       storageSession.revoke();
       storageSession = AccountSession(true);
+      _issuedAccessToken = token.accessToken.isEmpty
+          ? null
+          : (token: token.accessToken, issuedAt: DateTime.now());
       state = state.copyWith(
         refreshToken: token.refreshToken,
         userId: token.userId,
+        accessToken: token.accessToken,
       );
     });
     return accepted;
   }
 
   Future<void> refreshCameraList() async {
-    // Explicit camera-page discovery also requests video permission on web.
     final cameras = await discoverCameras();
     if (!ref.mounted) return;
     state = state.copyWith(cameras: cameras);
@@ -237,8 +277,8 @@ class AuthService extends _$AuthService {
     try {
       await authApi.requestPasswordRecovery(name!);
       return true;
-    } catch (e) {
-      if (kDebugMode) print('Error during password recovery: $e');
+    } catch (error, stack) {
+      reportFailure(FailureSite.passwordRecovery, error, stack);
       return false;
     }
   }
@@ -273,9 +313,6 @@ class AuthService extends _$AuthService {
     );
   }
 
-  /// Sends a fully adapted report request. The server derives the
-  /// authenticated reporter; [request.userId] remains only for legacy wire
-  /// compatibility.
   Future<String?> reportDto(ReportDto request) async {
     final reportApi = ref.watch(reportApiProvider);
     try {
@@ -308,7 +345,6 @@ class AuthService extends _$AuthService {
       if (global.generation == generation) await global.logout();
       return null;
     } on ApiException catch (e) {
-      if (kDebugMode) print('Error deleting account: $e');
       return e.message;
     }
   }
@@ -339,20 +375,18 @@ class CameraTorch extends _$CameraTorch {
 class LastSeen extends _$LastSeen {
   @override
   DateTime? build(String key) {
+    ref.watch(accountSessionProvider);
     final lastSeen = ref.watch(sharedPreferencesProvider).getInt(key);
-    if (lastSeen == null || kIsWeb) return null;
-    return DateTime.fromMicrosecondsSinceEpoch(lastSeen);
+    if (lastSeen == null) return null;
+    return DateTime.fromMicrosecondsSinceEpoch(lastSeen, isUtc: true);
   }
 
-  void setLastSeenNow() {
-    state = DateTime.now();
+  void setLastSeen(DateTime value) {
+    final utc = value.toUtc();
+    state = utc;
     ref
         .watch(sharedPreferencesProvider)
-        .setInt(key, state!.microsecondsSinceEpoch);
-  }
-
-  void resetLastSeen() {
-    state = null;
+        .setInt(key, utc.microsecondsSinceEpoch);
   }
 }
 

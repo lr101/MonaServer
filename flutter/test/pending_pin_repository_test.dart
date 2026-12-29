@@ -57,9 +57,6 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final file = File('${directory.path}/posts.sqlite');
 
-      // Build the v6 shape from the current schema, then remove the only v7
-      // table and restore SQLite's version marker before running the real v6→v7
-      // upgrade on a fresh AppDatabase connection.
       final versionSix = AppDatabase(NativeDatabase(file));
       await versionSix
           .into(versionSix.userEntities)

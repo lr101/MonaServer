@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/async/settled.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
@@ -19,8 +21,6 @@ final pendingPinUploaderProvider = Provider<PendingPinUploader>((ref) {
   return PendingPinUploader(ref);
 });
 
-/// Shared by Android and Web. The same durable row and key are used for every
-/// retry, including after an app restart or a lost server response.
 class PendingPinUploader {
   PendingPinUploader(this.ref);
 
@@ -42,7 +42,6 @@ class PendingPinUploader {
           firstError ??= error;
           firstStack ??= StackTrace.current;
         }
-        // Keep rejected drafts and continue delivering independent posts.
       } catch (error, stackTrace) {
         firstError ??= error;
         firstStack ??= stackTrace;
@@ -55,11 +54,7 @@ class PendingPinUploader {
     if (_discarding.contains(pinId)) return Future<String?>.value();
     return _active.putIfAbsent(pinId, () {
       final future = _upload(pinId, isActive: isActive);
-      unawaited(
-        future
-            .whenComplete(() => _active.remove(pinId))
-            .catchError((Object _) => null),
-      );
+      unawaited(settled(future.whenComplete(() => _active.remove(pinId))));
       return future;
     });
   }
@@ -77,8 +72,10 @@ class PendingPinUploader {
       } else {
         try {
           completedPinID = await active;
-        } catch (_) {
-          // Keep the cancellation row: the request may have reached the server.
+        } catch (error, stack) {
+          if (error is! ApiException || error.code != 409) {
+            reportFailure(FailureSite.pinUpload, error, stack);
+          }
         }
       }
       return completedPinID;
@@ -119,10 +116,6 @@ class PendingPinUploader {
         isCurrent() && library.canWrite(draft, writeStarted);
     String? uploadedPinId;
     PinEntity? uploadedPin;
-    // Keep the local cache warm without making cache latency hold up the POST.
-    // A successful response waits for this projection before replacing the
-    // draft with the server entity. On failure, the durable outbox is enough to
-    // restore it again on the next attempt.
     final cacheRestore = row.cancelRequested
         ? Future<void>.value()
         : _restoreCachedDraft(
@@ -215,21 +208,14 @@ class PendingPinUploader {
       }
       rethrow;
     } finally {
-      // Discard waits for this upload future before deleting the local draft.
-      // Do not let an earlier best-effort cache write recreate it afterward.
       await cacheRestore;
       if (isCurrent() && !library.canWrite(draft, writeStarted)) {
-        // An access change can race an already-started cache write. Remove its
-        // result before completing this operation; the accepted server post
-        // stays on the server and is rediscovered after authorized rejoining.
-        final ids = {row.pinId, if (uploadedPinId != null) uploadedPinId};
+        final ids = {row.pinId, ?uploadedPinId};
         bool hasFreshState(String id) =>
             library.parent(id) != null ||
             (id == uploadedPinId &&
                 library.groupAccessRestoredSince(row.groupId, writeStarted));
         for (final id in ids) {
-          // New authorized metadata after a rejoin belongs to a newer
-          // operation. Never tombstone or delete that owner's state.
           if (hasFreshState(id)) continue;
           await pins.delete(id);
           final replacement =
@@ -290,8 +276,8 @@ class PendingPinUploader {
         ),
         startedAt: writeStarted,
       );
-    } catch (_) {
-      // Cache writes are best effort; durable outbox bytes remain available.
+    } catch (error, stack) {
+      reportFailure(FailureSite.draftCache, error, stack);
     }
   }
 
@@ -301,9 +287,6 @@ class PendingPinUploader {
     IPinRepository pins,
     IImageRepository images,
   ) async {
-    // Clear the cached draft while the tombstone still prevents startup from
-    // migrating it back into the outbox. If either delete fails, a retry can
-    // finish cleanup before the tombstone is removed.
     await pins.delete(pinId);
     await images.delete(pinId);
     await pending.remove(pinId);

@@ -12,7 +12,6 @@ import (
 	"github.com/lrprojects/monaserver/internal/service"
 )
 
-// GroupsServicer implements genserver.GroupsAPIServicer.
 type GroupsServicer struct {
 	group *service.Group
 	guard *service.Guard
@@ -55,11 +54,21 @@ func (s *GroupsServicer) GetGroupsByIds(ctx context.Context, ids []string, searc
 	}
 	items := make([]genserver.GroupDto, 0, len(result.Groups))
 	caller, hasCaller := ctxUserID(ctx)
-	for _, g := range result.Groups {
-		includePrivate := g.Visibility == 0
-		if !includePrivate && hasCaller {
-			includePrivate, _ = s.guard.IsGroupMember(ctx, g.ID, caller)
+	allCallerMember := hasCaller && uidPtr != nil && withUserPtr != nil && *withUserPtr && *uidPtr == caller
+	var visiblePrivate map[uuid.UUID]bool
+	if !allCallerMember && hasCaller {
+		privateIDs := make([]uuid.UUID, 0)
+		for _, g := range result.Groups {
+			if g.Visibility != 0 {
+				privateIDs = append(privateIDs, g.ID)
+			}
 		}
+		if len(privateIDs) > 0 {
+			visiblePrivate, _ = s.group.VisibleGroupsByIDs(ctx, caller, privateIDs)
+		}
+	}
+	for _, g := range result.Groups {
+		includePrivate := g.Visibility == 0 || allCallerMember || visiblePrivate[g.ID]
 		items = append(items, toGroupDto(g, includePrivate))
 	}
 	deleted := make([]string, 0, len(result.Deleted))
@@ -85,8 +94,6 @@ func (s *GroupsServicer) AddGroup(ctx context.Context, dto genserver.CreateGroup
 		}
 		groupAdminID = id
 	}
-	// Authorization mirrors Kotlin GroupController.addGroup:
-	// hasAuthority('ADMIN') || isSameUser(groupAdmin).
 	if !ctxIsAdmin(ctx) && groupAdminID != uid {
 		return genserver.Response(http.StatusForbidden, nil), nil
 	}
@@ -167,7 +174,7 @@ func (s *GroupsServicer) GetGroupAchievements(ctx context.Context, groupID strin
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
 	}
-	group, err := s.group.Progression(ctx, id)
+	group, err := s.group.Get(ctx, id)
 	if err != nil {
 		return serviceErrResp(ctx, err), nil
 	}
@@ -291,7 +298,7 @@ func (s *GroupsServicer) DeleteGroup(ctx context.Context, groupID string) (gense
 	return genserver.Response(http.StatusOK, nil), nil
 }
 
-func (s *GroupsServicer) GetGroupProfileImage(ctx context.Context, groupID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *GroupsServicer) GetGroupProfileImage(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(groupID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -303,13 +310,10 @@ func (s *GroupsServicer) GetGroupProfileImage(ctx context.Context, groupID strin
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-func (s *GroupsServicer) GetGroupProfileImageSmall(ctx context.Context, groupID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *GroupsServicer) GetGroupProfileImageSmall(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(groupID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -321,13 +325,10 @@ func (s *GroupsServicer) GetGroupProfileImageSmall(ctx context.Context, groupID 
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-func (s *GroupsServicer) GetGroupPinImage(ctx context.Context, groupID string, redirect bool) (genserver.ImplResponse, error) {
+func (s *GroupsServicer) GetGroupPinImage(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
 	id, err := uuid.Parse(groupID)
 	if err != nil {
 		return genserver.Response(http.StatusBadRequest, nil), nil
@@ -339,89 +340,9 @@ func (s *GroupsServicer) GetGroupPinImage(ctx context.Context, groupID string, r
 	if u == nil {
 		return genserver.Response(http.StatusOK, nil), nil
 	}
-	if redirect {
-		return genserver.Response(http.StatusOK, *u), nil
-	}
 	return genserver.Response(http.StatusOK, []byte(*u)), nil
 }
 
-func (s *GroupsServicer) GetGroupDescription(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
-	id, err := uuid.Parse(groupID)
-	if err != nil {
-		return genserver.Response(http.StatusBadRequest, nil), nil
-	}
-	uid, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil), nil
-	}
-	if ok2, _ := s.guard.IsGroupVisible(ctx, id, uid); !ok2 {
-		return genserver.Response(http.StatusForbidden, nil), nil
-	}
-	dto, err := s.group.GetDTO(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	return genserver.Response(http.StatusOK, []byte(strDeref(dto.Description))), nil
-}
-
-func (s *GroupsServicer) GetGroupLink(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
-	id, err := uuid.Parse(groupID)
-	if err != nil {
-		return genserver.Response(http.StatusBadRequest, nil), nil
-	}
-	uid, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil), nil
-	}
-	if ok2, _ := s.guard.IsGroupVisible(ctx, id, uid); !ok2 {
-		return genserver.Response(http.StatusForbidden, nil), nil
-	}
-	dto, err := s.group.GetDTO(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	return genserver.Response(http.StatusOK, []byte(strDeref(dto.Link))), nil
-}
-
-func (s *GroupsServicer) GetGroupAdmin(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
-	id, err := uuid.Parse(groupID)
-	if err != nil {
-		return genserver.Response(http.StatusBadRequest, nil), nil
-	}
-	uid, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil), nil
-	}
-	if ok2, _ := s.guard.IsGroupVisible(ctx, id, uid); !ok2 {
-		return genserver.Response(http.StatusForbidden, nil), nil
-	}
-	admin, err := s.group.GetAdminUsername(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	return genserver.Response(http.StatusOK, []byte(admin)), nil
-}
-
-func (s *GroupsServicer) GetGroupInviteUrl(ctx context.Context, groupID string) (genserver.ImplResponse, error) {
-	id, err := uuid.Parse(groupID)
-	if err != nil {
-		return genserver.Response(http.StatusBadRequest, nil), nil
-	}
-	uid, ok := ctxUserID(ctx)
-	if !ok {
-		return genserver.Response(http.StatusUnauthorized, nil), nil
-	}
-	if ok2, _ := s.guard.IsGroupVisible(ctx, id, uid); !ok2 {
-		return genserver.Response(http.StatusForbidden, nil), nil
-	}
-	dto, err := s.group.GetDTO(ctx, id)
-	if err != nil {
-		return serviceErrResp(ctx, err), nil
-	}
-	return genserver.Response(http.StatusOK, []byte(strDeref(dto.InviteUrl))), nil
-}
-
-// strNilable returns nil for empty string, otherwise a pointer to the string.
 func strNilable(s string) *string {
 	if s == "" {
 		return nil

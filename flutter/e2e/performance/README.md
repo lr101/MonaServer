@@ -11,8 +11,7 @@ It does not mock the app or change production code.
 
 ## Run
 
-1. Start the disposable PostGIS, RustFS and Go API and seed the standard fixture
-   following [the local stack guide](../../../docs/AGENT_LOCAL_STACK.md).
+1. Run `mise run stack` and leave it open, following [the local stack guide](../../../docs/AGENT_LOCAL_STACK.md).
 2. From the repository root:
 
    ```bash

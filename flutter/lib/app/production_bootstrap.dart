@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:buff_lisa/app/app.dart';
@@ -5,15 +6,18 @@ import 'package:buff_lisa/app/app_configuration.dart';
 import 'package:buff_lisa/app/app_links.dart';
 import 'package:buff_lisa/app/email_link_launch.dart';
 import 'package:buff_lisa/app/native_app_link_source.dart';
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/api_host.dart';
 import 'package:buff_lisa/data/database/database.dart';
 import 'package:buff_lisa/data/repository/drift_repo.dart';
 import 'package:buff_lisa/data/repository/global_data_repository.dart';
+import 'package:buff_lisa/data/service/remote_image_cache.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/email_login/data/email_login_providers.dart';
 import 'package:buff_lisa/firebase_options.dart';
 import 'package:buff_lisa/util/core/cache_migrator.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -27,13 +31,13 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Loads bundled values; build-time overrides are validated by bootstrap.
+export 'package:buff_lisa/app/failure_reporting.dart'
+    show launchWithFailureReporting;
+
 Future<Map<String, String>> loadAppEnvironment() async {
   const isProduction = bool.fromEnvironment('dart.vm.product');
   await dotenv.load(fileName: isProduction ? 'config' : 'config.dev');
   final environment = Map<String, String>.of(dotenv.env);
-  // The combined deployment serves the API and web UI on one origin. Keep
-  // standalone Flutter builds configurable via API_HOST as before.
   const apiHostFromPage = bool.fromEnvironment('API_HOST_FROM_PAGE');
   if (kIsWeb && apiHostFromPage) {
     environment['API_HOST'] = resolveApiHost(
@@ -47,8 +51,6 @@ Future<Map<String, String>> loadAppEnvironment() async {
 Future<EmailLinkLaunchData?> captureProductionEmailLinkLaunch() =>
     captureInitialEmailLink();
 
-/// Captures a browser email callback or a native Android App Link before the
-/// router is created. The native source begins buffering events immediately.
 Future<AppLaunchData?> captureProductionAppLaunch() async {
   if (kIsWeb) {
     final emailLink = await captureProductionEmailLinkLaunch();
@@ -62,13 +64,13 @@ Future<AppLaunchData?> captureProductionAppLaunch() async {
       : launch;
 }
 
-/// Owns platform initialization and the legacy provider composition root.
 Future<Widget> initializeApplication(
   AppConfiguration configuration, {
   AppLaunchData? launchData,
 }) async {
-  // Legacy consumers still read dotenv until their feature migration.
   dotenv.env['API_HOST'] = configuration.apiHost;
+  CachedNetworkImageProvider.defaultCacheManager =
+      createRemoteImageCacheManager();
   final sharedPreferences = await SharedPreferences.getInstance();
   final cacheMigrator = CacheMigrator(
     prefs: sharedPreferences,
@@ -76,25 +78,31 @@ Future<Widget> initializeApplication(
   );
   await cacheMigrator.noDatabaseMigrate();
 
-  // Account facades share the bootstrap executor and its migration owner.
-  // Their overlap during provider disposal is intentional.
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
-  // Initialize Drift database (cross-platform)
   final database = AppDatabase();
 
   try {
-    await cacheMigrator.migrate();
+    if (kIsWeb) {
+      unawaited(
+        database.customSelect('SELECT 1').get().then<void>((_) {}).catchError((
+          Object error,
+          StackTrace stack,
+        ) {
+          reportFailure(FailureSite.startup, error, stack);
+        }),
+      );
+    }
 
-    try {
-      if (!kIsWeb) {
+    Future<void> initTileStore() async {
+      if (kIsWeb) return;
+      try {
         await FMTCObjectBoxBackend().initialise();
         final mgmt = const FMTCStore('tileStore').manage;
-        final ready = await mgmt.ready; // Check whether the store exists
-        if (!ready) await mgmt.create(maxLength: 2000); // Create the store
-      }
-    } catch (e) {
-      if (!kIsWeb) {
+        final ready = await mgmt.ready;
+        if (!ready) await mgmt.create(maxLength: 2000);
+      } catch (error, stack) {
+        reportFailure(FailureSite.tileStore, error, stack);
         final dir = Directory(
           path.join(
             (await getApplicationDocumentsDirectory()).absolute.path,
@@ -105,43 +113,37 @@ Future<Widget> initializeApplication(
           await dir.delete(recursive: true);
         }
         await FMTCObjectBoxBackend().initialise();
+        await const FMTCStore('tileStore').manage.create(maxLength: 2000);
       }
     }
-    ISecureStorage storage;
-    if (kIsWeb) {
-      storage = WebSecureStorage();
-    } else {
-      storage = MobileSecureStorage();
-    }
 
-    final globalData = await GlobalDataRepository.get(
-      sharedPreferences,
-      storage,
-    );
-    final globalUserData = await GlobalDataRepository.getUser(
-      sharedPreferences,
-      storage,
-    );
-    final defaultGroupImage = (await rootBundle.load(
-      'assets/image/pin_border.png',
-    )).buffer.asUint8List();
-    final defaultErrorImage = (await rootBundle.load(
-      'assets/image/profile_blank.jpg',
-    )).buffer.asUint8List();
+    const storage = SecureStorage();
 
-    if (!kIsWeb) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
-      await FirebaseMessaging.instance.setAutoInitEnabled(true);
-    }
+    final (
+      globalData,
+      defaultGroupImageData,
+      defaultErrorImageData,
+      _,
+      _,
+    ) = await (
+      GlobalDataRepository.get(sharedPreferences, storage),
+      rootBundle.load('assets/image/pin_border.png'),
+      rootBundle.load('assets/image/profile_blank.jpg'),
+      initTileStore(),
+      kIsWeb
+          ? Future<void>.value()
+          : Firebase.initializeApp(
+              options: DefaultFirebaseOptions.currentPlatform,
+            ).then((_) => FirebaseMessaging.instance.setAutoInitEnabled(true)),
+    ).wait;
+    final defaultGroupImage = defaultGroupImageData.buffer.asUint8List();
+    final defaultErrorImage = defaultErrorImageData.buffer.asUint8List();
 
     return ProviderScope(
       overrides: [
         sharedPreferencesProvider.overrideWithValue(sharedPreferences),
         secureStorageProvider.overrideWithValue(storage),
         globalDataOnceProvider.overrideWithValue(globalData),
-        currentUserOnceProvider.overrideWithValue(globalUserData),
         defaultGroupPinImageProvider.overrideWithValue(defaultGroupImage),
         defaultErrorImageProvider.overrideWithValue(defaultErrorImage),
         driftRepoProvider.overrideWithValue(database),

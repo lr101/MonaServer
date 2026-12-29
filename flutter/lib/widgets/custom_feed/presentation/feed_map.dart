@@ -12,17 +12,13 @@ import 'package:openapi/api.dart';
 
 Widget _defaultFeedMapBuilder(PinEntity pin) => FeedMap(item: pin);
 
-/// Whether [builder] is the production map rather than a test override.
 bool isDefaultFeedMapBuilder(Widget Function(PinEntity) builder) =>
     identical(builder, _defaultFeedMapBuilder);
 
-/// Map rendering boundary, overridable when platform tile storage is unavailable.
 final feedMapBuilderProvider = Provider<Widget Function(PinEntity)>(
   (ref) => _defaultFeedMapBuilder,
 );
 
-/// Inline neighborhood map preview for Pin Details. Reuses any test override of
-/// [feedMapBuilderProvider] so widget tests do not trigger tile network/cache IO.
 final pinDetailMapPreviewBuilderProvider = Provider<Widget Function(PinEntity)>(
   (ref) {
     final feedBuilder = ref.watch(feedMapBuilderProvider);
@@ -133,7 +129,7 @@ class FeedMapState extends ConsumerState<FeedMap> {
                 ),
               ),
               children: [
-                CustomTileLayer(),
+                const CustomTileLayer(),
                 MarkerLayer(markers: [CustomMarkerWidget(pinDto: widget.item)]),
               ],
             ),
@@ -318,10 +314,9 @@ class _MapControlButton extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          width: 45, // Smaller than FAB (56)
+          width: 45,
           height: 45,
           decoration: BoxDecoration(
-            // Semi-transparent surface color (frosted glass effect)
             color: theme.colorScheme.surface.withValues(alpha: 0.9),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(

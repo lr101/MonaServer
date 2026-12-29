@@ -12,7 +12,6 @@ import 'package:material_ui/material_ui.dart';
 const double _navigationBarHeight = 80;
 const double _navigationBarGap = 8;
 
-/// Shows earned XP over the lower edge of the current route.
 class XpGainBannerHost extends ConsumerStatefulWidget {
   const XpGainBannerHost({super.key, required this.child});
   final Widget child;
@@ -37,7 +36,7 @@ class _XpGainBannerHostState extends ConsumerState<XpGainBannerHost> {
     final gains = ref.watch(xpGainsProvider);
     ref.listen(xpGainsProvider, (_, next) {
       _timer?.cancel();
-      if (next.isNotEmpty && !MediaQuery.of(context).accessibleNavigation) {
+      if (next.isNotEmpty && !MediaQuery.accessibleNavigationOf(context)) {
         _timer = Timer(const Duration(seconds: 7), () {
           if (mounted) ref.read(xpGainsProvider.notifier).dismiss();
         });

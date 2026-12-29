@@ -22,6 +22,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { outputFolder: process.env.PLAYWRIGHT_REPORT_DIR ?? 'playwright-report', open: 'never' }]],
   use: {
     baseURL,
+    proxy: { server: 'http://127.0.0.1:1', bypass: '127.0.0.1,localhost,*.gstatic.com' },
     viewport: { width, height },
     colorScheme,
     trace: 'retain-on-failure',

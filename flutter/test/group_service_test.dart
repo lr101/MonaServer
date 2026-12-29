@@ -19,6 +19,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openapi/api.dart';
 
+final groupDetailsReadyProvider = StreamProvider.autoDispose
+    .family<GroupEntity?, String>((ref, groupId) {
+      final controller = StreamController<GroupEntity?>();
+      ref.listen<AsyncValue<GroupDetailsState>>(groupDetailsProvider(groupId), (
+        _,
+        next,
+      ) {
+        next.when(
+          data: (details) => controller.add(details.group),
+          loading: () {},
+          error: controller.addError,
+        );
+      }, fireImmediately: true);
+      ref.onDispose(() {
+        unawaited(controller.close());
+      });
+      return controller.stream;
+    });
+
 void main() {
   test('group metadata requests cannot be reused across accounts', () async {
     var session = AccountSession(true);
@@ -172,35 +191,7 @@ void main() {
           .timeout(const Duration(milliseconds: 100));
 
       expect(details.group?.groupId, 'group-id');
-      expect(details.pins.isLoading, isTrue);
       expect(pendingProfile.hasListener, isFalse);
-    },
-  );
-
-  test(
-    'watching group metadata does not start an untracked network request',
-    () async {
-      final groupsApi = _FakeGroupsApi(_groupWithImages());
-      final container = ProviderContainer(
-        overrides: [
-          accountSessionProvider.overrideWithValue(AccountSession(true)),
-          userIdProvider.overrideWithValue('user-id'),
-          userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
-          groupRepositoryProvider.overrideWithValue(_FakeGroupRepository()),
-          groupApiProvider.overrideWithValue(groupsApi),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      final subscription = container.listen(
-        groupServiceProvider('group-id'),
-        (_, _) {},
-        fireImmediately: true,
-      );
-      addTearDown(subscription.close);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-
-      expect(groupsApi.getRequests, 0);
     },
   );
 
@@ -268,7 +259,7 @@ void main() {
 
       expect(details.group?.groupId, 'group-id');
       await Future<void>.delayed(Duration.zero);
-      expect(states.last.pins.value, pins);
+      expect(states.last.group?.name, 'Group');
       expect(states.last.profileImage?.id, 'group-id');
     },
   );
@@ -297,11 +288,8 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         accountSessionProvider.overrideWithValue(AccountSession(true)),
-        groupDetailsProvider('group-id').overrideWith(
-          (ref) => Stream.value(
-            GroupDetailsState(group: null, pins: AsyncData([older, newer])),
-          ),
-        ),
+        pinGroupServiceProvider('group-id')
+            .overrideWith((ref) => Future.value([older, newer])),
       ],
     );
     addTearDown(container.dispose);
@@ -447,9 +435,9 @@ void main() {
     final pinsApi = _FakePinsApi(
       getPinsPageOverride: (page) async => page == 0
           ? PinsSyncDto(
-              items: List.generate(20, (index) => _groupPin(id: 'pin-$index')),
+              items: List.generate(100, (index) => _groupPin(id: 'pin-$index')),
             )
-          : PinsSyncDto(items: [_groupPin(id: 'pin-20')]),
+          : PinsSyncDto(items: [_groupPin(id: 'pin-100')]),
     );
     final service = await _createService(
       membersApi: _FakeMembersApi(_groupWithImages()),
@@ -482,12 +470,10 @@ void main() {
   test('registers joined group media URLs without downloading bytes', () async {
     final profileCache = _FakeImageRepository.pending();
     final profileSmallCache = _FakeImageRepository.pending();
-    final pinImageCache = _FakeImageRepository.pending();
     final service = await _createService(
       membersApi: _FakeMembersApi(_groupWithImages()),
       profileCache: profileCache,
       profileSmallCache: profileSmallCache,
-      pinImageCache: pinImageCache,
     );
     var completed = false;
 
@@ -496,106 +482,21 @@ void main() {
 
     expect(profileCache.fetchIds, isEmpty);
     expect(profileSmallCache.fetchIds, isEmpty);
-    expect(pinImageCache.fetchIds, isEmpty);
     expect(completed, isTrue);
 
     await join;
     expect(completed, isTrue);
   });
 
-  test('joining a group does not wait for background media prefetch', () async {
-    final profileCache = _FakeImageRepository.pending();
-    final profileSmallCache = _FakeImageRepository.pending();
-    final pinImageCache = _FakeImageRepository.pending();
-    final service = await _createService(
-      membersApi: _FakeMembersApi(_groupWithImages()),
-      profileCache: profileCache,
-      profileSmallCache: profileSmallCache,
-      pinImageCache: pinImageCache,
-    );
-
-    final result = await service
-        .joinGroup('group-id')
-        .timeout(const Duration(milliseconds: 100));
-
-    expect(result, isNull);
-    expect(profileCache.fetchIds, isEmpty);
-    expect(profileSmallCache.fetchIds, isEmpty);
-    expect(pinImageCache.fetchIds, isEmpty);
-  });
-
-  test(
-    'background media prefetch limits work to one group at a time',
-    () async {
-      final profileCache = _FakeImageRepository.pending();
-      final profileSmallCache = _FakeImageRepository.pending();
-      final pinImageCache = _FakeImageRepository.pending();
-      final trigger = Provider.family<void, GroupDto>((ref, group) {
-        prefetchGroupMediaInBackground(ref, group, keepAlive: true);
-      });
-      final container = ProviderContainer(
-        overrides: [
-          accountSessionProvider.overrideWithValue(AccountSession(true)),
-          groupProfileRepoProvider.overrideWithValue(profileCache),
-          groupProfileSmallRepoProvider.overrideWithValue(profileSmallCache),
-          groupPinImageRepoProvider.overrideWithValue(pinImageCache),
-        ],
-      );
-      addTearDown(container.dispose);
-
-      container.read(trigger(_groupWithImages(id: 'group-1')));
-      container.read(trigger(_groupWithImages(id: 'group-2')));
-      await Future<void>.delayed(Duration.zero);
-
-      expect(profileCache.fetchIds, isEmpty);
-      expect(profileSmallCache.fetchIds, isEmpty);
-      expect(pinImageCache.fetchIds, isEmpty);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-
-      expect(profileCache.fetchIds, isEmpty);
-      expect(profileSmallCache.fetchIds, isEmpty);
-      expect(pinImageCache.fetchIds, isEmpty);
-    },
-  );
-
-  test('prefetches group media after an update completes', () async {
-    final profileCache = _FakeImageRepository.pending();
-    final profileSmallCache = _FakeImageRepository.pending();
-    final pinImageCache = _FakeImageRepository.pending();
-    final service = await _createService(
-      groupsApi: _FakeGroupsApi(_groupWithImages()),
-      profileCache: profileCache,
-      profileSmallCache: profileSmallCache,
-      pinImageCache: pinImageCache,
-    );
-    var completed = false;
-
-    final update = service
-        .updateGroup(UpdateGroupDto(name: 'Updated'), 'group-id')
-        .then((_) => completed = true);
-    await _nextEventLoop();
-
-    expect(profileCache.fetchIds, isEmpty);
-    expect(profileSmallCache.fetchIds, isEmpty);
-    expect(pinImageCache.fetchIds, isEmpty);
-    expect(completed, isTrue);
-
-    await update;
-    expect(completed, isTrue);
-  });
-
   test('refreshes cached group images after a picture update', () async {
     final profileCache = _FakeImageRepository();
     final profileSmallCache = _FakeImageRepository();
-    final pinImageCache = _FakeImageRepository();
     late ProviderContainer container;
     final service = await _createService(
       onContainer: (value) => container = value,
       groupsApi: _FakeGroupsApi(_groupWithImages()),
       profileCache: profileCache,
       profileSmallCache: profileSmallCache,
-      pinImageCache: pinImageCache,
     );
 
     final result = await service.updateGroup(
@@ -611,18 +512,15 @@ void main() {
     expect(profileSmallCache.overrideUrls, [
       'https://example.com/profile-small.jpg',
     ]);
-    expect(pinImageCache.overrideUrls, ['https://example.com/pin.jpg']);
   });
 
   test('joins a group without image URLs', () async {
     final profileCache = _FakeImageRepository();
     final profileSmallCache = _FakeImageRepository();
-    final pinImageCache = _FakeImageRepository();
     final service = await _createService(
       membersApi: _FakeMembersApi(_groupWithoutImages()),
       profileCache: profileCache,
       profileSmallCache: profileSmallCache,
-      pinImageCache: pinImageCache,
     );
 
     final result = await service.joinGroup('group-id');
@@ -630,20 +528,6 @@ void main() {
     expect(result, isNull);
     expect(profileCache.overrideIds, isEmpty);
     expect(profileSmallCache.overrideIds, isEmpty);
-    expect(pinImageCache.overrideIds, isEmpty);
-  });
-
-  test('does not fail a group synchronization when background media prefetch fails', () async {
-    final service = await _createService(
-      membersApi: _FakeMembersApi(_groupWithImages()),
-      profileCache: _FakeImageRepository.failure(
-        Exception('cache write failed'),
-      ),
-    );
-
-    final result = await service.joinGroup('group-id');
-
-    expect(result, isNull);
   });
 
   test(
@@ -655,7 +539,6 @@ void main() {
       final pinsApi = _FakePinsApi();
       final profileCache = _FakeImageRepository();
       final profileSmallCache = _FakeImageRepository();
-      final pinImageCache = _FakeImageRepository();
       final container = ProviderContainer(
         overrides: [
           accountSessionProvider.overrideWithValue(AccountSession(true)),
@@ -667,7 +550,6 @@ void main() {
           pinApiProvider.overrideWithValue(pinsApi),
           groupProfileRepoProvider.overrideWithValue(profileCache),
           groupProfileSmallRepoProvider.overrideWithValue(profileSmallCache),
-          groupPinImageRepoProvider.overrideWithValue(pinImageCache),
         ],
       );
       addTearDown(container.dispose);
@@ -698,7 +580,6 @@ void main() {
       expect(pinRepository.putItems, isEmpty);
       expect(profileCache.overrideIds, isEmpty);
       expect(profileSmallCache.overrideIds, isEmpty);
-      expect(pinImageCache.overrideIds, isEmpty);
     },
   );
 
@@ -722,7 +603,6 @@ void main() {
           groupProfileSmallRepoProvider.overrideWithValue(
             _FakeImageRepository(),
           ),
-          groupPinImageRepoProvider.overrideWithValue(_FakeImageRepository()),
         ],
       );
       addTearDown(container.dispose);
@@ -755,52 +635,6 @@ void main() {
     },
   );
 
-  test('does not prefetch public images during detail hydration', () async {
-    final profileCache = _FakeImageRepository.pending();
-    final profileSmallCache = _FakeImageRepository.pending();
-    final pinImageCache = _FakeImageRepository.pending();
-    final container = ProviderContainer(
-      overrides: [
-        accountSessionProvider.overrideWithValue(AccountSession(true)),
-        userIdProvider.overrideWithValue('user-id'),
-        userGroupServiceProvider.overrideWith(_EmptyUserGroupService.new),
-        groupRepositoryProvider.overrideWithValue(_FakeGroupRepository()),
-        pinRepositoryProvider.overrideWithValue(_FakePinRepository()),
-        groupApiProvider.overrideWithValue(_FakeGroupsApi(_groupWithImages())),
-        pinApiProvider.overrideWithValue(_FakePinsApi()),
-        groupProfileRepoProvider.overrideWithValue(profileCache),
-        groupProfileSmallRepoProvider.overrideWithValue(profileSmallCache),
-        groupPinImageRepoProvider.overrideWithValue(pinImageCache),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    final userGroupsSubscription = container.listen(
-      userGroupServiceProvider,
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(userGroupsSubscription.close);
-    await container.read(userGroupServiceProvider.future);
-
-    final readyProvider = groupDetailsReadyProvider('group-id');
-    final readySubscription = container.listen(
-      readyProvider,
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(readySubscription.close);
-
-    final group = await container
-        .read(readyProvider.future)
-        .timeout(const Duration(milliseconds: 100));
-
-    expect(group?.groupId, 'group-id');
-    expect(profileCache.overrideIds, isEmpty);
-    expect(profileSmallCache.overrideIds, isEmpty);
-    expect(pinImageCache.overrideIds, isEmpty);
-  });
-
   test(
     'does not prefetch joined group images during detail hydration',
     () async {
@@ -817,7 +651,6 @@ void main() {
       );
       final profileCache = _FakeImageRepository.pending();
       final profileSmallCache = _FakeImageRepository.pending();
-      final pinImageCache = _FakeImageRepository.pending();
       final groupsApi = _FakeGroupsApi(_groupWithImages());
       final pinsApi = _FakePinsApi();
       final container = ProviderContainer(
@@ -831,13 +664,11 @@ void main() {
           pinApiProvider.overrideWithValue(pinsApi),
           groupProfileRepoProvider.overrideWithValue(profileCache),
           groupProfileSmallRepoProvider.overrideWithValue(profileSmallCache),
-          groupPinImageRepoProvider.overrideWithValue(pinImageCache),
         ],
       );
       addTearDown(container.dispose);
       addTearDown(profileCache.complete);
       addTearDown(profileSmallCache.complete);
-      addTearDown(pinImageCache.complete);
 
       final userGroupsSubscription = container.listen(
         userGroupServiceProvider,
@@ -864,7 +695,6 @@ void main() {
       expect(pinsApi.requests, 0);
       expect(profileCache.overrideIds, isEmpty);
       expect(profileSmallCache.overrideIds, isEmpty);
-      expect(pinImageCache.overrideIds, isEmpty);
     },
   );
 
@@ -894,7 +724,6 @@ void main() {
         pinApiProvider.overrideWithValue(_FakePinsApi()),
         groupProfileRepoProvider.overrideWithValue(_FakeImageRepository()),
         groupProfileSmallRepoProvider.overrideWithValue(_FakeImageRepository()),
-        groupPinImageRepoProvider.overrideWithValue(_FakeImageRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -935,7 +764,6 @@ void main() {
         pinApiProvider.overrideWithValue(_FakePinsApi()),
         groupProfileRepoProvider.overrideWithValue(_FakeImageRepository()),
         groupProfileSmallRepoProvider.overrideWithValue(_FakeImageRepository()),
-        groupPinImageRepoProvider.overrideWithValue(_FakeImageRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -947,13 +775,6 @@ void main() {
     );
     addTearDown(userGroupsSubscription.close);
     await container.read(userGroupServiceProvider.future);
-
-    final groupServiceSubscription = container.listen(
-      groupServiceProvider('group-id'),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(groupServiceSubscription.close);
 
     final readyProvider = groupDetailsReadyProvider('group-id');
     final firstRouteSubscription = container.listen(
@@ -1011,7 +832,6 @@ void main() {
         pinApiProvider.overrideWithValue(_FakePinsApi()),
         groupProfileRepoProvider.overrideWithValue(_FakeImageRepository()),
         groupProfileSmallRepoProvider.overrideWithValue(_FakeImageRepository()),
-        groupPinImageRepoProvider.overrideWithValue(_FakeImageRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -1079,7 +899,6 @@ void main() {
         pinApiProvider.overrideWithValue(_FakePinsApi()),
         groupProfileRepoProvider.overrideWithValue(_FakeImageRepository()),
         groupProfileSmallRepoProvider.overrideWithValue(_FakeImageRepository()),
-        groupPinImageRepoProvider.overrideWithValue(_FakeImageRepository()),
       ],
     );
     addTearDown(container.dispose);
@@ -1091,13 +910,6 @@ void main() {
     );
     addTearDown(userGroupsSubscription.close);
     await container.read(userGroupServiceProvider.future);
-
-    final groupSubscription = container.listen(
-      groupServiceProvider('group-id'),
-      (_, _) {},
-      fireImmediately: true,
-    );
-    addTearDown(groupSubscription.close);
 
     final readyProvider = groupDetailsReadyProvider('group-id');
     final firstRouteSubscription = container.listen(
@@ -1134,7 +946,6 @@ Future<UserGroupService> _createService({
   IPinRepository? pinRepository,
   IImageRepository? profileCache,
   IImageRepository? profileSmallCache,
-  IImageRepository? pinImageCache,
   void Function(ProviderContainer)? onContainer,
 }) async {
   final container = ProviderContainer(
@@ -1156,9 +967,6 @@ Future<UserGroupService> _createService({
       groupProfileSmallRepoProvider.overrideWithValue(
         profileSmallCache ?? _FakeImageRepository(),
       ),
-      groupPinImageRepoProvider.overrideWithValue(
-        pinImageCache ?? _FakeImageRepository(),
-      ),
       suppliedImageUrlRegistryProvider.overrideWithValue(
         SuppliedImageUrlRegistry(),
       ),
@@ -1169,7 +977,7 @@ Future<UserGroupService> _createService({
   final subscription = container.listen(userGroupServiceProvider, (_, _) {});
   addTearDown(subscription.close);
   await container.read(userGroupServiceProvider.future);
-  return container.read(userGroupServiceProvider.notifier);
+  return await container.read(userGroupServiceProvider.notifier);
 }
 
 Future<void> _nextEventLoop() => Future<void>.delayed(Duration.zero);
@@ -1222,7 +1030,7 @@ class _FakeGroupsApi extends GroupsApi {
   @override
   Future<GroupDto?> getGroup(String groupId) async {
     getRequests++;
-    return getGroupOverride == null ? group : getGroupOverride!();
+    return getGroupOverride == null ? group : await getGroupOverride!();
   }
 
   @override
@@ -1257,8 +1065,8 @@ class _FakePinsApi extends PinsApi {
   }) async {
     requests++;
     requestedPages.add(page);
-    if (getPinsPageOverride != null) return getPinsPageOverride!(page);
-    return getPinsOverride == null ? null : getPinsOverride!();
+    if (getPinsPageOverride != null) return await getPinsPageOverride!(page);
+    return getPinsOverride == null ? null : await getPinsOverride!();
   }
 }
 
@@ -1385,16 +1193,11 @@ class _FakePinRepository implements IPinRepository {
 }
 
 class _FakeImageRepository implements IImageRepository {
-  _FakeImageRepository() : error = null, _completion = null;
+  _FakeImageRepository() : _completion = null;
 
-  _FakeImageRepository.pending()
-    : error = null,
-      _completion = Completer<Uint8List>();
-
-  _FakeImageRepository.failure(this.error) : _completion = null;
+  _FakeImageRepository.pending() : _completion = Completer<Uint8List>();
 
   final Completer<Uint8List>? _completion;
-  final Object? error;
   final List<String> overrideIds = [];
   final List<String> overrideUrls = [];
   final List<String> fetchIds = [];
@@ -1423,23 +1226,11 @@ class _FakeImageRepository implements IImageRepository {
   Future<Uint8List?> fetchImage(
     String id,
     bool keepAlive, {
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
     ImageRequestCancellation? cancellation,
   }) async {
     fetchIds.add(id);
-    if (error != null) throw error!;
-    return _completion?.future;
+    return await _completion?.future;
   }
-
-  @override
-  Future<Uint8List?> fetchImageFromUrl(
-    String id,
-    String url,
-    bool keepAlive, {
-    bool fallbackToEndpoint = true,
-    ImageRequestPriority priority = ImageRequestPriority.foreground,
-    ImageRequestCancellation? cancellation,
-  }) async => null;
 
   @override
   Future<ImageEntity?> get(String id) async => null;
@@ -1454,8 +1245,7 @@ class _FakeImageRepository implements IImageRepository {
   Future<Uint8List> overrideUrl(String id, String url, bool keepAlive) async {
     overrideIds.add(id);
     overrideUrls.add(url);
-    if (error != null) throw error!;
-    return _completion?.future ?? Uint8List(0);
+    return await _completion?.future ?? Uint8List(0);
   }
 
   @override

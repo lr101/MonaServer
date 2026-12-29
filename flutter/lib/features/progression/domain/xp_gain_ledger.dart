@@ -1,4 +1,3 @@
-/// Tracks confirmed XP totals within one account session.
 class XpGainLedger {
   final _totals = <String, int>{};
 
@@ -19,7 +18,6 @@ class XpGain {
     required this.level,
   });
 
-  /// `user:<id>` or `group:<id>`; keeps independently earned XP distinct.
   final String owner;
   final int amount;
   final int level;

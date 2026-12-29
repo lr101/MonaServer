@@ -1,10 +1,9 @@
--- Pin queries.
-
--- name: CreatePin :exec
+-- name: CreatePin :one
 INSERT INTO pins (id, latitude, longitude, creation_date, update_date,
                   title, description, creator_id, group_id, state_province_id,
                   image_blurhash)
-VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7, $8, $9, $10);
+VALUES ($1, $2, $3, $4, NOW(), $5, $6, $7, $8, $9, $10)
+RETURNING update_date;
 
 -- name: CreatePinPhoto :exec
 INSERT INTO pin_photos (
@@ -54,6 +53,9 @@ WHERE id = $1 AND is_deleted = FALSE AND image_blurhash IS NULL;
 -- name: LockPinForDelete :one
 SELECT id FROM pins WHERE id = $1 FOR UPDATE;
 
+-- name: LockActivePin :execrows
+SELECT id FROM pins WHERE id = $1 AND is_deleted = FALSE FOR UPDATE;
+
 -- name: GetPinByID :one
 SELECT id, latitude, longitude, creation_date, update_date, title, description,
        creator_id, group_id, state_province_id, is_gone, image_blurhash
@@ -91,9 +93,6 @@ UPDATE pins SET is_deleted = TRUE, update_date = NOW() WHERE id = $1;
 -- name: HardDeletePin :exec
 DELETE FROM pins WHERE id = $1;
 
--- name: ListUserPinIDs :many
-SELECT id FROM pins WHERE creator_id = $1 AND is_deleted = FALSE ORDER BY creation_date DESC;
-
 -- name: ListGroupPinIDs :many
 SELECT id FROM pins WHERE group_id = $1 ORDER BY id;
 
@@ -106,6 +105,71 @@ WHERE is_deleted = FALSE
   AND (sqlc.narg('updated_after')::timestamptz IS NULL
        OR update_date > sqlc.narg('updated_after')::timestamptz)
 ORDER BY update_date DESC;
+
+-- name: ListUpdatedPinsForBootstrap :many
+WITH candidate_ids AS (
+    SELECT p.id
+    FROM pins p
+    JOIN groups g ON g.id = p.group_id
+    WHERE p.is_deleted = FALSE
+      AND g.is_deleted = FALSE
+      AND p.group_id = ANY(sqlc.arg('group_ids')::uuid[])
+      AND (sqlc.narg('updated_after')::timestamptz IS NULL
+           OR p.update_date > sqlc.narg('updated_after')::timestamptz)
+    UNION
+    SELECT p.id
+    FROM pins p
+    JOIN groups g ON g.id = p.group_id
+    WHERE p.is_deleted = FALSE
+      AND g.is_deleted = FALSE
+      AND g.visibility = 0
+      AND p.creator_id = sqlc.arg('caller_id')::uuid
+      AND (sqlc.narg('updated_after')::timestamptz IS NULL
+           OR p.update_date > sqlc.narg('updated_after')::timestamptz)
+    UNION
+    SELECT p.id
+    FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    JOIN groups g ON g.id = p.group_id
+    WHERE pp.contributor_id = sqlc.arg('caller_id')::uuid
+      AND p.is_deleted = FALSE
+      AND g.is_deleted = FALSE
+      AND g.visibility = 0
+      AND (sqlc.narg('updated_after')::timestamptz IS NULL
+           OR p.update_date > sqlc.narg('updated_after')::timestamptz)
+)
+SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date, p.title,
+       p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
+       p.image_blurhash
+FROM candidate_ids c
+JOIN pins p ON p.id = c.id
+ORDER BY p.creation_date DESC, p.id DESC;
+
+-- name: ListUserProfilePinIDs :many
+WITH candidate_pins AS (
+    SELECT p.id, p.group_id
+    FROM pins p
+    WHERE p.creator_id = sqlc.arg('caller_id')::uuid AND p.is_deleted = FALSE
+    UNION
+    SELECT p.id, p.group_id
+    FROM pin_photos pp
+    JOIN pins p ON p.id = pp.pin_id
+    WHERE pp.contributor_id = sqlc.arg('caller_id')::uuid AND p.is_deleted = FALSE
+)
+SELECT cp.id
+FROM candidate_pins cp
+JOIN groups g ON g.id = cp.group_id
+WHERE g.is_deleted = FALSE
+  AND (
+      g.visibility = 0
+      OR EXISTS (
+          SELECT 1
+          FROM members m
+          WHERE m.group_id = g.id
+            AND m.user_id = sqlc.arg('caller_id')::uuid
+            AND m.is_deleted = FALSE
+      )
+  );
 
 -- name: SearchPins :many
 SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date,
@@ -157,40 +221,6 @@ WHERE p.is_deleted = FALSE
 ORDER BY p.creation_date DESC, p.id DESC
 LIMIT sqlc.arg('lim') OFFSET sqlc.arg('off');
 
--- name: FindNearbyPins :many
-SELECT p.id, p.latitude, p.longitude, p.creation_date, p.update_date,
-       p.description, p.creator_id, p.group_id, p.state_province_id, p.is_gone,
-       p.image_blurhash,
-       COALESCE(g.name, '')::text AS group_name,
-       ROUND(ST_Distance(
-         ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-         ST_SetSRID(ST_Point(sqlc.arg('longitude')::float8, sqlc.arg('latitude')::float8), 4326)::geography
-       ))::int AS distance_meters
-FROM pins p
-JOIN groups g ON g.id = p.group_id
-WHERE p.is_deleted = FALSE
-  AND g.is_deleted = FALSE
-  AND ST_DWithin(
-      ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-      ST_SetSRID(ST_Point(sqlc.arg('longitude')::float8, sqlc.arg('latitude')::float8), 4326)::geography,
-      sqlc.arg('radius_meters')::float8
-  )
-  AND (
-      g.visibility = 0
-      OR EXISTS (
-          SELECT 1
-          FROM members m
-          WHERE m.group_id = g.id
-            AND m.user_id = sqlc.arg('caller_id')::uuid
-            AND m.is_deleted = FALSE
-      )
-  )
-ORDER BY ST_Distance(
-    ST_SetSRID(ST_Point(p.longitude, p.latitude), 4326)::geography,
-    ST_SetSRID(ST_Point(sqlc.arg('longitude')::float8, sqlc.arg('latitude')::float8), 4326)::geography
-  ), p.id
-LIMIT sqlc.arg('lim');
-
 -- name: ListDeletedPinsAfter :many
 SELECT deleted_entity_id FROM delete_log
 WHERE deleted_entity_type = 1 AND creation_date > $1
@@ -214,15 +244,34 @@ GROUP BY u.id, u.firebase_token
 HAVING COUNT(DISTINCT p.id) > 0;
 
 -- name: FindBoundaryForPoint :one
-SELECT id
-FROM admin2_boundaries
-ORDER BY
-  ST_Contains(geom, ST_SetSRID(ST_Point($1, $2), 4326)) DESC,
-  geom <-> ST_SetSRID(ST_Point($1, $2), 4326)
+WITH pt AS NOT MATERIALIZED (
+    SELECT ST_SetSRID(ST_Point($1, $2), 4326) AS g
+),
+exact AS (
+    SELECT a.id
+    FROM admin2_boundaries a, pt
+    WHERE a.geom && pt.g AND ST_Contains(a.geom, pt.g)
+    LIMIT 1
+)
+SELECT id FROM exact
+UNION ALL
+SELECT nearest.id
+FROM (
+    SELECT a.id
+    FROM admin2_boundaries a, pt
+    WHERE NOT EXISTS (SELECT 1 FROM exact)
+    ORDER BY a.geom <-> pt.g
+    LIMIT 1
+) AS nearest
 LIMIT 1;
 
 -- name: GalleryPhotos :many
-SELECT sqlc.embed(pp), sqlc.embed(p)
+-- External: databases created by the former Spring server lack pins.image, so name the columns.
+SELECT pp.id AS photo_id, pp.contributor_id, pp.contributor_username, pp.image_key,
+       pp.caption, pp.observed_at, pp.is_original, pp.image_blurhash AS photo_blurhash,
+       p.id AS pin_id, p.creation_date, p.latitude, p.longitude, p.update_date,
+       p.creator_id, p.group_id, p.description, p.is_gone, p.title,
+       p.image_blurhash AS pin_blurhash
 FROM pin_photos pp
 JOIN pins p ON p.id = pp.pin_id
 JOIN groups g ON g.id = p.group_id
@@ -237,3 +286,51 @@ WHERE p.is_deleted = FALSE AND g.is_deleted = FALSE
     (pp.observed_at, pp.id) < (sqlc.narg('before_date')::timestamptz, sqlc.narg('before_id')::uuid))
 ORDER BY pp.observed_at DESC, pp.id DESC
 LIMIT sqlc.arg('lim');
+
+-- name: CountGalleryPins :one
+SELECT COUNT(DISTINCT pp.pin_id)::int
+FROM pin_photos pp
+JOIN pins p ON p.id = pp.pin_id
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE AND g.is_deleted = FALSE
+  AND (g.visibility = 0 OR EXISTS (
+    SELECT 1 FROM members m WHERE m.group_id = g.id
+      AND m.user_id = sqlc.arg('caller_id')::uuid AND m.is_deleted = FALSE))
+  AND (sqlc.narg('group_id')::uuid IS NULL OR p.group_id = sqlc.narg('group_id')::uuid)
+  AND (sqlc.narg('contributor_id')::uuid IS NULL OR pp.contributor_id = sqlc.narg('contributor_id')::uuid);
+
+-- name: ListPinPhotosForThumbnailBackfill :many
+SELECT pp.id, pp.pin_id, pp.image_key, pp.is_original
+FROM pin_photos pp
+JOIN pins p ON p.id = pp.pin_id
+WHERE p.is_deleted = FALSE AND pp.image_key > sqlc.arg('after_key')
+ORDER BY pp.image_key
+LIMIT sqlc.arg('lim');
+
+-- name: ReplacePinPhotoImageBlurhash :execrows
+UPDATE pin_photos
+SET image_blurhash = $2
+WHERE id = $1;
+
+-- name: ReplacePinImageBlurhash :exec
+UPDATE pins
+SET image_blurhash = $2, update_date = NOW()
+WHERE id = $1 AND is_deleted = FALSE AND image_blurhash IS DISTINCT FROM $2;
+
+-- name: GetVisiblePinsForBatch :many
+SELECT p.id, p.image_blurhash
+FROM pins p
+JOIN groups g ON g.id = p.group_id
+WHERE p.is_deleted = FALSE
+  AND g.is_deleted = FALSE
+  AND p.id = ANY(sqlc.arg('ids')::uuid[])
+  AND (
+      g.visibility = 0
+      OR EXISTS (
+          SELECT 1
+          FROM members m
+          WHERE m.group_id = g.id
+            AND m.user_id = sqlc.arg('caller_id')::uuid
+            AND m.is_deleted = FALSE
+      )
+  );

@@ -29,6 +29,70 @@ func (q *Queries) GetGroupPinDesignCatalog(ctx context.Context, groupID pgtype.U
 	return i, err
 }
 
+const listGroupAchievementClaimsByGroupIDs = `-- name: ListGroupAchievementClaimsByGroupIDs :many
+SELECT group_id, achievement_id
+FROM group_achievement_claims
+WHERE group_id = ANY($1::uuid[])
+ORDER BY group_id, achievement_id
+`
+
+type ListGroupAchievementClaimsByGroupIDsRow struct {
+	GroupID       pgtype.UUID `json:"group_id"`
+	AchievementID int32       `json:"achievement_id"`
+}
+
+func (q *Queries) ListGroupAchievementClaimsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]ListGroupAchievementClaimsByGroupIDsRow, error) {
+	rows, err := q.db.Query(ctx, listGroupAchievementClaimsByGroupIDs, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupAchievementClaimsByGroupIDsRow
+	for rows.Next() {
+		var i ListGroupAchievementClaimsByGroupIDsRow
+		if err := rows.Scan(&i.GroupID, &i.AchievementID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGroupPinDesignCatalogsByGroupIDs = `-- name: ListGroupPinDesignCatalogsByGroupIDs :many
+SELECT group_id, revision, designs
+FROM group_pin_designs
+WHERE group_id = ANY($1::uuid[])
+`
+
+type ListGroupPinDesignCatalogsByGroupIDsRow struct {
+	GroupID  pgtype.UUID `json:"group_id"`
+	Revision int64       `json:"revision"`
+	Designs  []byte      `json:"designs"`
+}
+
+func (q *Queries) ListGroupPinDesignCatalogsByGroupIDs(ctx context.Context, groupIds []pgtype.UUID) ([]ListGroupPinDesignCatalogsByGroupIDsRow, error) {
+	rows, err := q.db.Query(ctx, listGroupPinDesignCatalogsByGroupIDs, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGroupPinDesignCatalogsByGroupIDsRow
+	for rows.Next() {
+		var i ListGroupPinDesignCatalogsByGroupIDsRow
+		if err := rows.Scan(&i.GroupID, &i.Revision, &i.Designs); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateGroupPinDesignCatalog = `-- name: UpdateGroupPinDesignCatalog :one
 INSERT INTO group_pin_designs AS stored (
     group_id, revision, designs

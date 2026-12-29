@@ -12,7 +12,7 @@ outside this requested verification method.
 
 ### Android-facing browser checks
 
-`E2E_ANDROID_WEB=1` runs `flutter/e2e/tests/android-web.spec.ts` with a Pixel 7
+`mise run e2e -- android-web` runs `flutter/e2e/tests/android-web.spec.ts` with a Pixel 7
 browser profile, touch input, synthetic camera and browser geolocation. The
 latest complete run passed both journeys:
 
@@ -64,8 +64,6 @@ landscape screenshot verified that correction, and the 48 dp target test passed.
 
 ## Current verification limits
 
-The latest [professional UI iteration review](ui-iterations-2/README.md) replaces
-new decorative emoji with standard Material icons and records rounds 11–20.
 The final browser rerun passed both touch/navigation and capture/upload flows.
 A large-text Rankings header overflow and a late group-search response after
 disposal were reproduced and fixed. The remaining native Android checkboxes

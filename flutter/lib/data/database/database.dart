@@ -6,11 +6,11 @@ import 'package:buff_lisa/data/entity/image_entity.dart';
 import 'package:buff_lisa/data/entity/season_entity.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
 
-// Drift type converters
 class SeasonConverter extends TypeConverter<SeasonEntity, String> {
   const SeasonConverter();
   @override
@@ -127,7 +127,6 @@ class PinEntities extends Table with CacheTable {
   DateTimeColumn get lastSynced => dateTime().nullable()();
 }
 
-// Durable work is independent of the bounded display and image caches.
 @DataClassName('PendingPinCreateDb')
 class PendingPinCreates extends Table {
   TextColumn get pinId => text()();
@@ -208,11 +207,85 @@ class AppDatabase extends _$AppDatabase {
   AccountSession? get session => null;
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 12;
+
+  static Future<void> _createPerformanceIndexes(Migrator m) async {
+    final pinCols =
+        (await m.database.customSelect('PRAGMA table_info(pin_entities)').get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
+    if (pinCols.contains('group_id')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pin_entities_group_id ON pin_entities (group_id)',
+      );
+    }
+    if (pinCols.contains('creator')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pin_entities_creator ON pin_entities (creator)',
+      );
+    }
+    if (pinCols.contains('creator') && pinCols.contains('last_synced')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pin_entities_unsynced ON pin_entities (creator) WHERE last_synced IS NULL',
+      );
+    }
+    if (pinCols.contains('keep_alive') &&
+        pinCols.contains('only_session') &&
+        pinCols.contains('ttl')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pin_entities_expiry ON pin_entities (keep_alive, only_session, ttl)',
+      );
+    }
+    final groupCols =
+        (await m.database
+                .customSelect('PRAGMA table_info(group_entities)')
+                .get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
+    if (groupCols.contains('user_is_member')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_group_entities_user_is_member ON group_entities (user_is_member)',
+      );
+    }
+    final imageCols =
+        (await m.database
+                .customSelect('PRAGMA table_info(image_entities)')
+                .get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
+    if (imageCols.contains('type')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_image_entities_type ON image_entities (type)',
+      );
+    }
+    final pendingCols =
+        (await m.database
+                .customSelect('PRAGMA table_info(pending_pin_creates)')
+                .get())
+            .map((row) => row.read<String>('name'))
+            .toSet();
+    if (pendingCols.contains('owner_id') &&
+        pendingCols.contains('creation_date')) {
+      await m.database.customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_pending_pin_creates_owner ON pending_pin_creates (owner_id, creation_date)',
+      );
+    }
+  }
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
+    beforeOpen: (details) async {
+      if (!kIsWeb) {
+        await customStatement('PRAGMA journal_mode = WAL');
+        await customStatement('PRAGMA synchronous = NORMAL');
+        await customStatement('PRAGMA temp_store = MEMORY');
+        await customStatement('PRAGMA busy_timeout = 5000');
+      }
+    },
+    onCreate: (m) async {
+      await m.createAll();
+      await _createPerformanceIndexes(m);
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.database.customStatement('''
@@ -296,6 +369,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 10) {
         await m.createTable(pinPhotoHistoryEntities);
+      }
+      if (from < 12) {
+        await _createPerformanceIndexes(m);
       }
     },
   );

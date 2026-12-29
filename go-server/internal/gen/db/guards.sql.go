@@ -12,7 +12,6 @@ import (
 )
 
 const isGroupAdmin = `-- name: IsGroupAdmin :one
-
 SELECT EXISTS (
   SELECT 1 FROM groups
   WHERE id = $1 AND admin_id = $2 AND is_deleted = FALSE
@@ -24,7 +23,6 @@ type IsGroupAdminParams struct {
 	AdminID pgtype.UUID `json:"admin_id"`
 }
 
-// Guard queries: fast authorization checks used by middleware.
 func (q *Queries) IsGroupAdmin(ctx context.Context, arg IsGroupAdminParams) (bool, error) {
 	row := q.db.QueryRow(ctx, isGroupAdmin, arg.ID, arg.AdminID)
 	var exists bool

@@ -7,8 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:transparent_image/transparent_image.dart';
 
-// AsyncValue.copyWithPrevious is internal in Riverpod but is the state shape
-// produced during a seamless provider refresh.
 // ignore_for_file: invalid_use_of_internal_member
 
 void main() {

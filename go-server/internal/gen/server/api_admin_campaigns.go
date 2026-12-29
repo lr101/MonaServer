@@ -176,7 +176,6 @@ func (c *AdminCampaignsAPIController) ListAdminCampaigns(w http.ResponseWriter, 
 
 // CreateAdminCampaign - Create a content-only campaign
 func (c *AdminCampaignsAPIController) CreateAdminCampaign(w http.ResponseWriter, r *http.Request) {
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminCampaignCreateRequestDtoParam AdminCampaignCreateRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -192,7 +191,7 @@ func (c *AdminCampaignsAPIController) CreateAdminCampaign(w http.ResponseWriter,
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.CreateAdminCampaign(r.Context(), xCSRFTokenParam, adminCampaignCreateRequestDtoParam)
+	result, err := c.service.CreateAdminCampaign(r.Context(), adminCampaignCreateRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -226,7 +225,6 @@ func (c *AdminCampaignsAPIController) DeleteAdminCampaign(w http.ResponseWriter,
 		c.errorHandler(w, r, &RequiredError{"campaignId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminCampaignRevisionRequestDtoParam AdminCampaignRevisionRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -242,7 +240,7 @@ func (c *AdminCampaignsAPIController) DeleteAdminCampaign(w http.ResponseWriter,
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.DeleteAdminCampaign(r.Context(), campaignIdParam, xCSRFTokenParam, adminCampaignRevisionRequestDtoParam)
+	result, err := c.service.DeleteAdminCampaign(r.Context(), campaignIdParam, adminCampaignRevisionRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -259,7 +257,6 @@ func (c *AdminCampaignsAPIController) UpdateAdminCampaign(w http.ResponseWriter,
 		c.errorHandler(w, r, &RequiredError{"campaignId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminCampaignUpdateRequestDtoParam AdminCampaignUpdateRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -275,7 +272,7 @@ func (c *AdminCampaignsAPIController) UpdateAdminCampaign(w http.ResponseWriter,
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.UpdateAdminCampaign(r.Context(), campaignIdParam, xCSRFTokenParam, adminCampaignUpdateRequestDtoParam)
+	result, err := c.service.UpdateAdminCampaign(r.Context(), campaignIdParam, adminCampaignUpdateRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)
@@ -292,7 +289,6 @@ func (c *AdminCampaignsAPIController) ArchiveAdminCampaign(w http.ResponseWriter
 		c.errorHandler(w, r, &RequiredError{"campaignId"}, nil)
 		return
 	}
-	xCSRFTokenParam := r.Header.Get("X-CSRF-Token")
 	var adminCampaignRevisionRequestDtoParam AdminCampaignRevisionRequestDto
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
@@ -308,7 +304,7 @@ func (c *AdminCampaignsAPIController) ArchiveAdminCampaign(w http.ResponseWriter
 		c.errorHandler(w, r, err, nil)
 		return
 	}
-	result, err := c.service.ArchiveAdminCampaign(r.Context(), campaignIdParam, xCSRFTokenParam, adminCampaignRevisionRequestDtoParam)
+	result, err := c.service.ArchiveAdminCampaign(r.Context(), campaignIdParam, adminCampaignRevisionRequestDtoParam)
 	// If an error occurred, encode the error with the status code
 	if err != nil {
 		c.errorHandler(w, r, err, &result)

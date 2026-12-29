@@ -174,7 +174,7 @@ func TestPinCreateGetDelete(t *testing.T) {
 	})
 
 	t.Run("delete non-existent pin fails", func(t *testing.T) {
-		if err := pin.Delete(ctx, uid); err == nil { // reuse uid as bogus pin id
+		if err := pin.Delete(ctx, uid); err == nil {
 			t.Fatal("expected error for non-existent pin")
 		}
 	})

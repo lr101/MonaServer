@@ -7,20 +7,15 @@ import 'package:buff_lisa/features/achievement/data/achievement_provider.dart';
 import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
 import 'package:buff_lisa/features/profile/presentation/open_profile.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/theme/data/app_color_scheme.dart';
 import 'package:buff_lisa/widgets/group_selector/presentation/group_filter.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:openapi/api.dart';
 
-/// Split-corner game HUD overlaid at the top of the map:
-/// - Top-left: compact player progression pill (radial XP ring, level badge,
-///   username, XP telemetry, and mini progress bar) linking to Profile.
-/// - Top-right: floating circular Achievements button (with claimable reward
-///   count badge) and circular Map Filter trigger.
-/// The center horizon remains open so the map canvas stays unobstructed.
 class MapTopBar extends ConsumerWidget {
   const MapTopBar({super.key});
 
@@ -33,7 +28,7 @@ class MapTopBar extends ConsumerWidget {
     final xpDto = isSessionActive
         ? ref.watch(userXpProvider(userId)).value
         : null;
-    final xpProgress = xpDto == null ? null : XpLevelProgress.fromDto(xpDto);
+    final xpProgress = xpDto?.toLevelProgress();
     final achievements = isSessionActive
         ? ref.watch(achievementsProvider).value
         : null;
@@ -94,7 +89,7 @@ class _PlayerProgressionPill extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = colors.brightness == Brightness.light;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final surface = isLight
         ? colors.surfaceContainerLowest
         : colors.surfaceContainerHigh;
@@ -217,9 +212,10 @@ class _PlayerProgressionPill extends StatelessWidget {
                                       ),
                                       TweenAnimationBuilder<double>(
                                         tween: Tween<double>(
-                                          end: progress.fraction
-                                              .clamp(0.0, 1.0)
-                                              .toDouble(),
+                                          end: progress.fraction.clamp(
+                                            0.0,
+                                            1.0,
+                                          ),
                                         ),
                                         duration: reduceMotion
                                             ? Duration.zero
@@ -290,7 +286,7 @@ class _HudAvatarWithXpRing extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isLight = colors.brightness == Brightness.light;
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     const size = 42.0;
 
     final trackColor = colors.onSurface.withValues(
@@ -309,9 +305,7 @@ class _HudAvatarWithXpRing extends StatelessWidget {
         children: [
           if (xpProgress != null)
             TweenAnimationBuilder<double>(
-              tween: Tween<double>(
-                end: xpProgress!.fraction.clamp(0.0, 1.0).toDouble(),
-              ),
+              tween: Tween<double>(end: xpProgress!.fraction.clamp(0.0, 1.0)),
               duration: reduceMotion
                   ? Duration.zero
                   : const Duration(milliseconds: 450),

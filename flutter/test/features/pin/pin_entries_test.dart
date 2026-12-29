@@ -51,7 +51,7 @@ void main() {
     pins = PinRepository(db);
     histories = PinPhotoHistoryRepository(db);
     historyRequests = 0;
-    fetch = (_, __) async => const GalleryPhotoPage(items: []);
+    fetch = (_, _) async => const GalleryPhotoPage(items: []);
     owner = PhotoLibrary(
       histories: histories,
       pins: pins,
@@ -61,7 +61,8 @@ void main() {
         throw StateError('Gallery must not request pin histories');
       },
       resolvePhotos: (_) async => {},
-      publish: (_, __) {},
+      publish: (_, _) {},
+      publishRenewed: (_, _) {},
     );
     container = ProviderContainer(
       overrides: [
@@ -83,6 +84,38 @@ void main() {
     const PhotoScope(userId: 'author'),
   ]) {
     test(
+      'reopening a ${scope.groupId == null ? 'user' : 'group'} gallery reloads stale pins',
+      () async {
+        fetch = (_, _) async => const GalleryPhotoPage(items: []);
+        final provider = scope.groupId == null
+            ? userPinEntriesProvider('author')
+            : groupPinEntriesProvider('group');
+        final first = container.listen(provider, (_, _) {});
+        expect(await container.read(provider.future), isEmpty);
+        first.close();
+        await container.pump();
+        await owner.removeGroup('group');
+        fetch = (_, _) async => GalleryPhotoPage(
+          items: [
+            GalleryPhotoRecord(
+              pin('place'),
+              photo('place', 'place', original: true),
+            ),
+          ],
+        );
+        final loaded = Completer<void>();
+        final second = container.listen(provider, (_, next) {
+          if (next.value?.isNotEmpty == true && !loaded.isCompleted) {
+            loaded.complete();
+          }
+        });
+        addTearDown(second.close);
+        await loaded.future.timeout(const Duration(seconds: 3));
+        expect(container.read(provider).requireValue.single.entryId, 'place');
+      },
+    );
+
+    test(
       '${scope.groupId == null ? 'user' : 'group'} gallery retains updates on transient error and retries without remount',
       () async {
         final records = [
@@ -93,14 +126,14 @@ void main() {
           GalleryPhotoRecord(pin('place'), photo('update', 'place')),
         ];
         var fail = false;
-        fetch = (_, __) async {
+        fetch = (_, _) async {
           if (fail) throw ApiException(503, 'offline');
           return GalleryPhotoPage(items: records);
         };
         final provider = scope.groupId == null
             ? userPinEntriesProvider('author')
             : groupPinEntriesProvider('group');
-        final sub = container.listen(provider, (_, __) {});
+        final sub = container.listen(provider, (_, _) {});
         addTearDown(sub.close);
         await container.read(provider.future);
         expect(container.read(provider).requireValue.map((p) => p.entryId), [
@@ -115,8 +148,6 @@ void main() {
           'update',
           'place',
         ]);
-        // A loaded gallery is not flagged for a transient refresh failure;
-        // the UI keeps the complete grid without an error banner.
         expect(owner.gallery(scope).error, isNull);
         expect(container.read(provider).hasError, isFalse);
         fail = false;
@@ -142,9 +173,9 @@ void main() {
         ],
       });
       final pending = Completer<GalleryPhotoPage>();
-      fetch = (_, __) => pending.future;
+      fetch = (_, _) => pending.future;
       final provider = groupPinEntriesProvider('group');
-      final sub = container.listen(provider, (_, __) {});
+      final sub = container.listen(provider, (_, _) {});
       addTearDown(sub.close);
       expect((await container.read(provider.future)).map((p) => p.entryId), [
         'update',
@@ -160,7 +191,7 @@ void main() {
     'cold failure remains an error and app resume recovers the mounted gallery',
     () async {
       var fail = true;
-      fetch = (_, __) async {
+      fetch = (_, _) async {
         if (fail) throw ApiException(503, 'offline');
         return GalleryPhotoPage(
           items: [
@@ -172,7 +203,7 @@ void main() {
         );
       };
       final provider = groupPinEntriesProvider('group');
-      final sub = container.listen(provider, (_, __) {});
+      final sub = container.listen(provider, (_, _) {});
       addTearDown(sub.close);
       await expectLater(
         container.read(provider.future),
@@ -198,10 +229,10 @@ void main() {
         nextCursor: cursor == null ? 'next' : null,
       );
     };
-    final sub = container.listen(groupPinEntriesProvider('group'), (_, __) {});
+    final sub = container.listen(groupPinEntriesProvider('group'), (_, _) {});
     addTearDown(sub.close);
     await container.read(groupPinEntriesProvider('group').future);
-    await owner.refreshGallery(const PhotoScope(groupId: 'group'));
+    await owner.loadEntireGallery(const PhotoScope(groupId: 'group'));
     await Future<void>.delayed(Duration.zero);
     final entries = container
         .read(groupPinEntriesProvider('group'))
@@ -221,7 +252,7 @@ void main() {
           hiddenUserServiceProvider.overrideWithValue(['blocked']),
         ],
       );
-      fetch = (_, __) async => GalleryPhotoPage(
+      fetch = (_, _) async => GalleryPhotoPage(
         items: [
           GalleryPhotoRecord(
             pin('blocked-parent', creator: 'blocked'),
@@ -241,10 +272,7 @@ void main() {
           ),
         ],
       );
-      final sub = container.listen(
-        groupPinEntriesProvider('group'),
-        (_, __) {},
-      );
+      final sub = container.listen(groupPinEntriesProvider('group'), (_, _) {});
       addTearDown(sub.close);
       expect(
         (await container.read(groupPinEntriesProvider('group').future))
@@ -309,52 +337,18 @@ void main() {
       ['place'],
     );
   });
-  test(
-    'remounting gallery after refresh error retains cached entries and retry clears stale error immediately',
-    () async {
-      const scope = PhotoScope(userId: 'author');
-      await pins.put(pin('place'));
-      await histories.putMultiple({
-        'place': [photo('place', 'place', original: true)],
-      });
-      var fail = true;
-      Completer<GalleryPhotoPage>? pendingRetry;
-      fetch = (_, __) {
-        if (pendingRetry != null) return pendingRetry.future;
-        if (fail) return Future.error(ApiException(503, 'timeout'));
-        return Future.value(
-          GalleryPhotoPage(
-            items: [
-              GalleryPhotoRecord(
-                pin('place'),
-                photo('place', 'place', original: true),
-              ),
-            ],
-          ),
-        );
-      };
-
-      // Simulate a failed refresh while cached entries already exist in DB.
-      await owner.refreshGallery(scope);
-      expect(owner.gallery(scope).error, isA<ApiException>());
-
-      // Freshly mounting the provider must still expose the cached entries
-      // (hasValue == true) rather than hiding them behind a full-screen error.
-      final provider = userPinEntriesProvider('author');
-      final sub = container.listen(provider, (_, __) {});
-      addTearDown(sub.close);
-      await Future<void>.delayed(Duration.zero);
-      await Future<void>.delayed(Duration.zero);
-      final state = container.read(provider);
-      expect(state.hasValue, isTrue);
-      expect(state.value!.map((entry) => entry.entryId), ['place']);
-
-      // Retrying must immediately clear the stale error while the request is in flight.
-      pendingRetry = Completer<GalleryPhotoPage>();
-      fail = false;
-      final retryFuture = owner.refreshGallery(scope);
-      expect(owner.gallery(scope).error, isNull);
-      pendingRetry.complete(
+  test('remounting gallery after refresh error retains cached entries and retry clears stale error immediately', () async {
+    const scope = PhotoScope(userId: 'author');
+    await pins.put(pin('place'));
+    await histories.putMultiple({
+      'place': [photo('place', 'place', original: true)],
+    });
+    var fail = true;
+    Completer<GalleryPhotoPage>? pendingRetry;
+    fetch = (_, _) {
+      if (pendingRetry != null) return pendingRetry.future;
+      if (fail) return Future.error(ApiException(503, 'timeout'));
+      return Future.value(
         GalleryPhotoPage(
           items: [
             GalleryPhotoRecord(
@@ -364,10 +358,37 @@ void main() {
           ],
         ),
       );
-      await retryFuture;
-      await Future<void>.delayed(Duration.zero);
-      expect(owner.gallery(scope).error, isNull);
-      expect(container.read(provider).requireValue.single.entryId, 'place');
-    },
-  );
+    };
+
+    await owner.refreshGallery(scope);
+    expect(owner.gallery(scope).error, isA<ApiException>());
+
+    final provider = userPinEntriesProvider('author');
+    final sub = container.listen(provider, (_, _) {});
+    addTearDown(sub.close);
+    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(Duration.zero);
+    final state = container.read(provider);
+    expect(state.hasValue, isTrue);
+    expect(state.value!.map((entry) => entry.entryId), ['place']);
+
+    pendingRetry = Completer<GalleryPhotoPage>();
+    fail = false;
+    final retryFuture = owner.refreshGallery(scope);
+    expect(owner.gallery(scope).error, isNull);
+    pendingRetry.complete(
+      GalleryPhotoPage(
+        items: [
+          GalleryPhotoRecord(
+            pin('place'),
+            photo('place', 'place', original: true),
+          ),
+        ],
+      ),
+    );
+    await retryFuture;
+    await Future<void>.delayed(Duration.zero);
+    expect(owner.gallery(scope).error, isNull);
+    expect(container.read(provider).requireValue.single.entryId, 'place');
+  });
 }

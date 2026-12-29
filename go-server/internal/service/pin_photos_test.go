@@ -393,8 +393,9 @@ func TestCancelledPinPhotoCreateKeepsUploadedObjectQueuedForRetry(t *testing.T) 
 	assertObjectCleanupQueued(t, q, key)
 
 	store.failRemoveAll = false
-	makeObjectCleanupEligible(t, q, strings.TrimSuffix(key, ".thumbnail.jpg"))
-	makeObjectCleanupEligible(t, q, key)
+	origKey := strings.TrimSuffix(key, PinThumbnailKey(""))
+	makeObjectCleanupEligible(t, q, origKey)
+	makeObjectCleanupEligible(t, q, PinThumbnailKey(origKey))
 	if err := NewObjectCleanup(q, store).RunOnce(context.Background()); err != nil {
 		t.Fatalf("retry object cleanup: %v", err)
 	}
@@ -435,8 +436,9 @@ func TestCancelledOriginalPinPhotoCreateKeepsUploadedObjectQueuedForRetry(t *tes
 	assertObjectCleanupQueued(t, q, key)
 
 	store.failRemoveAll = false
-	makeObjectCleanupEligible(t, q, strings.TrimSuffix(key, ".thumbnail.jpg"))
-	makeObjectCleanupEligible(t, q, key)
+	origKey := strings.TrimSuffix(key, PinThumbnailKey(""))
+	makeObjectCleanupEligible(t, q, origKey)
+	makeObjectCleanupEligible(t, q, PinThumbnailKey(origKey))
 	if err := NewObjectCleanup(q, store).RunOnce(context.Background()); err != nil {
 		t.Fatalf("retry original photo object cleanup: %v", err)
 	}
@@ -668,6 +670,7 @@ func TestDeletingPinRemovesItsPhotoUpdateObjects(t *testing.T) {
 	if len(store.objects) != 4 {
 		t.Fatalf("stored pin photo objects = %d, want original and update images plus thumbnails", len(store.objects))
 	}
+	store.objects[PinKey(created.ID)+".thumbnail.jpg"] = []byte("superseded thumbnail")
 	if err := pin.Delete(ctx, created.ID); err != nil {
 		t.Fatalf("delete pin: %v", err)
 	}

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:buff_lisa/data/repository/pending_pin_repository.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/widgets/pin_image/presentation/remote_pin_image.dart';
 import 'package:buff_lisa/widgets/remote_image/remote_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +26,7 @@ void main() {
   }) => tester.pumpWidget(
     ProviderScope(
       overrides: [
-        pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+        remoteImageSourcesProvider.overrideWithValue(createTestImageSources()),
         pendingPinIdsProvider.overrideWith((_) => pendingIds.stream),
         pendingPinImageProvider('draft')
             .overrideWith((_) async => kTransparentImage),

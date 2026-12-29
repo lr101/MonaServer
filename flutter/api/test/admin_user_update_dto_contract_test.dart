@@ -2,20 +2,20 @@ import 'package:openapi/api.dart';
 import 'package:test/test.dart';
 
 void main() {
-  test('admin permission updates preserve omitted versus empty lists', () {
+  test('moderator updates preserve omitted versus explicit false', () {
     final unchanged = AdminUserUpdateDto(expectedAuthGeneration: 1);
-    expect(unchanged.adminPermissions, isNull);
-    expect(unchanged.toJson()['adminPermissions'], isNull);
+    expect(unchanged.isAdmin, isNull);
+    expect(unchanged.toJson()['isAdmin'], isNull);
 
-    final clear = AdminUserUpdateDto(
+    final revoked = AdminUserUpdateDto(
       expectedAuthGeneration: 1,
-      adminPermissions: const [],
+      isAdmin: false,
     );
-    expect(clear.toJson()['adminPermissions'], isEmpty);
+    expect(revoked.toJson()['isAdmin'], isFalse);
 
     final decoded = AdminUserUpdateDto.fromJson(<String, dynamic>{
       'expectedAuthGeneration': 1,
     });
-    expect(decoded!.adminPermissions, isNull);
+    expect(decoded!.isAdmin, isNull);
   });
 }

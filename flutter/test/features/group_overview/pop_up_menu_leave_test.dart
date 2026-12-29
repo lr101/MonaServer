@@ -3,13 +3,12 @@ import 'dart:async';
 import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
-import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/image_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/group_edit/presentation/group_edit.dart';
 import 'package:buff_lisa/features/group_overview/presentation/group_settings_page.dart';
 import 'package:buff_lisa/widgets/custom_marker/data/default_group_image.dart';
@@ -308,7 +307,7 @@ Future<void> _pumpGroupOverview(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        pinImageSourcesProvider.overrideWithValue(createTestImageSources()),
+        remoteImageSourcesProvider.overrideWithValue(createTestImageSources()),
         globalDataServiceProvider.overrideWithValue(
           GlobalDataDto(
             userId: admin ? 'alice' : 'member',
@@ -335,7 +334,7 @@ Future<void> _pumpGroupOverview(
 }
 
 GroupDetailsState _details(GroupEntity group) =>
-    GroupDetailsState(group: group, pins: const AsyncData<List<PinEntity>>([]));
+    GroupDetailsState(group: group);
 
 class _EditCalls {
   api.UpdateGroupDto? update;

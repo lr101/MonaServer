@@ -14,6 +14,9 @@ type GalleryPhotoPageDto struct {
 	Items []GalleryPhotoDto `json:"items"`
 
 	NextCursor string `json:"nextCursor,omitempty"`
+
+	// Distinct visible pins in the whole scope. Returned on the first page only.
+	PinCount *int32 `json:"pinCount,omitempty"`
 }
 
 // AssertGalleryPhotoPageDtoRequired checks if the required fields are not zero-ed

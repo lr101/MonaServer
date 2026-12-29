@@ -6,7 +6,8 @@ import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
-import 'package:buff_lisa/data/service/pin_image_source.dart';
+import 'package:buff_lisa/data/service/photo_library.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/features/group_overview/presentation/sub_widgets/group_overview.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
@@ -60,10 +61,7 @@ void main() {
               path: '/group',
               builder: (_, _) => GroupOverview(
                 groupId: 'group',
-                details: GroupDetailsState(
-                  group: group,
-                  pins: AsyncData(entries),
-                ),
+                details: GroupDetailsState(group: group),
               ),
             ),
             GoRoute(
@@ -81,15 +79,17 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              pinImageSourcesProvider.overrideWithValue(
+              remoteImageSourcesProvider.overrideWithValue(
                 createTestImageSources(),
               ),
               userIdProvider.overrideWithValue('viewer'),
               defaultErrorImageProvider.overrideWithValue(kTransparentImage),
               memberServiceProvider('group').overrideWith(_EmptyMembers.new),
               groupProgressionProvider('group').overrideWith((ref) => null),
-              groupDetailsPinsProvider('group')
-                  .overrideWithValue(AsyncData(entries)),
+              galleryStatusProvider(const PhotoScope(groupId: 'group'))
+                  .overrideWith(
+                    (ref) => Stream.value((pinCount: 1, hasMore: false)),
+                  ),
               groupPinEntriesProvider('group')
                   .overrideWith((ref) => Stream.value(entries)),
             ],

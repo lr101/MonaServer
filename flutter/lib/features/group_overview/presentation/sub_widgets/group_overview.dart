@@ -1,12 +1,11 @@
+import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/member_entity.dart';
-import 'package:buff_lisa/data/entity/pin_entity.dart';
 import 'package:buff_lisa/data/service/group_details_service.dart';
 import 'package:buff_lisa/data/service/member_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
-import 'package:buff_lisa/data/service/pin_service.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
-import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/presentation/group_achievements_panel.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/util/routing/routing.dart';
@@ -53,10 +52,13 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
   @override
   Widget build(BuildContext context) {
     final members = ref.watch(memberServiceProvider(widget.groupId));
-    final pins = ref.watch(groupDetailsPinsProvider(widget.groupId));
+    final pinCount = ref.watch(
+      galleryStatusProvider(PhotoScope(groupId: widget.groupId))
+          .select((gallery) => gallery.value?.pinCount),
+    );
     final group = widget.details.group;
     final xp = ref.watch(groupProgressionProvider(widget.groupId)).value;
-    final progress = xp == null ? null : XpLevelProgress.fromGroupDto(xp);
+    final progress = xp?.toLevelProgress();
     final colors = Theme.of(context).colorScheme;
     return CustomAvatarScaffold(
       toolbarHeight: groupTitleToolbarHeight(
@@ -78,7 +80,9 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
                     foregroundColor: colors.onSurface,
                     side: Theme.of(context).brightness == Brightness.dark
                         ? BorderSide(
-                            color: colors.outlineVariant.withValues(alpha: 0.75),
+                            color: colors.outlineVariant.withValues(
+                              alpha: 0.75,
+                            ),
                           )
                         : null,
                   ),
@@ -112,8 +116,7 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
         style: Theme.of(context).textTheme.titleLarge
             ?.copyWith(fontWeight: FontWeight.bold, fontSize: 20, height: 1.15),
       ),
-      hasBackButton: true,
-      profileQuickViewBoxes: _buildQuickStats(members, pins),
+      profileQuickViewBoxes: _buildQuickStats(members, pinCount),
       wideHeaderContext: _buildWideHeaderContext(context, group),
       wideStatsMaxWidth: 230,
       bottom: TabBar(
@@ -305,36 +308,38 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
                   itemCount: data.length,
                 );
               }
-              return ListView(
+              final rowCount = (data.length + 1) ~/ 2;
+              return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                children: [
-                  for (var i = 0; i < data.length; i += 2)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: MemberTile(
-                              memberDto: data[i],
-                              adminId: group?.groupAdmin ?? "",
-                              margin: EdgeInsets.zero,
-                            ),
+                itemCount: rowCount,
+                itemBuilder: (context, rowIndex) {
+                  final i = rowIndex * 2;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: MemberTile(
+                            memberDto: data[i],
+                            adminId: group?.groupAdmin ?? "",
+                            margin: EdgeInsets.zero,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: i + 1 < data.length
-                                ? MemberTile(
-                                    memberDto: data[i + 1],
-                                    adminId: group?.groupAdmin ?? "",
-                                    margin: EdgeInsets.zero,
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: i + 1 < data.length
+                              ? MemberTile(
+                                  memberDto: data[i + 1],
+                                  adminId: group?.groupAdmin ?? "",
+                                  margin: EdgeInsets.zero,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
                     ),
-                ],
+                  );
+                },
               );
             },
             error: (err, _) =>
@@ -343,12 +348,7 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
           ),
           ImageGrid(
             pinProvider: groupPinEntriesProvider(widget.groupId),
-            onRefresh: () {
-              _retryGroupPins();
-              return ref
-                  .read(photoLibraryProvider)
-                  .refreshGallery(PhotoScope(groupId: widget.groupId));
-            },
+            scope: PhotoScope(groupId: widget.groupId),
           ),
           ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -361,25 +361,12 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     );
   }
 
-  void _retryGroupPins() {
-    ref
-        .read(pinGroupRefreshErrorStateProvider(widget.groupId).notifier)
-        .clear();
-    ref.invalidate(pinGroupServiceUnfilteredProvider(widget.groupId));
-  }
-
   Widget _buildQuickStats(
     AsyncValue<List<MemberEntity>> members,
-    AsyncValue<List<PinEntity>?> pins,
+    int? pinCount,
   ) {
     final isWide = MediaQuery.sizeOf(context).width >= 840;
     final memberCount = members.whenOrNull(data: (data) => data.length);
-    final stickCount = pins.whenOrNull(
-      data: (values) => (values ?? const <PinEntity>[])
-          .map((entry) => entry.pinId)
-          .toSet()
-          .length,
-    );
     final stats = Row(
       mainAxisAlignment: isWide
           ? MainAxisAlignment.spaceBetween
@@ -393,16 +380,11 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
           ),
         ),
         Expanded(
-          child: pins.hasError
-              ? TextButton(
-                  onPressed: _retryGroupPins,
-                  child: const Text('Retry pins'),
-                )
-              : _statItem(
-                  stickCount == 1 ? 'Pin' : 'Pins',
-                  (stickCount ?? 0).toString(),
-                  isWide: isWide,
-                ),
+          child: _statItem(
+            pinCount == 1 ? 'Pin' : 'Pins',
+            pinCount?.toString() ?? '---',
+            isWide: isWide,
+          ),
         ),
       ],
     );
@@ -439,11 +421,11 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
     );
   }
 
-  Widget? _buildWideHeaderContext(BuildContext context, dynamic group) {
+  Widget? _buildWideHeaderContext(BuildContext context, GroupEntity? group) {
     if (group == null) return null;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final description = (group.description as String?)?.trim();
+    final description = group.description?.trim();
     final hasDescription = description != null && description.isNotEmpty;
     final isPublic = group.visibility == 0;
     return Column(
@@ -486,7 +468,6 @@ class _GroupOverviewState extends ConsumerState<GroupOverview>
   }
 }
 
-/// Fit the group name before allocating the avatar and tabs below it.
 double groupTitleToolbarHeight(
   BuildContext context,
   String name, {

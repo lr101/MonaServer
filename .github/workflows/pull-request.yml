@@ -1,0 +1,87 @@
+name: Pull request
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Find changed parts
+    runs-on: ubuntu-latest
+    outputs:
+      admin: ${{ steps.parts.outputs.admin }}
+      app: ${{ steps.parts.outputs.app }}
+      server: ${{ steps.parts.outputs.server }}
+      browser: ${{ steps.parts.outputs.browser }}
+      deployment: ${{ steps.parts.outputs.deployment }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: parts
+        run: |
+          parts="$(bash .github/scripts/changed_parts.sh HEAD^1 HEAD)"
+          tee -a "$GITHUB_OUTPUT" <<< "$parts"
+
+  rules:
+    name: Rules
+    uses: ./.github/workflows/checks.yml
+
+  admin:
+    name: Admin
+    needs: changes
+    if: needs.changes.outputs.admin == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-admin-web.yml
+
+  app:
+    name: App
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-flutter.yml
+
+  server:
+    name: Server
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    uses: ./.github/workflows/build-go-docker.yml
+
+  browser:
+    name: Browser
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
+    uses: ./.github/workflows/e2e.yml
+
+  deployment:
+    name: Deployment
+    needs: changes
+    if: needs.changes.outputs.deployment == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-deployment.yml
+
+  required:
+    name: All checks passed
+    needs: [changes, rules, admin, app, server, browser, deployment]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare the results with what this pull request needs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: bash .github/scripts/require_results.sh

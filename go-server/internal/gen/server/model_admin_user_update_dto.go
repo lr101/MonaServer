@@ -18,8 +18,8 @@ import (
 type AdminUserUpdateDto struct {
 	CommunicationOptOut *bool `json:"communicationOptOut,omitempty"`
 
-	// Replacement permission list for an existing active admin membership. Only superadmins may set it. The superadmin entry grants every current and future permission, and an empty list removes all permissions.
-	AdminPermissions *[]string `json:"adminPermissions,omitempty"`
+	// Grants or revokes moderator rights inside the consumer app. It has no effect on access to these admin endpoints.
+	IsAdmin *bool `json:"isAdmin,omitempty"`
 
 	// Auth generation from the displayed user details. Rejects edits based on stale security state.
 	ExpectedAuthGeneration *int64 `json:"expectedAuthGeneration"`

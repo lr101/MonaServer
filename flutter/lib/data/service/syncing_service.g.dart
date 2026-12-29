@@ -41,7 +41,7 @@ final class SyncingServiceProvider
   }
 }
 
-String _$syncingServiceHash() => r'd95b4a7c82c2f4be2e41d9773ab3e1919af2dffd';
+String _$syncingServiceHash() => r'1ac3c7bce82d6b9325a53a120751872c8be6146b';
 
 abstract class _$SyncingService extends $Notifier<SyncState> {
   SyncState build();

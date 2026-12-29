@@ -6,7 +6,7 @@ layout. Existing Spring access tokens require refresh or login after cutover.
 
 ## Requirements
 
-- **Go 1.25+** (required by transitive deps — Firebase Admin, `kin-openapi`)
+- **Go**: the version in `go.mod`, pinned in the repository `mise.toml`
 - **PostgreSQL 14+ with PostGIS** (any version `postgis/postgis:17-master`
   supports). The database is migrated on startup by `golang-migrate` from the
   embedded SQL files in `internal/db/migrations/`.
@@ -15,7 +15,7 @@ layout. Existing Spring access tokens require refresh or login after cutover.
 - **Firebase service-account JSON** — optional; push notification sends become
   no-ops if not provided.
 - **SMTP server** — optional; only needed for password recovery, account
-  deletion, email confirmation, and admin bulk mail.
+  deletion, email confirmation, email sign-in, and admin email campaigns.
 
 ## Quick start (local)
 
@@ -48,9 +48,8 @@ The server generates a fresh access JWT signing key on every process start.
 Existing access tokens then fail verification; database-backed refresh tokens
 remain valid and can issue a new access token. Run a single API process per
 deployment when using this process-local key.
-Administrator access comes from database admin membership. The old
-`TOKEN_ADMIN_USERNAME` setting is unused and can be removed from existing env
-files.
+Moderator rights in the consumer app come from database admin membership, which
+the admin UI can switch on per user.
 
 | Variable | Default | Notes |
 |---|---|---|
@@ -60,20 +59,15 @@ files.
 | `TOKEN_REFRESH_EXPIRY` | `8760h` | Inactivity limit (365 days); each successful refresh restarts it. Go duration string; zero or negative values use the default. |
 | `APP_MAX_LOGIN_ATTEMPTS` | `10` | Failed-login lockout threshold |
 | `WEB_HOST` | — | Public hostname; canonical domain for email links and the API root redirect |
-| `PUBLIC_EMAIL_LOGIN` | `false` | Enables the v3 email-link and own-session revoke routes; restricted recovery completion remains unavailable |
+| `PUBLIC_EMAIL_LOGIN` | `false` | Enables the v3 email-link and own-session revoke routes |
 | `EMAIL_LOGIN_TOKEN_TTL` | `15m` | Public email sign-in link lifetime as a Go duration string; maximum `24h` |
 | `EMAIL_LOGIN_HMAC_KEY`, `EMAIL_LOGIN_HMAC_KEY_ID` | — | At least 32 bytes and stable ID for public request quotas; required when email login is enabled |
 | `EMAIL_DELIVERY_KEY`, `EMAIL_DELIVERY_KEY_ID` | — | 32-byte AES key and stable ID for durable email payloads; required when email login is enabled |
 | `EMAIL_LOGIN_CALLBACK_URL` | — | Flutter web callback URL such as `https://app.example/#/email-login/callback`; required when email login is enabled. The root Compose deployment derives it from `WEB_HOST`; standalone deployments must set it explicitly. |
-| `WEB_ADMIN_API` | `true` | Enables the browser-admin session and migrated v2/v3 admin routes; `false` returns the unavailable response for the complete admin surface |
-| `ADMIN_TOTP_ENCRYPTION_KEY`, `ADMIN_TOTP_ENCRYPTION_KEY_ID` | — / `admin-totp-v1` | Key material and key ID for encrypted admin TOTP enrollment secrets |
-| `ADMIN_SESSION_HMAC_KEY`, `ADMIN_SESSION_HMAC_KEY_ID` | — / `admin-quota-v1` | Required key material and key ID for admin login-failure and report submission quotas |
-| `ADMIN_BOOTSTRAP_USERNAME`, `ADMIN_BOOTSTRAP_PASSWORD`, `ADMIN_BOOTSTRAP_TOTP_SECRET` | — | Optional first-launch admin account. Set all three together; startup creates the account and MFA membership only if no admin has ever been enrolled |
+| `WEB_ADMIN_API` | `true` | Starts the admin listener; `false` disables the admin API |
+| `ADMIN_LISTEN_ADDR` | `127.0.0.1:8090` | Address of the admin listener. It has no login, so it must only be reachable from the VPN |
+| `REPORT_HMAC_KEY`, `REPORT_HMAC_KEY_ID` | — / `report-v1` | Required key material and key ID for report submission quotas. The former names `ADMIN_SESSION_HMAC_KEY` and `ADMIN_SESSION_HMAC_KEY_ID` still work |
 | `TRUSTED_PROXY_CIDRS` | — | Proxies allowed to supply `X-Forwarded-For` or `X-Real-IP`; direct peers remain authoritative |
-| `ADMIN_SESSION_IDLE_TTL` / `ADMIN_SESSION_ABSOLUTE_TTL` | `30m` / `8h` | Browser session idle and absolute expiry |
-| `ADMIN_CHALLENGE_TTL` | `5m` | Password challenge lifetime |
-| `ADMIN_PREAUTH_TTL` | `10m` | Pre-authentication browser envelope lifetime |
-| `ADMIN_LOGIN_FAILURE_LIMIT` / `ADMIN_LOGIN_IP_LIMIT` / `ADMIN_LOGIN_GLOBAL_LIMIT` | `5` / `100` / `1000` | Shared account, IP, and global admin proof-failure quotas |
 | `RUSTFS_ENDPOINT` | — | Internal S3 endpoint, e.g. `rustfs:9000` |
 | `RUSTFS_EXTERNAL_ENDPOINT` | same as `RUSTFS_ENDPOINT` | Host rewritten into presigned URLs returned to clients |
 | `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY` | — | credentials |
@@ -83,6 +77,25 @@ files.
 | `RUSTFS_URL_EXPIRY` | `60m` | presigned URL TTL |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | — | STARTTLS on port 587, SSL on 465, plain otherwise |
 | `FIREBASE_CONFIG_PATH` | — | Path to service-account JSON; if missing, FCM sends are no-ops |
+
+### Logs
+
+The server writes JSON lines to standard output. They never contain error texts,
+paths or other client values, because those can hold sign-in links, tokens and
+email addresses. To trace a failure, filter by `request_id`, which the server
+generates, and read:
+
+- `operation`: the method and route pattern, or `unmatched`
+- `err.category`: `database`, `storage`, `network`, `timeout`, `canceled` or `other`
+- `err.sqlstate`: the PostgreSQL code, for example `42703` for a missing column
+- `err.http_status`: the answer of the object store
+- `err.types`: the Go types of the error chain
+
+### Rolling back
+
+A server also starts on a database that a newer release has migrated. It logs
+`database is newer than this server` and applies nothing. Release 4.17.1 and older
+cannot do this: they stop with `no migration found`.
 
 ### One-time Spring/Flyway database handoff
 
@@ -154,17 +167,15 @@ rather than inserting or changing a version row. Never seed version 22 on a
 fresh database.
 
 For Compose deployment, see [`../docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).
-The root `.env` supplies runtime settings to the app container. Set the admin
-keys there and keep them stable. Set all three `ADMIN_BOOTSTRAP_*` values
-together for first enrollment, then remove them after the admin account is
-created.
+The root `.env` supplies runtime settings to the app container. Set
+`REPORT_HMAC_KEY` there and keep it stable.
 
 ### Backfill pin image thumbnails
 
-New pin images include a small preview when uploaded. Older pin images get one
-when first requested. To create previews for all active pin images in a batch,
-run the bundled command with the same `DATABASE_URL` and `RUSTFS_*` settings as
-the server:
+New pin images include a small preview when uploaded. The combined image runs
+this backfill in the background at every start, so older pin images get theirs
+after an upgrade; until then the app shows the full image. To run it by hand, use
+the same `DATABASE_URL` and `RUSTFS_*` settings as the server:
 
 ```bash
 # From the repository root
@@ -174,51 +185,38 @@ docker compose exec app /app/backfill-thumbnails
 go run ./cmd/backfill-thumbnails
 ```
 
-The command scans legacy pin images and all pin photos. It skips thumbnails
-that already exist, leaves original images unchanged, and reports missing
-source images or failures in its final summary. A nonzero exit status indicates
-that at least one image failed to process. User and group profile images use
-separate small-image objects created by their upload flow, so they are outside
-this pin-photo backfill. When `DATABASE_URL` is unset, it builds the Compose
-connection from `POSTGRES_USER` and `POSTGRES_PASSWORD`, with the same defaults
-as `admin-auth`.
+The command scans legacy pin images and all pin photos, skips thumbnails that
+already exist, and refreshes the blurhash of each one it creates. The server then
+deletes the thumbnail of the previous version. The command leaves
+original images unchanged and reports missing source images or failures in its
+final summary. A nonzero exit status indicates that at least one image failed to
+process.
 
-### Admin permissions and superadmins
+Browsers, nginx and the app cache everything under `pins/` as immutable. Never
+overwrite a thumbnail: when their content must change, raise the version in
+`PinThumbnailKey` and the next start creates the new ones.
 
-The `superadmin` permission grants every current and future admin capability.
-New environment-bootstrapped admins receive this permission. On an existing
-deployment, use the bundled `admin-auth` operator command once to promote an
-already enrolled account; rerunning `enroll` for an active account updates its
-permissions, revokes its admin sessions, and keeps its current MFA secret. The
-command uses `DATABASE_URL` when set, or builds the standard Compose connection
-from `POSTGRES_USER` and `POSTGRES_PASSWORD`:
+User and group profile images use separate small-image objects created by their
+upload flow, so they are outside this pin-photo backfill. When `DATABASE_URL` is
+unset, it builds the Compose connection from `POSTGRES_USER` and
+`POSTGRES_PASSWORD`.
 
-```bash
-docker compose exec app /app/admin-auth enroll --username admin-web --permissions superadmin
-```
+### Admin API
 
-After that account signs in again, it can open Users, select an existing admin
-account, and edit its permissions in the user editor (one permission per line).
-Adding `superadmin` grants all permissions; replacing it with specific entries
-removes wildcard access. Permission edits revoke the target's current admin
-sessions. To enroll a regular account as an admin, use `admin-auth enroll` so
-the account can set up MFA before it receives browser-admin access.
+The admin API runs on its own listener (`ADMIN_LISTEN_ADDR`) and is not
+registered on the public one. It has no login: whoever can reach the listener
+is an administrator, so access control is the VPN's job. Requests that change
+data are rejected when a browser sends them from another website. The activity
+log records what changed, but not who changed it.
 
-Admin permissions already use a flexible database array, so this change does
-not need a database migration.
+Admin accounts, sessions, permissions, bulk jobs, and the `admin-auth` command
+no longer exist. Their database tables are still present but unused, except
+`admin_memberships`, which marks moderators in the consumer app.
 
 ## API
 
 The source of truth is the OpenAPI spec at `../api/openapi.yaml`. Regenerate the
-Go API types and the runtime controller/model package with:
-
-```bash
-mise exec -- make gen-api
-OPENAPI_GENERATOR_JAR=/path/to/openapi-generator-cli-7.19.0.jar make gen-server
-```
-
-The second command also requires Java. Normal build, test, and run workflows
-need only the Go tools pinned in the repository `mise.toml`.
+code generated from it with `mise run generate`, which needs Java.
 
 The running server exposes the bundled specification at these paths:
 
@@ -233,20 +231,15 @@ Endpoint authentication and role requirements are:
 |---|---|
 | `/api/v2/public/*` | none (signup, login, refresh) |
 | `/api/v2/*` | JWT + `USER` role |
-| `/api/v2/admin/*` | Browser-admin session cookie + CSRF, capability, and MFA at login; unavailable when `WEB_ADMIN_API=false` |
-| `/api/v3/admin/*` | Browser-admin session cookie + CSRF, capability, and MFA at login; unavailable when `WEB_ADMIN_API=false` |
+| `/api/v3/admin/*` | none; served only on the private admin listener |
 | `/api/v3/sync` | JWT + `USER` role |
-
-Admin endpoints reflect any request origin and allow credentialed CORS. Their
-Secure session cookie uses `SameSite=None` so browsers send it cross-site. Keep
-the admin listener restricted to a trusted network or private ingress.
 
 Fine-grained guards cover group administrators, group members, and pin creators.
 
 ## Build
 
 ```bash
-make build                      # local binary -> bin/server
+mise run build                  # local binary -> bin/server
 docker build -t stick-it-go .   # multi-stage -> distroless static image
 ```
 
@@ -276,7 +269,7 @@ go-server/
 │   ├── gen/api/             oapi-codegen output (types + ServerInterface)
 │   ├── handler/             HTTP handlers
 │   ├── image/               pin compositing + resize (embedded PNG templates)
-│   ├── middleware/          JWT, role, guards, RequireAny
+│   ├── middleware/          JWT identity, roles, client address
 │   ├── password/            bcrypt
 │   ├── scheduler/           cron (weekly notification, daily season tick)
 │   ├── service/             auth, guard, object, email, notification, …

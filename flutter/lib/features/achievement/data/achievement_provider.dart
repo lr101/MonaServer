@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/features/progression/data/refresh_xp.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,7 +12,6 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'achievement_provider.g.dart';
 
-/// Reads earned achievements for another user's public profile.
 final publicUserAchievementsProvider =
     FutureProvider.family<List<UserAchievementsDtoInner>, String>((
       ref,
@@ -29,6 +29,12 @@ class Achievements extends _$Achievements {
   @override
   Future<List<UserAchievementsDtoInner>> build() async {
     final userId = ref.watch(userIdProvider);
+    final seedCache = ref.read(bootstrapSeedCacheProvider);
+    if (seedCache.isBootstrapping) {
+      await seedCache.waitForPendingBootstrap();
+    }
+    final seeded = seedCache.consumeAchievements(userId);
+    if (seeded != null) return seeded;
     final achievement = await ref
         .watch(userApiProvider)
         .getUserAchievements(userId);
@@ -52,7 +58,7 @@ class Achievements extends _$Achievements {
         );
         if (index >= 0) {
           final previous = achievements[index];
-          state = AsyncData([
+          final updated = [
             for (var i = 0; i < achievements.length; i++)
               if (i == index)
                 UserAchievementsDtoInner(
@@ -74,7 +80,11 @@ class Achievements extends _$Achievements {
                 )
               else
                 achievements[i],
-          ]);
+          ];
+          state = AsyncData(updated);
+          ref
+              .read(bootstrapSeedCacheProvider)
+              .persistAchievements(userId, updated);
         }
       }
       unawaited(readXpBestEffort(ref, userId, refresh: true));

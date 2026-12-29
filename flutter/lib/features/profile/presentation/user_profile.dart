@@ -4,20 +4,22 @@ import 'package:buff_lisa/data/service/group_service.dart';
 import 'package:buff_lisa/data/service/like_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/remote_image_source.dart';
+import 'package:buff_lisa/data/service/syncing_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/achievement/presentation/user_achievements_tab.dart';
 import 'package:buff_lisa/features/pin/data/pin_entries.dart';
 import 'package:buff_lisa/features/profile/data/profile_tab_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
+import 'package:buff_lisa/features/progression/data/xp_level_mapper.dart';
 import 'package:buff_lisa/features/progression/domain/xp_level_progress.dart';
 import 'package:buff_lisa/features/progression/presentation/small_profile_picture.dart';
 import 'package:buff_lisa/widgets/custom_scaffold/presentation/custom_avatar_scaffold.dart';
 import 'package:buff_lisa/widgets/image_grid/presentation/image_grid.dart';
 import 'package:buff_lisa/widgets/slivers/season_tile.dart';
 import 'package:buff_lisa/widgets/tiles/presentation/batch.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 class UserProfile extends ConsumerStatefulWidget {
   const UserProfile({super.key});
@@ -60,14 +62,15 @@ class _UserProfileState extends ConsumerState<UserProfile>
   @override
   Widget build(BuildContext context) {
     ref.listen<ProfileTab>(profileTabProvider, (_, tab) {
-      if (_tabController.index != tab.index)
+      if (_tabController.index != tab.index) {
         _tabController.animateTo(tab.index);
+      }
     });
     final userId = ref.watch(userIdProvider);
     final currentUser = ref.watch(currentUserProvider);
 
     final xp = ref.watch(userXpProvider(userId)).value;
-    final progress = xp == null ? null : XpLevelProgress.fromDto(xp);
+    final progress = xp?.toLevelProgress();
     final isWide = MediaQuery.sizeOf(context).width >= 840;
     return CustomAvatarScaffold(
       avatarBuilder: progress == null
@@ -132,9 +135,7 @@ class _UserProfileState extends ConsumerState<UserProfile>
           ImageGrid(
             pinProvider: profileGridEntriesProvider(userId),
             header: isWide ? null : _buildBioHeader(currentUser),
-            onRefresh: () => ref
-                .read(photoLibraryProvider)
-                .refreshGallery(PhotoScope(userId: userId)),
+            scope: PhotoScope(userId: userId),
           ),
           const UserAchievementsTab(),
         ],
@@ -196,11 +197,8 @@ class _UserProfileState extends ConsumerState<UserProfile>
         Consumer(
           builder: (context, ref, _) {
             final sticks = ref.watch(
-              profileGridEntriesProvider(userId).select(
-                (pins) => pins.hasValue
-                    ? countUniqueContributedSticks(pins.value!)
-                    : null,
-              ),
+              galleryStatusProvider(PhotoScope(userId: userId))
+                  .select((gallery) => gallery.value?.pinCount),
             );
             return _statItem(
               sticks == 1 ? "Pin" : "Pins",
@@ -214,9 +212,11 @@ class _UserProfileState extends ConsumerState<UserProfile>
             final groups = ref.watch(
               userGroupServiceProvider.select((value) => value.value?.length),
             );
+            final loaded =
+                groups != 0 || ref.watch(initialSyncCompleteProvider);
             return _statItem(
               groups == 1 ? "Group" : "Groups",
-              groups?.toString() ?? "---",
+              loaded ? groups?.toString() ?? "---" : "---",
               isWide: isWide,
             );
           },

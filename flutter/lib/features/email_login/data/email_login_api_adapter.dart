@@ -2,14 +2,11 @@ import 'package:buff_lisa/features/email_login/domain/email_login_models.dart';
 import 'package:buff_lisa/features/email_login/domain/email_login_ports.dart';
 import 'package:openapi/api.dart';
 
-/// Converts the generated public-auth client into the bounded email-login
-/// ports. Generated DTOs and transport details do not escape this boundary.
 class PublicAuthEmailLoginAdapter
     implements
         EmailLinkRequestPort,
         EmailLinkExchangePort,
-        EmailLoginCodeExchangePort,
-        EmailRecoveryPort {
+        EmailLoginCodeExchangePort {
   PublicAuthEmailLoginAdapter(this._api);
 
   final PublicAuthApi _api;
@@ -108,34 +105,8 @@ class PublicAuthEmailLoginAdapter
     }
   }
 
-  @override
-  Future<RecoveryCompletionResult> complete(
-    RecoveryToken token,
-    RecoveryPassword password,
-  ) async {
-    try {
-      await _api.completeRecovery(
-        RecoveryCompleteRequestDto(
-          token: token.value,
-          password: password.value,
-        ),
-      );
-      return const RecoveryCompletionResult.completed();
-    } on ApiException catch (error) {
-      return switch (error.code) {
-        400 => const RecoveryCompletionResult.invalidToken(),
-        409 => const RecoveryCompletionResult.usedToken(),
-        _ => const RecoveryCompletionResult.unavailable(),
-      };
-    } catch (_) {
-      return const RecoveryCompletionResult.unavailable();
-    }
-  }
-
   static bool _hasUsableCredentials(TokenResponseDto credentials) =>
       credentials.accessToken.isNotEmpty &&
       credentials.refreshToken.isNotEmpty &&
       credentials.userId.isNotEmpty;
 }
-
-typedef EmailLoginApiAdapter = PublicAuthEmailLoginAdapter;

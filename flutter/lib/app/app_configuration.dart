@@ -1,4 +1,3 @@
-/// A safe error: never retains the rejected value, which may contain secrets.
 class AppConfigurationException implements Exception {
   const AppConfigurationException();
 
@@ -11,7 +10,7 @@ class AppConfiguration {
 
   factory AppConfiguration.fromEnvironment(
     Map<String, String> environment, {
-    String apiHostOverride = '',
+    required String apiHostOverride,
   }) {
     final host =
         (apiHostOverride.isNotEmpty

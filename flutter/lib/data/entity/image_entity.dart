@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:buff_lisa/data/entity/cache_entity.dart';
 import 'package:buff_lisa/util/core/fast_hash.dart';
 
-// 1. Define your entity types
 enum ImageType {
   pin,
   user,
@@ -30,7 +29,7 @@ class ImageEntity extends CacheEntity {
 
   ImageEntity({
     required this.id,
-    required this.type, // Require the type in the constructor
+    required this.type,
     required this.image,
     this.lastAccessedAt,
     super.keepAlive = false,
@@ -48,7 +47,7 @@ class ImageEntity extends CacheEntity {
   }) {
     return ImageEntity(
       id: id,
-      type: type, // Ensure type is preserved on copy
+      type: type,
       image: image,
       lastAccessedAt: lastAccessedAt,
       keepAlive: keepAlive ?? this.keepAlive,
