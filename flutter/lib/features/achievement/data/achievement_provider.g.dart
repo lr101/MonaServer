@@ -34,7 +34,7 @@ final class AchievementsProvider
   Achievements create() => Achievements();
 }
 
-String _$achievementsHash() => r'4c40e8c372702b2eb8fe461f15a2c25535011732';
+String _$achievementsHash() => r'f369ba2beb52c1f6b7186933bd616eb56cdfdb45';
 
 abstract class _$Achievements
     extends $AsyncNotifier<List<UserAchievementsDtoInner>> {

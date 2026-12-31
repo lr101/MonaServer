@@ -19,6 +19,8 @@ class LikeService extends _$LikeService {
   late LikesApi _likesApi;
   late SessionIdentity _session;
 
+  static const _staleAfter = Duration(minutes: 5);
+
   @override
   Future<PinLikeDto> build(String pinId) async {
     _likesApi = ref.watch(likeApiProvider);
@@ -30,7 +32,11 @@ class LikeService extends _$LikeService {
       final pinLike = await pinLikeRepo.get(pinId);
       if (!isCurrentSession(ref, session)) return PinLikeDto();
       if (pinLike != null) {
-        return _nonNegative(pinLike.toDto());
+        final cached = _nonNegative(pinLike.toDto());
+        if (DateTime.now().difference(pinLike.ttl) > _staleAfter) {
+          unawaited(_refreshStaleLike(pinId, session, pinLikeRepo, cached));
+        }
+        return cached;
       } else {
         try {
           final pinLikeDto = _nonNegative(await _fetchLike(pinId));
@@ -52,6 +58,31 @@ class LikeService extends _$LikeService {
       }
     } finally {
       _mutex.release();
+    }
+  }
+
+  Future<void> _refreshStaleLike(
+    String pinId,
+    SessionIdentity session,
+    IPinLikeRepository pinLikeRepo,
+    PinLikeDto cached,
+  ) async {
+    try {
+      final fresh = _nonNegative(await _fetchLike(pinId));
+      if (!isCurrentSession(ref, session)) return;
+      unawaited(
+        pinLikeRepo
+            .putBatched(PinLikeEntity.fromDto(fresh, pinId))
+            .catchError((Object error, StackTrace stack) {
+              reportFailure(FailureSite.likes, error, stack);
+            }),
+      );
+      if (fresh.likeCount != cached.likeCount ||
+          fresh.likedByUser != cached.likedByUser) {
+        state = AsyncData(fresh);
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.likes, error, stack);
     }
   }
 

@@ -71,6 +71,49 @@ Future<Widget> initializeApplication(
   dotenv.env['API_HOST'] = configuration.apiHost;
   CachedNetworkImageProvider.defaultCacheManager =
       createRemoteImageCacheManager();
+  final imageCache = PaintingBinding.instance.imageCache;
+  if (kIsWeb) {
+    if (imageCache.maximumSizeBytes > (64 << 20)) {
+      imageCache.maximumSizeBytes = 64 << 20;
+    }
+  } else if (imageCache.maximumSizeBytes < (150 << 20)) {
+    imageCache.maximumSizeBytes = 150 << 20;
+  }
+
+  Future<void> initTileStore() async {
+    if (kIsWeb) return;
+    try {
+      await FMTCObjectBoxBackend().initialise();
+      final mgmt = const FMTCStore('tileStore').manage;
+      final ready = await mgmt.ready;
+      if (!ready) await mgmt.create(maxLength: 2000);
+    } catch (error, stack) {
+      reportFailure(FailureSite.tileStore, error, stack);
+      final dir = Directory(
+        path.join(
+          (await getApplicationDocumentsDirectory()).absolute.path,
+          'fmtc',
+        ),
+      );
+      if (await dir.exists()) {
+        await dir.delete(recursive: true);
+      }
+      await FMTCObjectBoxBackend().initialise();
+      await const FMTCStore('tileStore').manage.create(maxLength: 2000);
+    }
+  }
+
+  final defaultGroupImageFuture = rootBundle.load('assets/image/pin_border.png');
+  final defaultErrorImageFuture = rootBundle.load(
+    'assets/image/profile_blank.jpg',
+  );
+  final tileStoreFuture = initTileStore();
+  final firebaseFuture = kIsWeb
+      ? Future<void>.value()
+      : Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        ).then((_) => FirebaseMessaging.instance.setAutoInitEnabled(true));
+
   final sharedPreferences = await SharedPreferences.getInstance();
   final cacheMigrator = CacheMigrator(
     prefs: sharedPreferences,
@@ -94,29 +137,6 @@ Future<Widget> initializeApplication(
       );
     }
 
-    Future<void> initTileStore() async {
-      if (kIsWeb) return;
-      try {
-        await FMTCObjectBoxBackend().initialise();
-        final mgmt = const FMTCStore('tileStore').manage;
-        final ready = await mgmt.ready;
-        if (!ready) await mgmt.create(maxLength: 2000);
-      } catch (error, stack) {
-        reportFailure(FailureSite.tileStore, error, stack);
-        final dir = Directory(
-          path.join(
-            (await getApplicationDocumentsDirectory()).absolute.path,
-            'fmtc',
-          ),
-        );
-        if (await dir.exists()) {
-          await dir.delete(recursive: true);
-        }
-        await FMTCObjectBoxBackend().initialise();
-        await const FMTCStore('tileStore').manage.create(maxLength: 2000);
-      }
-    }
-
     const storage = SecureStorage();
 
     final (
@@ -127,14 +147,10 @@ Future<Widget> initializeApplication(
       _,
     ) = await (
       GlobalDataRepository.get(sharedPreferences, storage),
-      rootBundle.load('assets/image/pin_border.png'),
-      rootBundle.load('assets/image/profile_blank.jpg'),
-      initTileStore(),
-      kIsWeb
-          ? Future<void>.value()
-          : Firebase.initializeApp(
-              options: DefaultFirebaseOptions.currentPlatform,
-            ).then((_) => FirebaseMessaging.instance.setAutoInitEnabled(true)),
+      defaultGroupImageFuture,
+      defaultErrorImageFuture,
+      tileStoreFuture,
+      firebaseFuture,
     ).wait;
     final defaultGroupImage = defaultGroupImageData.buffer.asUint8List();
     final defaultErrorImage = defaultErrorImageData.buffer.asUint8List();

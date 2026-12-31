@@ -93,6 +93,16 @@ class WebRemoteImageCacheManager extends CacheManager with ImageCacheManager {
   }
 
   @override
+  Future<FileInfo?> getFileFromCache(
+    String key, {
+    bool ignoreMemCache = false,
+  }) async {
+    final cached = await _readCached(key, key, _epoch);
+    if (cached != null) return cached;
+    return await super.getFileFromCache(key, ignoreMemCache: ignoreMemCache);
+  }
+
+  @override
   Stream<FileResponse> getFileStream(
     String url, {
     String? key,

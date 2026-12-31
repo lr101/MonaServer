@@ -2,8 +2,7 @@ import 'dart:async';
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
-import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
-import 'package:buff_lisa/data/service/photo_library.dart';
+import 'package:buff_lisa/data/service/remote_image_source.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_item_service.dart';
 import 'package:buff_lisa/widgets/custom_feed/data/feed_snapshot.dart';
@@ -37,7 +36,8 @@ class CustomFeed extends ConsumerStatefulWidget {
 }
 
 class _CustomFeedState extends ConsumerState<CustomFeed> {
-  static const int _pageSize = 3;
+  static const int _pageSize = 6;
+  static const int _maxPrecachedKeys = 100;
 
   List<PinEntity> _pins = [];
   List<PinEntity>? _pendingSortedPins;
@@ -45,6 +45,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
   String? _initialEntryId;
   final GlobalKey _initialItemKey = GlobalKey();
   late final PagingController<int, PinEntity> _pagingController;
+  final Set<String> _precachedKeys = {};
 
   @override
   void initState() {
@@ -55,9 +56,9 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
         (widget.index != null && widget.index! < _pins.length
             ? _pins[widget.index!].entryId
             : null);
-    final initialCount = widget.index == null
-        ? 0
-        : (widget.index! + 1).clamp(0, _pins.length);
+    final initialCount = widget.index != null
+        ? (widget.index! + 1).clamp(0, _pins.length)
+        : _pins.length.clamp(0, _pageSize);
     _pagingController = PagingController<int, PinEntity>(
       value: initialCount == 0
           ? null
@@ -75,7 +76,10 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(widget.pinProvider).whenData((data) => _pins = data ?? []);
+      final latest = ref.read(widget.pinProvider).value;
+      if (latest != null && _pins.isEmpty && latest.isNotEmpty) {
+        _pins = latest;
+      }
       _initialEntryId =
           widget.entryId ??
           (widget.index != null && widget.index! < _pins.length
@@ -83,8 +87,11 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
               : null);
       if (widget.index != null) {
         _scrollToInitialItem();
-      } else {
+      } else if (initialCount == 0) {
         _pagingController.refresh();
+      } else {
+        _prefetchPinsMetadata(_pins.take(initialCount).toList(growable: false));
+        _prefetchNextPageMetadata(initialCount, _pageSize);
       }
     });
   }
@@ -330,8 +337,7 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
     }
     final idList = _pins.getRange(pageKey, end).toList();
     if (idList.isEmpty) return idList;
-    final coalescer = ref.read(batchReadCoalescerProvider);
-    _prefetchPinsMetadata(coalescer, idList);
+    _prefetchPinsMetadata(idList);
     _prefetchNextPageMetadata(end, pageSize);
     return idList;
   }
@@ -339,66 +345,135 @@ class _CustomFeedState extends ConsumerState<CustomFeed> {
   void _prefetchNextPageMetadata(int start, int pageSize) {
     final end = (start + pageSize).clamp(0, _pins.length);
     if (start >= end) return;
-    final coalescer = ref.read(batchReadCoalescerProvider);
     final pins = _pins.getRange(start, end).toList(growable: false);
-    _prefetchPinsMetadata(coalescer, pins);
+    _prefetchPinsMetadata(pins);
   }
 
-  void _prefetchPinsMetadata(
-    BatchReadCoalescer coalescer,
-    List<PinEntity> pins,
-  ) {
-    final registry = ref.read(suppliedImageUrlRegistryProvider);
-    PhotoLibrary? photoLibrary;
-    for (final pin in pins) {
-      if (!pin.isPhotoUpdate) {
-        final missingThumb =
-            registry.lookup(BatchReadKind.pinImageThumbnail, pin.pinId) == null;
-        final missingFull =
-            !widget.thumbnailsOnly &&
-            registry.lookup(BatchReadKind.pinImage, pin.pinId) == null;
-        if (missingThumb || missingFull) {
-          final PhotoLibrary library =
-              photoLibrary ?? ref.read(photoLibraryProvider);
-          photoLibrary = library;
-          unawaited(
-            library.renew(pin.pinId).then<void>(
-              (_) {},
-              onError: (Object error, StackTrace stack) {
-                reportFailure(FailureSite.feedPrefetch, error, stack);
-              },
-            ),
+  int _targetImageCacheWidth({required bool thumbnail}) {
+    final media = MediaQuery.maybeOf(context);
+    final screenWidth = media?.size.width ?? 400.0;
+    final dpr = media?.devicePixelRatio ?? 2.0;
+    final useTwoColumns =
+        widget.index == null && widget.entryId == null && screenWidth >= 900;
+    final logicalWidth = useTwoColumns
+        ? ((screenWidth -
+                  (((screenWidth - 1008.0) / 2).clamp(16.0, double.infinity)) *
+                      2 -
+                  16.0) /
+              2)
+        : (screenWidth - 32.0).clamp(0.0, 520.0);
+    final maximum = thumbnail ? 720 : 2160;
+    return (logicalWidth * dpr).ceil().clamp(1, maximum);
+  }
+
+  void _precacheSource(RemoteImageSource? source, int cacheWidth) {
+    if (!mounted || source == null) return;
+    final key = '${source.cacheKey}:$cacheWidth';
+    if (!_precachedKeys.add(key)) return;
+    if (_precachedKeys.length > _maxPrecachedKeys) {
+      _precachedKeys.remove(_precachedKeys.first);
+    }
+    unawaited(
+      precacheImage(
+        remoteImageProvider(source, cacheWidth: cacheWidth),
+        context,
+        onError: (Object error, StackTrace? stack) {
+          reportFailure(
+            FailureSite.feedPrefetch,
+            error,
+            stack ?? StackTrace.current,
           );
-        }
+        },
+      ),
+    );
+  }
+
+  void _resolveAndPrecache(
+    RemoteImageSources sources,
+    RemoteImageReference reference, {
+    required int attempt,
+    required int cacheWidth,
+    bool precache = true,
+  }) {
+    try {
+      final result = sources.resolve(reference, attempt: attempt);
+      if (result is Future<RemoteImageSource?>) {
+        unawaited(
+          result.then(
+            (source) {
+              if (precache) _precacheSource(source, cacheWidth);
+            },
+            onError: (Object error, StackTrace stack) {
+              reportFailure(FailureSite.feedPrefetch, error, stack);
+            },
+          ),
+        );
+      } else if (precache) {
+        _precacheSource(result, cacheWidth);
       }
-      _prefetchKey(coalescer, BatchReadKind.userImageSmall, pin.creator);
-      if (pin.creator.isNotEmpty) ref.read(userServiceProvider(pin.creator));
-      ref.read(likeServiceProvider(pin.entryId));
+    } catch (error, stack) {
+      reportFailure(FailureSite.feedPrefetch, error, stack);
     }
   }
 
-  void _prefetchKey(
-    BatchReadCoalescer coalescer,
-    BatchReadKind kind,
-    String id,
-  ) {
+  void _prefetchPinsMetadata(List<PinEntity> pins) {
+    RemoteImageSources? sources;
     try {
-      final suppliedUrl = ref
-          .read(suppliedImageUrlRegistryProvider)
-          .lookup(kind, id);
-      if (suppliedUrl != null) return;
-      unawaited(
-        coalescer
-            .readKey(BatchReadKey(kind, id))
-            .then<void>(
-              (_) {},
-              onError: (Object error, StackTrace stack) {
-                reportFailure(FailureSite.feedPrefetch, error, stack);
-              },
-            ),
-      );
+      sources = ref.read(remoteImageSourcesProvider);
     } catch (error, stack) {
       reportFailure(FailureSite.feedPrefetch, error, stack);
+    }
+    final thumbCacheWidth = _targetImageCacheWidth(thumbnail: true);
+    final fullCacheWidth = _targetImageCacheWidth(thumbnail: false);
+    final avatarCacheWidth =
+        (24.0 * (MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0))
+            .ceil()
+            .clamp(1, 128);
+    for (final pin in pins) {
+      final isSynced = pin.lastSynced != null;
+      if (sources != null) {
+        if (isSynced) {
+          final pinRef = RemoteImageReference(
+            kind: RemoteImageKind.pin,
+            id: pin.pinId,
+            photoId: pin.photoId,
+            thumbnailUrl: pin.photoThumbnailUrl,
+            imageUrl: pin.photoUrl,
+          );
+          if (widget.thumbnailsOnly) {
+            _resolveAndPrecache(
+              sources,
+              pinRef,
+              attempt: 0,
+              cacheWidth: thumbCacheWidth,
+            );
+          } else {
+            _resolveAndPrecache(
+              sources,
+              pinRef,
+              attempt: 1,
+              cacheWidth: fullCacheWidth,
+            );
+            _resolveAndPrecache(
+              sources,
+              pinRef,
+              attempt: 0,
+              cacheWidth: thumbCacheWidth,
+              precache: false,
+            );
+          }
+        }
+        if (pin.creator.isNotEmpty) {
+          _resolveAndPrecache(
+            sources,
+            RemoteImageReference(kind: RemoteImageKind.user, id: pin.creator),
+            attempt: 0,
+            cacheWidth: avatarCacheWidth,
+          );
+        }
+      }
+      if (pin.creator.isNotEmpty) ref.read(userServiceProvider(pin.creator));
+      if (isSynced) ref.read(likeServiceProvider(pin.entryId));
     }
   }
 }

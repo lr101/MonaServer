@@ -23,6 +23,7 @@ class PinPhotoCarousel extends StatefulWidget {
     this.onTap,
     this.overlayBuilder,
     this.fit = BoxFit.contain,
+    this.skipSinglePhotoPageView = false,
   });
 
   final String? pinId;
@@ -38,6 +39,7 @@ class PinPhotoCarousel extends StatefulWidget {
   final Widget Function(BuildContext, int, int, VoidCallback?, VoidCallback?)?
   overlayBuilder;
   final BoxFit fit;
+  final bool skipSinglePhotoPageView;
 
   @override
   State<PinPhotoCarousel> createState() => _PinPhotoCarouselState();
@@ -117,20 +119,22 @@ class _PinPhotoCarouselState extends State<PinPhotoCarousel> {
           GestureDetector(
             onTap: widget.onTap,
             onDoubleTap: widget.onDoubleTap,
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: count,
-              onPageChanged: (index) {
-                setState(() {
-                  _index = index;
-                  _initialPhotoResolved = true;
-                });
-                widget.onPageChanged?.call(index);
-              },
-              itemBuilder: (context, index) => index == 0
-                  ? _originalPhoto(context)
-                  : _networkPhoto(context, updates[index - 1]),
-            ),
+            child: widget.skipSinglePhotoPageView && count == 1
+                ? _originalPhoto(context)
+                : PageView.builder(
+                    controller: _controller,
+                    itemCount: count,
+                    onPageChanged: (index) {
+                      setState(() {
+                        _index = index;
+                        _initialPhotoResolved = true;
+                      });
+                      widget.onPageChanged?.call(index);
+                    },
+                    itemBuilder: (context, index) => index == 0
+                        ? _originalPhoto(context)
+                        : _networkPhoto(context, updates[index - 1]),
+                  ),
           ),
           widget.overlayBuilder!(
             context,

@@ -5,12 +5,15 @@ import 'package:buff_lisa/core/async/settled.dart';
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/repository/pin_photo_history_repository.dart';
 import 'package:buff_lisa/data/repository/pin_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:openapi/api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PhotoScope {
   const PhotoScope({this.userId, this.groupId});
@@ -82,11 +85,17 @@ class PhotoLibrary {
     required this.resolvePhotos,
     required this.publish,
     required this.publishRenewed,
+    this.publishObjectUrls,
     this.revokePinUrls,
+    this._sharedPreferences,
+    this._userId,
     DateTime Function()? clock,
     this.galleryRetryDelays = defaultGalleryRetryDelays,
-  }) : _now = clock ?? DateTime.now;
+  }) : _now = clock ?? DateTime.now {
+    _hydrateVerifiedHistories();
+  }
 
+  static const int _maxVerifiedHistories = 2000;
   static const List<Duration> defaultGalleryRetryDelays = [
     Duration(seconds: 2),
     Duration(seconds: 5),
@@ -102,13 +111,20 @@ class PhotoLibrary {
   final Future<Map<String, PinPhotoDto?>> Function(List<String>) resolvePhotos;
   final void Function(String, List<PinPhotoDto>) publish;
   final void Function(String, List<PinPhotoDto>) publishRenewed;
+  final void Function(String, List<PinPhotoDto>)? publishObjectUrls;
   final void Function(Iterable<String>)? revokePinUrls;
+  final SharedPreferences? _sharedPreferences;
+  final String? _userId;
   final DateTime Function() _now;
   final _changes = StreamController<void>.broadcast(sync: true);
   final Map<String, PinPhotoDto> _photos = {};
   final Map<String, PinEntity> _pins = {};
   final Map<PhotoScope, _GalleryWalk> _galleries = {};
   final Map<PhotoScope, DateTime> _galleryLoadedAt = {};
+  final Map<String, DateTime> _historyLoadedAt = {};
+  final Set<String> _verifiedHistories = {};
+  Timer? _verifiedPersistTimer;
+  bool _verifiedDirty = false;
   static const Duration _galleryHistoryFreshness = Duration(minutes: 2);
   static const Duration _hydratedUrlFreshness = Duration(minutes: 5);
   final Map<PhotoScope, Object> _errors = {};
@@ -138,10 +154,90 @@ class PhotoLibrary {
   int _historyIndexRevision = -1;
   final Map<String, List<PinPhotoDto>> _historyIndex = {};
   bool _closed = false;
+  bool _hydrated = false;
   Future<void>? _hydration;
   Future<void> _writes = Future.value();
   bool _urlScheduled = false;
+  bool get isHydrated => _hydrated;
   Stream<void> get changes => _changes.stream;
+
+  String? get _verifiedStorageKey {
+    final userId = _userId;
+    if (_sharedPreferences == null || userId == null || userId.isEmpty) {
+      return null;
+    }
+    return '${GlobalDataRepository.photoHistoryVerifiedPrefix}$userId';
+  }
+
+  void _hydrateVerifiedHistories() {
+    final key = _verifiedStorageKey;
+    final prefs = _sharedPreferences;
+    if (key == null || prefs == null) return;
+    try {
+      final list = prefs.getStringList(key);
+      if (list != null && list.isNotEmpty) {
+        _verifiedHistories.addAll(list);
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.photoCache, error, stack);
+    }
+  }
+
+  void _markHistoriesVerified(Iterable<String> pinIds) {
+    var changed = false;
+    for (final id in pinIds) {
+      if (_verifiedHistories.remove(id)) {
+        _verifiedHistories.add(id);
+      } else {
+        _verifiedHistories.add(id);
+        changed = true;
+      }
+    }
+    while (_verifiedHistories.length > _maxVerifiedHistories) {
+      _verifiedHistories.remove(_verifiedHistories.first);
+      changed = true;
+    }
+    if (changed) _scheduleVerifiedPersist();
+  }
+
+  void _unverifyHistories(Iterable<String> pinIds) {
+    var changed = false;
+    for (final id in pinIds) {
+      _historyLoadedAt.remove(id);
+      if (_verifiedHistories.remove(id)) {
+        changed = true;
+      }
+    }
+    if (changed) _scheduleVerifiedPersist();
+  }
+
+  void _scheduleVerifiedPersist() {
+    if (_closed || _verifiedStorageKey == null) return;
+    _verifiedDirty = true;
+    _verifiedPersistTimer ??= Timer(
+      const Duration(milliseconds: 250),
+      _flushVerifiedPersist,
+    );
+  }
+
+  void _flushVerifiedPersist() {
+    _verifiedPersistTimer = null;
+    if (!_verifiedDirty) return;
+    _verifiedDirty = false;
+    final key = _verifiedStorageKey;
+    final prefs = _sharedPreferences;
+    if (key == null || prefs == null) return;
+    unawaited(
+      prefs.setStringList(key, _verifiedHistories.toList(growable: false)).then<
+        void
+      >(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          reportFailure(FailureSite.photoCache, error, stack);
+        },
+      ),
+    );
+  }
   Stream<void> _changesForPin(String pinId) => _pinEvents
       .putIfAbsent(pinId, () => StreamController<void>.broadcast(sync: true))
       .stream;
@@ -259,8 +355,11 @@ class PhotoLibrary {
               _hydratedUrlFreshness ||
           _hasUnexpiredPresignedUrl(photos, now)) {
         publish(item.key, photos);
+      } else {
+        publishObjectUrls?.call(item.key, photos);
       }
     }
+    _hydrated = true;
     _notify(
       pinIds: changedPins,
       scopes: _scopesMatching([for (final id in changedPins) ...history(id)]),
@@ -594,6 +693,15 @@ class PhotoLibrary {
     for (final id in affected) {
       publish(id, history(id));
     }
+    if (scope.groupId != null && walk.complete) {
+      final coveredPinIds = <String>{
+        for (final photoId in walk.ids)
+          if (_photos[photoId] case final photo?) photo.pinId,
+      };
+      if (coveredPinIds.isNotEmpty) {
+        _markHistoriesVerified(coveredPinIds);
+      }
+    }
     _notify(
       pinIds: affected,
       scopes: _scopesMatching([
@@ -662,6 +770,10 @@ class PhotoLibrary {
         _historyRequests.remove(pinId);
       });
   Future<List<PinPhotoDto>> _refreshHistory(String pinId) async {
+    final localPin = _pins[pinId];
+    if (localPin != null && localPin.lastSynced == null) {
+      return history(pinId);
+    }
     final started = _revision;
     try {
       final photos = await fetchHistory(pinId);
@@ -683,6 +795,8 @@ class PhotoLibrary {
       _photos.addAll(accepted);
       final result = history(pinId);
       _metadataUpdates[pinId] = version;
+      _historyLoadedAt[pinId] = _now();
+      _markHistoriesVerified([pinId]);
       publish(pinId, result);
       _notify(
         pinIds: [pinId],
@@ -695,7 +809,10 @@ class PhotoLibrary {
       if ((_metadataUpdates[pinId] ?? 0) > started) return history(pinId);
       if (!_closed) {
         _historyErrors[pinId] = error;
-        if (error is ApiException && (error.code == 403 || error.code == 404)) {
+        final knownPin = _pins[pinId];
+        if (error is ApiException &&
+            (error.code == 403 || error.code == 404) &&
+            (knownPin == null || knownPin.lastSynced != null)) {
           await removePins([pinId]);
         }
         _notify(pinIds: [pinId]);
@@ -724,6 +841,7 @@ class PhotoLibrary {
           final cached = history(pinId);
           if (cached.isNotEmpty) stream.add(cached);
           final pin = _pins[pinId];
+          if (pin != null && pin.lastSynced == null) return;
           final loadedAt = pin == null
               ? null
               : _galleryLoadedAt[PhotoScope(groupId: pin.groupId)];
@@ -733,8 +851,17 @@ class PhotoLibrary {
               (_galleries[PhotoScope(groupId: pin!.groupId)]?.complete ??
                   false) &&
               _historyErrors[pinId] == null &&
-              DateTime.now().difference(loadedAt) < _galleryHistoryFreshness;
-          if (freshFromGallery) return;
+              _now().difference(loadedAt) < _galleryHistoryFreshness;
+          final historyLoadedAt = _historyLoadedAt[pinId];
+          final freshFromHistory =
+              historyLoadedAt != null &&
+              _historyErrors[pinId] == null &&
+              _now().difference(historyLoadedAt) < _galleryHistoryFreshness;
+          final verifiedFromCache =
+              cached.isNotEmpty &&
+              _verifiedHistories.contains(pinId) &&
+              _historyErrors[pinId] == null;
+          if (freshFromGallery || freshFromHistory || verifiedFromCache) return;
           try {
             await refreshHistory(pinId);
           } catch (e, s) {
@@ -781,6 +908,7 @@ class PhotoLibrary {
       _mutations[dto.id] = ++_revision;
       affected.add(dto.id);
     }
+    _unverifyHistories(affected);
     for (final id in affected) {
       publish(id, history(id));
     }
@@ -792,6 +920,18 @@ class PhotoLibrary {
       ]),
     );
     await _persist({for (final id in affected) id: history(id)});
+    for (final id in affected) {
+      if (_activeHistories.contains(id) && !_closed) {
+        unawaited(
+          refreshHistory(id).then<void>(
+            (_) {},
+            onError: (Object error, StackTrace stack) {
+              reportFailure(FailureSite.photoHistory, error, stack);
+            },
+          ),
+        );
+      }
+    }
   }
 
   void _markWalksStale(String groupId) {
@@ -928,6 +1068,7 @@ class PhotoLibrary {
     }
     _revision++;
     _photos.removeWhere((_, p) => set.contains(p.pinId));
+    _unverifyHistories(set);
     for (final id in set) {
       _pins.remove(id);
       _deletedPins[id] = _revision;
@@ -1059,12 +1200,16 @@ class PhotoLibrary {
   void dispose() {
     if (_closed) return;
     _closed = true;
+    _verifiedPersistTimer?.cancel();
+    _flushVerifiedPersist();
     _photos.clear();
     _historyIndex.clear();
     _historyIndexRevision = -1;
     _pins.clear();
     _galleries.clear();
     _galleryLoadedAt.clear();
+    _historyLoadedAt.clear();
+    _verifiedHistories.clear();
     _scopes.clear();
     _failedScopes.clear();
     for (final timer in _galleryRetryTimers.values) {
@@ -1211,9 +1356,17 @@ final photoApiProvider = Provider<PhotoApi>(
 );
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
   final session = watchSession(ref);
+  SharedPreferences? prefs;
+  try {
+    prefs = ref.read(sharedPreferencesProvider);
+  } catch (error, stack) {
+    reportFailure(FailureSite.preferences, error, stack);
+  }
   final library = PhotoLibrary(
     histories: ref.watch(pinPhotoHistoryRepositoryProvider),
     pins: ref.watch(pinRepositoryProvider),
+    sharedPreferences: prefs,
+    userId: session.userId,
     fetchPage: (scope, cursor) =>
         ref.read(photoApiProvider).gallery(scope, cursor),
     fetchHistory: (id) async {
@@ -1235,6 +1388,8 @@ final photoLibraryProvider = Provider<PhotoLibrary>((ref) {
       notify: false,
       renewed: true,
     ),
+    publishObjectUrls: (id, photos) =>
+        registerHydratedPinPhotoObjectUrls(ref, id, photos),
     revokePinUrls: (ids) =>
         ref.read(suppliedImageUrlRegistryProvider).invalidatePinPhotos(ids),
   );

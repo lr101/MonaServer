@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
+import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 enum BatchReadKind {
   pinImage,
@@ -376,25 +380,148 @@ class _SuppliedImageUrl {
   final bool renewed;
 }
 
+String _stripUrlQueryAndFragment(String url) {
+  final queryIndex = url.indexOf('?');
+  final hashIndex = url.indexOf('#');
+  final cut = switch ((queryIndex, hashIndex)) {
+    (-1, -1) => url.length,
+    (-1, final h) => h,
+    (final q, -1) => q,
+    (final q, final h) => q < h ? q : h,
+  };
+  return url.substring(0, cut);
+}
+
 class SuppliedImageUrlRegistry {
   SuppliedImageUrlRegistry({
     this.maxEntries = 4000,
+    this.maxPersistedEntries = 1500,
     this.urlTtl = const Duration(minutes: 5),
     this.expiryMargin = const Duration(seconds: 30),
+    this.persistDebounce = const Duration(milliseconds: 250),
+    this._sharedPreferences,
+    this._userId,
     DateTime Function()? clock,
-  }) : _now = clock ?? DateTime.now;
+  }) : _now = clock ?? DateTime.now {
+    _hydratePersisted();
+  }
 
   final int maxEntries;
+  final int maxPersistedEntries;
   final Duration urlTtl;
   final Duration expiryMargin;
+  final Duration persistDebounce;
+  final SharedPreferences? _sharedPreferences;
+  final String? _userId;
   final DateTime Function() _now;
   final LinkedHashMap<BatchReadKey, _SuppliedImageUrl> _urls = LinkedHashMap();
+  final LinkedHashMap<BatchReadKey, String> _objectUrls = LinkedHashMap();
   final Map<String, Object> _removals = {};
+  Timer? _persistTimer;
+  bool _persistDirty = false;
+  bool _disposed = false;
 
   final _changes = StreamController<BatchReadKey>.broadcast();
   final Map<String, Set<void Function(BatchReadKey)>> _idListeners = {};
 
   Stream<BatchReadKey> get changes => _changes.stream;
+
+  String? get _storageKey {
+    final userId = _userId;
+    if (_sharedPreferences == null || userId == null || userId.isEmpty) {
+      return null;
+    }
+    return '${GlobalDataRepository.suppliedImageUrlsPrefix}$userId';
+  }
+
+  void _hydratePersisted() {
+    final key = _storageKey;
+    final prefs = _sharedPreferences;
+    if (key == null || prefs == null) return;
+    try {
+      final raw = prefs.getString(key);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final now = _now().toUtc();
+      for (final entry in decoded.entries) {
+        final rawKey = entry.key;
+        final rawUrl = entry.value;
+        if (rawKey is! String || rawUrl is! String || rawUrl.isEmpty) continue;
+        final sep = rawKey.indexOf(':');
+        if (sep <= 0 || sep + 1 >= rawKey.length) continue;
+        final kindIndex = int.tryParse(rawKey.substring(0, sep));
+        if (kindIndex == null ||
+            kindIndex < 0 ||
+            kindIndex >= BatchReadKind.values.length) {
+          continue;
+        }
+        final kind = BatchReadKind.values[kindIndex];
+        final id = rawKey.substring(sep + 1);
+        final readKey = BatchReadKey(kind, id);
+        final objectUrl = _stripUrlQueryAndFragment(rawUrl);
+        if (objectUrl.isNotEmpty) {
+          _objectUrls[readKey] = objectUrl;
+        }
+        final signedExpiresAt = presignedUrlExpiresAt(rawUrl);
+        if (signedExpiresAt != null) {
+          final effectiveExpiry = signedExpiresAt.subtract(expiryMargin);
+          if (effectiveExpiry.isAfter(now)) {
+            _urls[readKey] = _SuppliedImageUrl(rawUrl, effectiveExpiry, false);
+          }
+        }
+      }
+      while (_objectUrls.length > maxPersistedEntries) {
+        _objectUrls.remove(_objectUrls.keys.first);
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.imageUrls, error, stack);
+    }
+  }
+
+  void _recordObjectUrl(BatchReadKey key, String url) {
+    final objectUrl = _stripUrlQueryAndFragment(url);
+    if (objectUrl.isEmpty) return;
+    final previous = _objectUrls.remove(key);
+    _objectUrls[key] = objectUrl;
+    while (_objectUrls.length > maxPersistedEntries) {
+      _objectUrls.remove(_objectUrls.keys.first);
+    }
+    if (previous != objectUrl || presignedUrlExpiresAt(url) != null) {
+      _schedulePersist();
+    }
+  }
+
+  void _schedulePersist() {
+    if (_disposed || _storageKey == null) return;
+    _persistDirty = true;
+    _persistTimer ??= Timer(persistDebounce, _flushPersist);
+  }
+
+  void _flushPersist() {
+    _persistTimer = null;
+    if (!_persistDirty) return;
+    _persistDirty = false;
+    final key = _storageKey;
+    final prefs = _sharedPreferences;
+    if (key == null || prefs == null) return;
+    final now = _now();
+    final payload = <String, String>{};
+    for (final entry in _objectUrls.entries) {
+      final live = _urls[entry.key];
+      final value =
+          live != null && live.expiresAt.isAfter(now) ? live.value : entry.value;
+      payload['${entry.key.kind.index}:${entry.key.id}'] = value;
+    }
+    unawaited(
+      prefs.setString(key, jsonEncode(payload)).then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          reportFailure(FailureSite.imageUrls, error, stack);
+        },
+      ),
+    );
+  }
 
   Stream<BatchReadKey> watchKeys(String id, Set<BatchReadKind> kinds) {
     late StreamController<BatchReadKey> controller;
@@ -424,8 +551,18 @@ class SuppliedImageUrlRegistry {
   }
 
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _persistTimer?.cancel();
+    _flushPersist();
     _idListeners.clear();
     unawaited(_changes.close());
+  }
+
+  void registerObjectUrl(BatchReadKind kind, String id, String? url) {
+    if (url == null || url.isEmpty) return;
+    final key = BatchReadKey(kind, id);
+    _recordObjectUrl(key, url);
   }
 
   void register(
@@ -441,6 +578,7 @@ class SuppliedImageUrlRegistry {
       _urls.remove(key);
       return;
     }
+    _recordObjectUrl(key, url);
     final existing = _urls[key];
     final now = _now();
     if (existing != null &&
@@ -516,6 +654,14 @@ class SuppliedImageUrlRegistry {
     return entry.value;
   }
 
+  String? lookupObjectUrl(BatchReadKind kind, String id) {
+    final key = BatchReadKey(kind, id);
+    final value = _objectUrls.remove(key);
+    if (value == null) return null;
+    _objectUrls[key] = value;
+    return value;
+  }
+
   void invalidate(BatchReadKind kind, String id, String url) {
     final failed = BatchReadKey(kind, id);
     final pinId = _pinIdOf(failed);
@@ -533,6 +679,11 @@ class SuppliedImageUrlRegistry {
       _removals[id] = Object();
     }
     _urls.removeWhere((key, _) => ids.contains(_pinIdOf(key)));
+    final before = _objectUrls.length;
+    _objectUrls.removeWhere((key, _) => ids.contains(_pinIdOf(key)));
+    if (_objectUrls.length != before) {
+      _schedulePersist();
+    }
   }
 }
 
@@ -558,8 +709,17 @@ final batchReadCoalescerProvider = Provider<BatchReadCoalescer>((ref) {
 final suppliedImageUrlRegistryProvider = Provider<SuppliedImageUrlRegistry>((
   ref,
 ) {
-  watchSession(ref);
-  final registry = SuppliedImageUrlRegistry();
+  final session = watchSession(ref);
+  SharedPreferences? prefs;
+  try {
+    prefs = ref.read(sharedPreferencesProvider);
+  } catch (error, stack) {
+    reportFailure(FailureSite.preferences, error, stack);
+  }
+  final registry = SuppliedImageUrlRegistry(
+    sharedPreferences: prefs,
+    userId: session.userId,
+  );
   ref.onDispose(registry.dispose);
   return registry;
 });
@@ -650,6 +810,26 @@ void registerPinImageUrl(Object reader, PinWithOptionalImageDto pin) {
       pin.id,
       pin.imageThumbnail,
     );
+  }
+}
+
+void registerHydratedPinPhotoObjectUrls(
+  Object reader,
+  String pinId,
+  Iterable<PinPhotoDto> photos,
+) {
+  final registry = _readSuppliedImageUrlRegistry(reader);
+  if (registry == null) return;
+  for (final photo in photos) {
+    final ids = ['photo:$pinId:${photo.id}', if (photo.isOriginal) pinId];
+    for (final id in ids) {
+      registry.registerObjectUrl(BatchReadKind.pinImage, id, photo.image);
+      registry.registerObjectUrl(
+        BatchReadKind.pinImageThumbnail,
+        id,
+        photo.imageThumbnail,
+      );
+    }
   }
 }
 

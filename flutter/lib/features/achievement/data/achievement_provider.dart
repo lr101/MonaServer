@@ -30,15 +30,21 @@ class Achievements extends _$Achievements {
   Future<List<UserAchievementsDtoInner>> build() async {
     final userId = ref.watch(userIdProvider);
     final seedCache = ref.read(bootstrapSeedCacheProvider);
-    if (seedCache.isBootstrapping) {
-      await seedCache.waitForPendingBootstrap();
-    }
     final seeded = seedCache.consumeAchievements(userId);
     if (seeded != null) return seeded;
+    final persisted = seedCache.consumePersistedAchievements(userId);
+    if (persisted != null) return persisted;
+    if (seedCache.isBootstrapping) {
+      await seedCache.waitForPendingBootstrap();
+      final afterBootstrap = seedCache.consumeAchievements(userId);
+      if (afterBootstrap != null) return afterBootstrap;
+    }
     final achievement = await ref
         .watch(userApiProvider)
         .getUserAchievements(userId);
-    return achievement!;
+    final list = achievement!;
+    unawaited(seedCache.persistAchievements(userId, list));
+    return list;
   }
 
   Future<String?> claimAchievement(int achievementId) async {

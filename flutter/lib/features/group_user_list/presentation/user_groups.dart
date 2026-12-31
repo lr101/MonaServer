@@ -18,17 +18,28 @@ class UserGroups extends ConsumerStatefulWidget {
 }
 
 class _UserGroupsState extends ConsumerState<UserGroups> {
-  final _pagingController = PagingController<int, GroupEntity>(
-    getNextPageKey: (_) => null,
-    fetchPage: (_) => <GroupEntity>[],
-  );
+  late final PagingController<int, GroupEntity> _pagingController;
 
   @override
   void initState() {
     super.initState();
+    final initial =
+        ref.read(orderedGroupsProvider).value ??
+        ref.read(userGroupServiceProvider).value?.toList();
+    _pagingController = PagingController<int, GroupEntity>(
+      value: initial == null
+          ? null
+          : PagingState(pages: [initial], keys: const [0], hasNextPage: false),
+      getNextPageKey: (_) => null,
+      fetchPage: (_) => <GroupEntity>[],
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      updatePage(ref.read(userGroupServiceProvider).value?.toList() ?? []);
+      final latest =
+          ref.read(orderedGroupsProvider).value ??
+          ref.read(userGroupServiceProvider).value?.toList() ??
+          const <GroupEntity>[];
+      updatePage(latest);
     });
   }
 

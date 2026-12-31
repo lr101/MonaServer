@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:flutter/foundation.dart';
@@ -145,19 +146,37 @@ class BootstrapSyncApi {
   }
 }
 
+typedef BootstrapSeedChanges = ({
+  bool userXpChanged,
+  Set<String> changedPinDesignGroupIds,
+});
+
 class BootstrapSeedCache {
-  BootstrapSeedCache({this._sharedPreferences});
+  BootstrapSeedCache({this._sharedPreferences, this._userId});
 
   static String _achievementsStorageKey(String userId) =>
-      'bootstrap_achievements_v1_$userId';
+      '${GlobalDataRepository.bootstrapAchievementsPrefix}$userId';
+
+  static String _userXpStorageKey(String userId) =>
+      '${GlobalDataRepository.bootstrapUserXpPrefix}$userId';
+
+  static String _pinDesignsStorageKey(String userId) =>
+      '${GlobalDataRepository.bootstrapPinDesignsPrefix}$userId';
 
   final SharedPreferences? _sharedPreferences;
+  final String? _userId;
   Completer<bool>? _pendingBootstrap;
   String? _seededUserId;
   UserXpDto? _userXp;
   List<UserAchievementsDtoInner>? _achievements;
   final Map<String, GroupPinDesignCatalogDto> _groupPinDesigns = {};
   final Set<String> _syncedGroupIds = {};
+  bool _consumedPersistedXp = false;
+  bool _consumedPersistedAchievements = false;
+  final Set<String> _consumedPersistedDesignGroupIds = {};
+  ({Set<String> groupIds, Map<String, GroupPinDesignCatalogDto> designs})?
+  _persistedDesignsCache;
+  String? _persistedDesignsUserId;
   bool _disposed = false;
 
   bool get isBootstrapping =>
@@ -183,26 +202,114 @@ class BootstrapSeedCache {
     return pending.future;
   }
 
-  void seed(BootstrapSyncPayload payload) {
-    if (_disposed) return;
+  BootstrapSeedChanges seed(BootstrapSyncPayload payload) {
+    if (_disposed) {
+      return (userXpChanged: false, changedPinDesignGroupIds: const {});
+    }
     final userId = payload.user.userId;
+    final previousXp = _readPersistedUserXp(userId);
+    final userXpChanged =
+        previousXp == null || !_sameUserXp(previousXp, payload.userXp);
+
+    final previousDesigns = _readPersistedPinDesigns(userId);
+    final nextGroupIds = {for (final group in payload.groups) group.id};
+    final changedPinDesignGroupIds = <String>{};
+    for (final groupId in nextGroupIds) {
+      final prev = previousDesigns == null ||
+              !previousDesigns.groupIds.contains(groupId)
+          ? null
+          : (previousDesigns.designs[groupId] ??
+                GroupPinDesignCatalogDto(revision: 1));
+      final next =
+          payload.groupPinDesigns[groupId] ??
+          GroupPinDesignCatalogDto(revision: 1);
+      if (prev == null || !_samePinDesignCatalog(prev, next)) {
+        changedPinDesignGroupIds.add(groupId);
+      }
+    }
+
     _seededUserId = userId;
     _userXp = payload.userXp;
+    _consumedPersistedXp = true;
+    unawaited(persistUserXp(userId, payload.userXp));
+
     if (!payload.achievementsUnchanged) {
       final list = List<UserAchievementsDtoInner>.unmodifiable(
         payload.achievements,
       );
       _achievements = list;
+      _consumedPersistedAchievements = true;
       unawaited(persistAchievements(userId, list));
     } else {
       _achievements ??= _readPersistedAchievements(userId);
+      _consumedPersistedAchievements = true;
     }
+
     _syncedGroupIds
       ..clear()
-      ..addAll(payload.groups.map((group) => group.id));
+      ..addAll(nextGroupIds);
     _groupPinDesigns
       ..clear()
       ..addAll(payload.groupPinDesigns);
+    _consumedPersistedDesignGroupIds.addAll(nextGroupIds);
+    _persistedDesignsUserId = userId;
+    _persistedDesignsCache = (
+      groupIds: Set<String>.unmodifiable(nextGroupIds),
+      designs: Map<String, GroupPinDesignCatalogDto>.unmodifiable(
+        payload.groupPinDesigns,
+      ),
+    );
+    unawaited(persistPinDesigns(userId, nextGroupIds, payload.groupPinDesigns));
+
+    return (
+      userXpChanged: userXpChanged,
+      changedPinDesignGroupIds: changedPinDesignGroupIds,
+    );
+  }
+
+  static bool _sameUserXp(UserXpDto a, UserXpDto b) =>
+      a.totalXp == b.totalXp &&
+      a.currentLevel == b.currentLevel &&
+      a.currentLevelXp == b.currentLevelXp &&
+      a.nextLevelXp == b.nextLevelXp;
+
+  static bool _samePinDesignCatalog(
+    GroupPinDesignCatalogDto a,
+    GroupPinDesignCatalogDto b,
+  ) => a.revision == b.revision && jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+
+  Future<void> persistUserXp(String userId, UserXpDto xp) async {
+    final prefs = _sharedPreferences;
+    if (prefs == null || userId.isEmpty) return;
+    try {
+      final encoded = jsonEncode(xp.toJson());
+      if (!await prefs.setString(_userXpStorageKey(userId), encoded)) {
+        throw StateError('Preferences rejected the user XP');
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.xpRefresh, error, stack);
+    }
+  }
+
+  UserXpDto? _readPersistedUserXp(String userId) {
+    final prefs = _sharedPreferences;
+    if (prefs == null || userId.isEmpty) return null;
+    try {
+      final raw = prefs.getString(_userXpStorageKey(userId));
+      if (raw == null || raw.isEmpty) return null;
+      return UserXpDto.fromJson(jsonDecode(raw));
+    } catch (error, stack) {
+      reportFailure(FailureSite.xpRefresh, error, stack);
+      return null;
+    }
+  }
+
+  UserXpDto? consumePersistedUserXp(String userId) {
+    if (_disposed || _consumedPersistedXp) return null;
+    final persisted = _readPersistedUserXp(userId);
+    if (persisted == null) return null;
+    _consumedPersistedXp = true;
+    return persisted;
   }
 
   Future<void> persistAchievements(
@@ -210,7 +317,7 @@ class BootstrapSeedCache {
     List<UserAchievementsDtoInner> items,
   ) async {
     final prefs = _sharedPreferences;
-    if (prefs == null) return;
+    if (prefs == null || userId.isEmpty) return;
     try {
       final encoded = jsonEncode(
         items.map((item) => item.toJson()).toList(growable: false),
@@ -225,7 +332,7 @@ class BootstrapSeedCache {
 
   List<UserAchievementsDtoInner>? _readPersistedAchievements(String userId) {
     final prefs = _sharedPreferences;
-    if (prefs == null) return null;
+    if (prefs == null || userId.isEmpty) return null;
     try {
       final raw = prefs.getString(_achievementsStorageKey(userId));
       if (raw == null || raw.isEmpty) return null;
@@ -237,6 +344,92 @@ class BootstrapSeedCache {
       reportFailure(FailureSite.achievementCache, error, stack);
       return null;
     }
+  }
+
+  List<UserAchievementsDtoInner>? consumePersistedAchievements(String userId) {
+    if (_disposed || _consumedPersistedAchievements) return null;
+    final persisted = _readPersistedAchievements(userId);
+    if (persisted == null) return null;
+    _consumedPersistedAchievements = true;
+    return persisted;
+  }
+
+  Future<void> persistPinDesigns(
+    String userId,
+    Set<String> groupIds,
+    Map<String, GroupPinDesignCatalogDto> designs,
+  ) async {
+    final prefs = _sharedPreferences;
+    if (prefs == null || userId.isEmpty) return;
+    try {
+      final encoded = jsonEncode({
+        'groupIds': groupIds.toList(growable: false),
+        'designs': {
+          for (final entry in designs.entries) entry.key: entry.value.toJson(),
+        },
+      });
+      if (!await prefs.setString(_pinDesignsStorageKey(userId), encoded)) {
+        throw StateError('Preferences rejected the pin designs');
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.preferences, error, stack);
+    }
+  }
+
+  ({Set<String> groupIds, Map<String, GroupPinDesignCatalogDto> designs})?
+  _readPersistedPinDesigns(String userId) {
+    if (_persistedDesignsUserId == userId && _persistedDesignsCache != null) {
+      return _persistedDesignsCache;
+    }
+    final prefs = _sharedPreferences;
+    if (prefs == null || userId.isEmpty) return null;
+    try {
+      final raw = prefs.getString(_pinDesignsStorageKey(userId));
+      if (raw == null || raw.isEmpty) return null;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      final rawGroupIds = decoded['groupIds'];
+      final rawDesigns = decoded['designs'];
+      final groupIds = <String>{
+        if (rawGroupIds is List) ...rawGroupIds.whereType<String>(),
+      };
+      final designs = <String, GroupPinDesignCatalogDto>{};
+      if (rawDesigns is Map) {
+        for (final entry in rawDesigns.entries) {
+          final key = entry.key;
+          final parsed = GroupPinDesignCatalogDto.fromJson(entry.value);
+          if (key is String && parsed != null) {
+            designs[key] = parsed;
+            groupIds.add(key);
+          }
+        }
+      }
+      final result = (
+        groupIds: Set<String>.unmodifiable(groupIds),
+        designs: Map<String, GroupPinDesignCatalogDto>.unmodifiable(designs),
+      );
+      _persistedDesignsUserId = userId;
+      _persistedDesignsCache = result;
+      return result;
+    } catch (error, stack) {
+      reportFailure(FailureSite.preferences, error, stack);
+      return null;
+    }
+  }
+
+  GroupPinDesignCatalogDto? consumePersistedGroupPinDesignCatalog(
+    String userId,
+    String groupId,
+  ) {
+    if (_disposed || _consumedPersistedDesignGroupIds.contains(groupId)) {
+      return null;
+    }
+    final persisted = _readPersistedPinDesigns(userId);
+    if (persisted == null || !persisted.groupIds.contains(groupId)) {
+      return null;
+    }
+    _consumedPersistedDesignGroupIds.add(groupId);
+    return persisted.designs[groupId] ?? GroupPinDesignCatalogDto(revision: 1);
   }
 
   UserXpDto? consumeUserXp(String userId) {
@@ -267,6 +460,22 @@ class BootstrapSeedCache {
     if (_disposed) return;
     _syncedGroupIds.add(groupId);
     _groupPinDesigns[groupId] = catalog;
+    _consumedPersistedDesignGroupIds.add(groupId);
+    final userId = _seededUserId ?? _userId;
+    if (userId != null && userId.isNotEmpty) {
+      final previous = _readPersistedPinDesigns(userId);
+      final groupIds = <String>{...?previous?.groupIds, groupId};
+      final designs = <String, GroupPinDesignCatalogDto>{
+        ...?previous?.designs,
+        groupId: catalog,
+      };
+      _persistedDesignsUserId = userId;
+      _persistedDesignsCache = (
+        groupIds: Set<String>.unmodifiable(groupIds),
+        designs: Map<String, GroupPinDesignCatalogDto>.unmodifiable(designs),
+      );
+      unawaited(persistPinDesigns(userId, groupIds, designs));
+    }
   }
 
   void dispose() {
@@ -277,6 +486,9 @@ class BootstrapSeedCache {
     _achievements = null;
     _groupPinDesigns.clear();
     _syncedGroupIds.clear();
+    _consumedPersistedDesignGroupIds.clear();
+    _persistedDesignsCache = null;
+    _persistedDesignsUserId = null;
   }
 }
 
@@ -285,14 +497,17 @@ final bootstrapSyncApiProvider = Provider<BootstrapSyncApi?>(
 );
 
 final bootstrapSeedCacheProvider = Provider<BootstrapSeedCache>((ref) {
-  watchSession(ref);
+  final session = watchSession(ref);
   SharedPreferences? prefs;
   try {
     prefs = ref.read(sharedPreferencesProvider);
   } catch (error, stack) {
     reportFailure(FailureSite.preferences, error, stack);
   }
-  final cache = BootstrapSeedCache(sharedPreferences: prefs);
+  final cache = BootstrapSeedCache(
+    sharedPreferences: prefs,
+    userId: session.userId,
+  );
   ref.onDispose(cache.dispose);
   return cache;
 });

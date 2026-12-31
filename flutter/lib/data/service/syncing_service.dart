@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/config/openapi_config.dart';
 import 'package:buff_lisa/data/entity/group_entity.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
@@ -26,6 +27,7 @@ import 'package:buff_lisa/features/progression/data/group_achievement_provider.d
 import 'package:buff_lisa/features/progression/data/group_xp_provider.dart';
 import 'package:buff_lisa/features/progression/data/user_xp_provider.dart';
 import 'package:buff_lisa/util/core/cache_impl.dart';
+import 'package:buff_lisa/widgets/custom_marker/data/group_pin_design_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -368,7 +370,7 @@ class SyncingService extends _$SyncingService {
         ref.read(achievementsProvider.exists) &&
         ref.read(achievementsProvider).hasValue;
 
-    seedCache.seed(payload);
+    final seedChanges = seedCache.seed(payload);
     seedCache.finishBootstrap(succeeded: true);
 
     if (ref.read(photoLibraryProvider.exists)) {
@@ -387,13 +389,51 @@ class SyncingService extends _$SyncingService {
       for (final groupId in removedGroupIds) {
         unawaited(photoLibrary.reloadAfterLeaving(groupId));
       }
+    } else if (isCurrent()) {
+      final photoLibrary = ref.read(photoLibraryProvider);
+      if (payload.pins.isNotEmpty) {
+        unawaited(
+          photoLibrary.ingestOriginals(payload.pins).catchError((
+            Object error,
+            StackTrace stack,
+          ) {
+            reportFailure(FailureSite.photoCache, error, stack);
+          }),
+        );
+      } else {
+        unawaited(
+          photoLibrary.hydrate().catchError((Object error, StackTrace stack) {
+            reportFailure(FailureSite.photoCache, error, stack);
+          }),
+        );
+      }
     }
 
     if (hadUserXpValueBeforeSeed) {
-      ref.invalidate(userXpProvider(userId));
+      if (seedChanges.userXpChanged) {
+        ref.invalidate(userXpProvider(userId));
+      } else {
+        seedCache.consumeUserXp(userId);
+      }
     }
-    if (!payload.achievementsUnchanged && hadAchievementsValueBeforeSeed) {
-      ref.invalidate(achievementsProvider);
+    if (hadAchievementsValueBeforeSeed) {
+      if (!payload.achievementsUnchanged) {
+        ref.invalidate(achievementsProvider);
+      } else {
+        seedCache.consumeAchievements(userId);
+      }
+    }
+    for (final group in payload.groups) {
+      final groupId = group.id;
+      final hasDesignValue =
+          ref.read(groupPinDesignCatalogProvider(groupId).exists) &&
+          ref.read(groupPinDesignCatalogProvider(groupId)).hasValue;
+      if (!hasDesignValue) continue;
+      if (seedChanges.changedPinDesignGroupIds.contains(groupId)) {
+        ref.invalidate(groupPinDesignCatalogProvider(groupId));
+      } else {
+        seedCache.consumeGroupPinDesignCatalog(groupId);
+      }
     }
     for (final creatorId in updatedCreatorIds) {
       if (creatorId != userId) {

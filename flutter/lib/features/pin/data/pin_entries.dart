@@ -173,10 +173,15 @@ final activePinEntriesProvider = StreamProvider<List<PinEntity>>((ref) {
   stream = StreamController(
     onListen: () {
       sub = owner.changes.listen((_) => scheduleEmit());
-      unawaited(() async {
-        await owner.hydrate();
+      if (owner.isHydrated || pins.isNotEmpty) {
         emit();
-      }());
+      }
+      if (!owner.isHydrated) {
+        unawaited(() async {
+          await owner.hydrate();
+          emit();
+        }());
+      }
     },
     onCancel: () async {
       await sub?.cancel();
