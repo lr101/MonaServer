@@ -105,6 +105,17 @@ final groupMetadataProvider = StreamProvider.autoDispose
     .family<GroupEntity?, String>((ref, groupId) async* {
       final keepAlive = ref.keepAlive();
       try {
+        if (ref.read(userGroupServiceProvider.exists)) {
+          final userGroups = ref.read(userGroupServiceProvider).value;
+          final known = userGroups
+              ?.where((group) => group.groupId == groupId)
+              .firstOrNull;
+          if (known != null) {
+            yield known;
+            yield* ref.read(groupRepositoryProvider).watchById(groupId);
+            return;
+          }
+        }
         final group = await ref.read(groupMetadataLoaderProvider).load(groupId);
         if (group == null) {
           yield null;

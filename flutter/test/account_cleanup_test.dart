@@ -143,7 +143,6 @@ class PendingLocation extends GeolocatorPlatform {
 
 PinLikeEntity like() => PinLikeEntity(
   ttl: DateTime.now().add(const Duration(days: 1)),
-  onlySession: false,
   id: 'pin',
   likeCount: 1,
   hasLike: true,

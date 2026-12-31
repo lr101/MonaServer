@@ -153,7 +153,7 @@ final class GroupRankingProvider
   }
 }
 
-String _$groupRankingHash() => r'22f5847ad243bfefe3fc712e6655197f31d41410';
+String _$groupRankingHash() => r'22a0b275386d2fb89c241d88c50693071247639d';
 
 final class GroupRankingFamily extends $Family
     with
@@ -234,7 +234,7 @@ final class UserRankingProvider
   }
 }
 
-String _$userRankingHash() => r'012fb78a02a11acb2a8a9e3c7346ef5d9c2b43ce';
+String _$userRankingHash() => r'97fac88ca4dbde8fc13e1506a6a0d823c5da261e';
 
 final class UserRankingFamily extends $Family
     with

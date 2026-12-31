@@ -50,7 +50,7 @@ final class UserServiceProvider
   }
 }
 
-String _$userServiceHash() => r'8f288268c2b8aa6c6c53d42232387209506d22e0';
+String _$userServiceHash() => r'10935edb83478615796ff3de09e92902f5dd2b62';
 
 final class UserServiceFamily extends $Family
     with

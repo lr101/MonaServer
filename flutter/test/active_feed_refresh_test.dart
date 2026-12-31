@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:buff_lisa/data/dto/global_data_dto.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
 import 'package:buff_lisa/data/service/user_service.dart';
 import 'package:buff_lisa/features/feed/presentation/active_group_feed.dart';
@@ -34,6 +36,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            globalDataOnceProvider.overrideWithValue(
+              const GlobalDataDto(userId: '', refreshToken: null, cameras: []),
+            ),
             activePinEntriesProvider.overrideWith((ref) => updates.stream),
             userIdProvider.overrideWithValue(''),
             currentUserProvider.overrideWith((ref) => null),
@@ -103,6 +108,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          globalDataOnceProvider.overrideWithValue(
+            const GlobalDataDto(userId: '', refreshToken: null, cameras: []),
+          ),
           activePinEntriesProvider.overrideWith((ref) => updates.stream),
           userIdProvider.overrideWithValue(''),
           currentUserProvider.overrideWith((ref) => null),

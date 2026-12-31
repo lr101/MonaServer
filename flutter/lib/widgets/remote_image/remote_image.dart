@@ -40,6 +40,8 @@ void _prunePinnedImageStreams() {
     clearPinnedRemoteImages();
     return;
   }
+  final limit = math.min(_maxPinnedImageStreams, cache.maximumSize);
+  if (_pinnedImageStreams.length < limit) return;
   final staleKeys = <Object>[];
   for (final key in _pinnedImageStreams.keys) {
     if (!cache.statusForKey(key).keepAlive) {
@@ -49,7 +51,6 @@ void _prunePinnedImageStreams() {
   for (final key in staleKeys) {
     _pinnedImageStreams.remove(key)?.release();
   }
-  final limit = math.min(_maxPinnedImageStreams, cache.maximumSize);
   while (_pinnedImageStreams.length > limit) {
     final oldestKey = _pinnedImageStreams.keys.first;
     _pinnedImageStreams.remove(oldestKey)?.release();
@@ -319,68 +320,123 @@ class _RemoteImageContentState extends ConsumerState<_RemoteImageContent> {
         onFailed: () => setState(() => _previewFailed = true),
       );
     }
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        placeholder,
-        if (!_previewReleased)
-          _RemoteImageStage(
-            key: const ValueKey('preview'),
-            retryGeneration: _previewGeneration,
-            image: image,
-            initialAttempt: 0,
-            step: 2,
-            placeholder: const SizedBox.expand(),
-            errorWidget: const SizedBox.expand(),
-            onReady: (objectPath) {
-              _previewObjectPath = objectPath;
-              if (!_previewReady || _previewFailed) {
-                setState(() {
-                  _previewReady = true;
-                  _previewFailed = false;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (!_fullReady && !_previewReady && !_fullFailed) {
+          RemoteImageSources? sources;
+          try {
+            if (ref.read(remoteImageSourcesProvider.exists)) {
+              sources = ref.read(remoteImageSourcesProvider);
+            }
+          } catch (_) {
+            // ignore: silent_catch, fast-path cache check is optional when sources provider is unavailable
+            sources = null;
+          }
+          if (sources != null) {
+            final revision =
+                ref.read(imageContentRevisionsProvider)[imageRevisionKey(
+                  reference.kind,
+                  reference.id,
+                )] ??
+                '';
+            final fullSource = sources.peekCachedSource(
+              reference,
+              attempt: 1,
+              revision: revision,
+            );
+            if (fullSource != null) {
+              final width = constraints.maxWidth;
+              final cacheWidth = width.isFinite
+                  ? (width * MediaQuery.devicePixelRatioOf(context))
+                        .ceil()
+                        .clamp(1, 2160)
+                  : 2160;
+              final provider = remoteImageProvider(
+                fullSource,
+                cacheWidth: cacheWidth,
+              );
+              final keyFuture = provider.obtainKey(ImageConfiguration.empty);
+              if (keyFuture is SynchronousFuture<Object>) {
+                var cachedInMemory = false;
+                keyFuture.then((key) {
+                  cachedInMemory = PaintingBinding.instance.imageCache
+                      .statusForKey(key)
+                      .keepAlive;
                 });
-              }
-            },
-            onFailed: () => setState(() => _previewFailed = true),
-          ),
-        AnimatedOpacity(
-          opacity: _fullReady ? 1 : 0,
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          onEnd: () {
-            if (!_fullReady || _previewReleased) return;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && _fullReady && !_previewReleased) {
-                setState(() => _previewReleased = true);
-              }
-            });
-          },
-          child: _RemoteImageStage(
-            key: const ValueKey('full'),
-            retryGeneration: _fullGeneration,
-            image: image,
-            initialAttempt: 1,
-            step: 2,
-            fadeInDuration: Duration.zero,
-            placeholder: const SizedBox.expand(),
-            errorWidget: const SizedBox.expand(),
-            onReady: (objectPath) {
-              _fullObjectPath = objectPath;
-              if (!_fullReady || _fullFailed) {
-                setState(() {
+                if (cachedInMemory) {
+                  _fullObjectPath = _urlObjectPath(fullSource.url);
                   _fullReady = true;
-                  _fullFailed = false;
-                });
+                  _previewReleased = true;
+                }
               }
-            },
-            onFailed: () => setState(() => _fullFailed = true),
-          ),
-        ),
-        if (_previewFailed && _fullFailed && !_previewReady && !_fullReady)
-          error,
-      ],
+            }
+          }
+        }
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            placeholder,
+            if (!_previewReleased)
+              _RemoteImageStage(
+                key: const ValueKey('preview'),
+                retryGeneration: _previewGeneration,
+                image: image,
+                initialAttempt: 0,
+                step: 2,
+                placeholder: const SizedBox.expand(),
+                errorWidget: const SizedBox.expand(),
+                onReady: (objectPath) {
+                  _previewObjectPath = objectPath;
+                  if (!_previewReady || _previewFailed) {
+                    setState(() {
+                      _previewReady = true;
+                      _previewFailed = false;
+                    });
+                  }
+                },
+                onFailed: () => setState(() => _previewFailed = true),
+              ),
+            AnimatedOpacity(
+              opacity: _fullReady ? 1 : 0,
+              duration:
+                  _previewReleased || MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              onEnd: () {
+                if (!_fullReady || _previewReleased) return;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && _fullReady && !_previewReleased) {
+                    setState(() => _previewReleased = true);
+                  }
+                });
+              },
+              child: _RemoteImageStage(
+                key: const ValueKey('full'),
+                retryGeneration: _fullGeneration,
+                image: image,
+                initialAttempt: 1,
+                step: 2,
+                fadeInDuration: Duration.zero,
+                placeholder: const SizedBox.expand(),
+                errorWidget: const SizedBox.expand(),
+                onReady: (objectPath) {
+                  _fullObjectPath = objectPath;
+                  if (!_fullReady || _fullFailed) {
+                    setState(() {
+                      _fullReady = true;
+                      _fullFailed = false;
+                    });
+                  }
+                },
+                onFailed: () => setState(() => _fullFailed = true),
+              ),
+            ),
+            if (_previewFailed && _fullFailed && !_previewReady && !_fullReady)
+              error,
+          ],
+        );
+      },
     );
   }
 }
@@ -629,7 +685,10 @@ class _RemoteImageStageState extends ConsumerState<_RemoteImageStage> {
         final resized = provider is ResizeImage
             ? provider
             : ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
-        _pinDecodedImageStream(resized);
+        if (_retainedProvider != resized) {
+          _pinDecodedImageStream(resized);
+          ref.read(remoteImageSourcesProvider).markDiskCached(source.cacheKey);
+        }
         _retainedProvider = resized;
         _displayedSource = source;
         final readyObject = _urlObjectPath(source.url);
