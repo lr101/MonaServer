@@ -14,7 +14,7 @@ class PinLikeEntity extends CacheEntity {
     required this.likeCount,
     required this.hasLike,
     super.hits,
-    super.onlySession = true,
+    super.onlySession = false,
     required super.ttl,
   });
 

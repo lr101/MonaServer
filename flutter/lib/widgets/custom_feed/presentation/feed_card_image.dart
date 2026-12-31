@@ -84,7 +84,9 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
     final parent = widget.item.isPhotoUpdate
         ? ref.watch(pinByIdProvider(widget.item.pinId)).value ?? widget.item
         : widget.item;
-    final history = ref.watch(pinPhotoHistoryProvider(parent.pinId));
+    final history = parent.lastSynced != null
+        ? ref.watch(pinPhotoHistoryProvider(parent.pinId))
+        : const AsyncValue<List<PinPhotoDto>>.data(<PinPhotoDto>[]);
     final photos = [...?history.value];
     if (widget.item.isPhotoUpdate &&
         !photos.any((p) => p.id == widget.item.photoId)) {
@@ -135,6 +137,205 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
         if (selected.photoId != null) 'photo': selected.photoId,
       },
     );
+    final carousel = PinPhotoCarousel(
+      key: ValueKey(widget.item.entryId),
+      pinId: parent.pinId,
+      originalImageBlurhash:
+          parent.imageBlurhash ?? originalPhoto?.imageBlurhash,
+      fit: BoxFit.cover,
+      skipSinglePhotoPageView: !widget.isDetail,
+      photos: photos,
+      initialPhotoId: initialId,
+      onPageChanged: (index) => _selectPhoto(index, parent, updates),
+      onTap: widget.isDetail ? null : openDetails,
+      onDoubleTap: () => _like(selected),
+      overlayBuilder: (context, index, count, previous, next) => Stack(
+        children: [
+          if (!showPhoto) ...[
+            Positioned.fill(
+              child: ref.watch(feedMapBuilderProvider)(widget.item),
+            ),
+          ],
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.56),
+                    Colors.black.withValues(alpha: 0.24),
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.64, 1.0],
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 4, 14),
+                child: Theme(
+                  data: overlayTheme,
+                  child: FeedCardImageHeader(
+                    pin: selected,
+                    distance: widget.distance,
+                    showOptions: !widget.isDetail,
+                    showLocation: !widget.isDetail,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (showPhoto && count > 1)
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _photoNavigation(
+                      'Previous photo',
+                      Icons.chevron_left,
+                      previous,
+                    ),
+                    _photoNavigation('Next photo', Icons.chevron_right, next),
+                  ],
+                ),
+              ),
+            ),
+          if (showPhoto && count > 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 12,
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black54,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 3,
+                    ),
+                    child: _PhotoProgressDots(index: index, count: count),
+                  ),
+                ),
+              ),
+            ),
+          if (widget.showMiniMap) ...[
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: Container(
+                width: 88,
+                height: 84,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(11.5),
+                  child: Material(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    child: InkWell(
+                      onTap: () => ref
+                          .read(
+                            feedMapStateProvider(widget.item.entryId).notifier,
+                          )
+                          .update(),
+                      child: showPhoto
+                          ? Semantics(
+                              button: true,
+                              label: 'Show map',
+                              child: ref.watch(feedMapBuilderProvider)(
+                                widget.item,
+                              ),
+                            )
+                          : Tooltip(
+                              message: 'Show photo',
+                              child: RemotePinImage(
+                                pinId: parent.pinId,
+                                photoId: selected.photoId,
+                                thumbnailUrl:
+                                    selected.photoThumbnailUrl ??
+                                    originalPhoto?.imageThumbnail,
+                                imageUrl:
+                                    selected.photoUrl ?? originalPhoto?.image,
+                                blurhash: selected.imageBlurhash,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              right: 11.5,
+              bottom: 11.5,
+              width: 85,
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.74),
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(11),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (!showPhoto) ...[
+                          const Icon(
+                            Icons.photo_outlined,
+                            size: 12,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(
+                            showPhoto
+                                ? (widget.isDetail ? 'Map preview' : 'Map')
+                                : 'Photo',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -145,215 +346,7 @@ class _FeedCardImageState extends ConsumerState<FeedCardImage> {
             borderRadius: widget.flushTop
                 ? BorderRadius.zero
                 : BorderRadius.circular(14),
-            child: PinPhotoCarousel(
-              key: ValueKey(widget.item.entryId),
-              pinId: parent.pinId,
-              originalImageBlurhash:
-                  parent.imageBlurhash ?? originalPhoto?.imageBlurhash,
-              fit: BoxFit.cover,
-              photos: photos,
-              initialPhotoId: initialId,
-              onPageChanged: (index) => _selectPhoto(index, parent, updates),
-              onTap: widget.isDetail ? null : openDetails,
-              onDoubleTap: () => _like(selected),
-              overlayBuilder: (context, index, count, previous, next) => Stack(
-                children: [
-                  if (!showPhoto) ...[
-                    Positioned.fill(
-                      child: ref.watch(feedMapBuilderProvider)(widget.item),
-                    ),
-                  ],
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.black.withValues(alpha: 0.56),
-                            Colors.black.withValues(alpha: 0.24),
-                            Colors.transparent,
-                          ],
-                          stops: const [0.0, 0.64, 1.0],
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 4, 14),
-                        child: Theme(
-                          data: overlayTheme,
-                          child: FeedCardImageHeader(
-                            pin: selected,
-                            distance: widget.distance,
-                            showOptions: !widget.isDetail,
-                            showLocation: !widget.isDetail,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (showPhoto && count > 1)
-                    Positioned.fill(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            _photoNavigation(
-                              'Previous photo',
-                              Icons.chevron_left,
-                              previous,
-                            ),
-                            _photoNavigation(
-                              'Next photo',
-                              Icons.chevron_right,
-                              next,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  if (showPhoto && count > 1)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 12,
-                      child: Center(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.black54,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 3,
-                            ),
-                            child: _PhotoProgressDots(
-                              index: index,
-                              count: count,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (widget.showMiniMap) ...[
-                    Positioned(
-                      right: 10,
-                      bottom: 10,
-                      child: Container(
-                        width: 88,
-                        height: 84,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.88),
-                            width: 1.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.22),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(11.5),
-                          child: Material(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                            child: InkWell(
-                              onTap: () => ref
-                                  .read(
-                                    feedMapStateProvider(widget.item.entryId)
-                                        .notifier,
-                                  )
-                                  .update(),
-                              child: showPhoto
-                                  ? Semantics(
-                                      button: true,
-                                      label: 'Show map',
-                                      child: ref.watch(feedMapBuilderProvider)(
-                                        widget.item,
-                                      ),
-                                    )
-                                  : Tooltip(
-                                      message: 'Show photo',
-                                      child: RemotePinImage(
-                                        pinId: parent.pinId,
-                                        photoId: selected.photoId,
-                                        thumbnailUrl:
-                                            selected.photoThumbnailUrl ??
-                                            originalPhoto?.imageThumbnail,
-                                        imageUrl:
-                                            selected.photoUrl ??
-                                            originalPhoto?.image,
-                                        blurhash: selected.imageBlurhash,
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      right: 11.5,
-                      bottom: 11.5,
-                      width: 85,
-                      child: IgnorePointer(
-                        child: ExcludeSemantics(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.74),
-                              borderRadius: const BorderRadius.vertical(
-                                bottom: Radius.circular(11),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (!showPhoto) ...[
-                                  const Icon(
-                                    Icons.photo_outlined,
-                                    size: 12,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 4),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    showPhoto
-                                        ? (widget.isDetail
-                                              ? 'Map preview'
-                                              : 'Map')
-                                        : 'Photo',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+            child: carousel,
           ),
         ),
         if (widget.showFooter) ...[

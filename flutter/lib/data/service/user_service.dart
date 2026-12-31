@@ -69,6 +69,8 @@ class UserService extends _$UserService {
     unawaited(attempt(0));
   }
 
+  static const _staleAfter = Duration(hours: 6);
+
   Future<void> _updateRemoteIfMissing(
     IUserRepository repo,
     GlobalDataDto global,
@@ -85,7 +87,13 @@ class UserService extends _$UserService {
         }
       }
       final localUser = await repo.get(this.userId);
-      if (!isCurrent() || localUser != null) return;
+      if (!isCurrent()) return;
+      if (localUser != null) {
+        if (isCurrentUser ||
+            DateTime.now().difference(localUser.ttl) <= _staleAfter) {
+          return;
+        }
+      }
       UserInfoDto? userDto;
       try {
         final result = await ref
@@ -94,12 +102,12 @@ class UserService extends _$UserService {
         userDto = result.user;
       } catch (_) {
         if (!isCurrent()) return;
+        if (localUser != null) return;
         userDto = await userApi.getUser(this.userId);
       }
       if (!isCurrent() || userDto == null) return;
-      await repo.put(
-        UserEntity.fromDto(userDto, !isCurrentUser, keepAlive: isCurrentUser),
-      );
+      final fresh = UserEntity.fromDto(userDto, false, keepAlive: isCurrentUser);
+      await repo.put(fresh);
     } catch (_) {
       if (isCurrent()) rethrow;
     }

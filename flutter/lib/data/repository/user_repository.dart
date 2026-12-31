@@ -18,7 +18,7 @@ class UserRepository extends CacheImpl<UserEntity> implements IUserRepository {
   UserRepository(
     this.db, {
     super.maxItems = 500,
-    super.ttlDuration = const Duration(days: 1),
+    super.ttlDuration = const Duration(days: 7),
   });
 
   UserEntitiesCompanion _toCompanion(UserEntity entity) {

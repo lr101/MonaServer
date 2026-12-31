@@ -1,8 +1,13 @@
 import 'dart:async';
 
+import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
+import 'package:buff_lisa/data/database/account_session.dart';
 import 'package:buff_lisa/data/entity/pin_entity.dart';
+import 'package:buff_lisa/data/repository/geo_json_repository.dart';
+import 'package:buff_lisa/data/repository/global_data_repository.dart';
 import 'package:buff_lisa/data/service/geojson_service.dart';
 import 'package:buff_lisa/data/service/global_data_service.dart';
+import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:buff_lisa/features/map_home/data/map_state.dart';
 import 'package:buff_lisa/features/map_home/data/pin_cluster_index.dart';
 import 'package:buff_lisa/features/map_home/presentation/fast_map_cluster_layer.dart';
@@ -594,9 +599,12 @@ class _MapHomeState extends ConsumerState<MapHome>
                 child: RankingSlidingPanel(
                   headerPixelHeight: panelHeaderSize,
                   navigationClearance: navigationClearance,
-                  onRefreshRegion: () => ref
-                      .read(districtServiceProvider.notifier)
-                      .refetch(force: true),
+                  onRefreshRegion: () async {
+                    await clearCachedRankings(ref);
+                    await ref
+                        .read(districtServiceProvider.notifier)
+                        .refetch(force: true);
+                  },
                 ),
               ),
             ),
@@ -812,9 +820,29 @@ class _MapHomeState extends ConsumerState<MapHome>
     }
     final request = ++_cameraRequest;
     try {
+      final session = ref.read(accountSessionProvider);
       final destLocation = await Geolocator.getCurrentPosition();
       if (!mounted || request != _cameraRequest) {
         return;
+      }
+      if (session.isActive) {
+        try {
+          final prefs = ref.read(sharedPreferencesProvider);
+          unawaited(
+            prefs.setDouble(
+              GlobalDataRepository.lastKnownLat,
+              destLocation.latitude,
+            ),
+          );
+          unawaited(
+            prefs.setDouble(
+              GlobalDataRepository.lastKnownLong,
+              destLocation.longitude,
+            ),
+          );
+        } catch (error, stack) {
+          reportFailure(FailureSite.preferences, error, stack);
+        }
       }
       setLocation(LatLng(destLocation.latitude, destLocation.longitude), 15);
     } catch (_) {

@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:buff_lisa/core/diagnostics/failure_reporter.dart';
 import 'package:buff_lisa/data/service/batch_read_coalescer.dart';
+import 'package:buff_lisa/data/service/bootstrap_sync_service.dart';
 import 'package:buff_lisa/data/service/photo_library.dart';
 import 'package:buff_lisa/data/service/shared_preferences_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:openapi/api.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -67,18 +69,45 @@ BatchReadKind _variantKind(RemoteImageKind kind, {required bool small}) =>
 String _resourceId(RemoteImageKind kind, String id, String? photoId) =>
     kind == RemoteImageKind.pin && photoId != null ? 'photo:$id:$photoId' : id;
 
+typedef RemoteImageDiskCacheProbe = Future<bool> Function(String cacheKey);
+
+Future<bool> defaultRemoteImageDiskCacheProbe(String cacheKey) async {
+  try {
+    ServicesBinding.instance;
+    final cached = await CachedNetworkImageProvider.defaultCacheManager
+        .getFileFromCache(cacheKey);
+    return cached != null;
+  } catch (_) {
+    // ignore: silent_catch, disk cache probing is optional and unavailable in headless tests
+    return false;
+  }
+}
+
+final remoteImageDiskCacheProbeProvider = Provider<RemoteImageDiskCacheProbe>(
+  (_) => defaultRemoteImageDiskCacheProbe,
+);
+
 class RemoteImageSources {
   RemoteImageSources({
     required this.registry,
     required this.batch,
     required this.renewPhoto,
     required this.namespace,
+    this.hasCachedFile,
+    this.waitForBootstrap,
+    this.shouldAwaitBootstrap,
   });
+
+  static const int _maxKnownDiskCachedKeys = 2000;
 
   final SuppliedImageUrlRegistry registry;
   final BatchReadCoalescer batch;
   final Future<PinPhotoDto?> Function(String) renewPhoto;
   final String namespace;
+  final RemoteImageDiskCacheProbe? hasCachedFile;
+  final Future<bool> Function()? waitForBootstrap;
+  final bool Function(RemoteImageReference image)? shouldAwaitBootstrap;
+  final Set<String> _knownDiskCachedKeys = {};
 
   BatchReadKey _variantKey(RemoteImageReference image, int attempt) =>
       BatchReadKey(
@@ -86,9 +115,76 @@ class RemoteImageSources {
         _resourceId(image.kind, image.id, image.photoId),
       );
 
+  void markDiskCached(String cacheKey) {
+    if (_knownDiskCachedKeys.contains(cacheKey)) return;
+    if (_knownDiskCachedKeys.length >= _maxKnownDiskCachedKeys) {
+      _knownDiskCachedKeys.remove(_knownDiskCachedKeys.first);
+    }
+    _knownDiskCachedKeys.add(cacheKey);
+  }
+
   void invalidate(RemoteImageReference image, int attempt, String url) {
     final key = _variantKey(image, attempt);
     registry.invalidate(key.kind, key.id, url);
+    final object = Uri.parse(url).replace(query: '', fragment: '');
+    final prefix = '$namespace:$object';
+    _knownDiskCachedKeys.removeWhere((cachedKey) => cachedKey.startsWith(prefix));
+  }
+
+  RemoteImageSource? peekCachedSource(
+    RemoteImageReference image, {
+    required int attempt,
+    String revision = '',
+  }) {
+    if (attempt >= 2) return null;
+    final key = _variantKey(image, attempt);
+    final supplied = attempt.isEven ? image.thumbnailUrl : image.imageUrl;
+    final liveUrl =
+        registry.lookup(key.kind, key.id) ??
+        (supplied == null || isPresignedUrlExpired(supplied) ? null : supplied);
+    if (liveUrl != null && liveUrl.isNotEmpty) {
+      return _source(image, liveUrl, revision);
+    }
+    final objectUrl =
+        registry.lookupObjectUrl(key.kind, key.id) ??
+        (supplied != null && supplied.isNotEmpty ? supplied : null);
+    if (objectUrl == null || objectUrl.isEmpty) return null;
+    final candidate = _source(image, objectUrl, revision);
+    return _knownDiskCachedKeys.contains(candidate.cacheKey) ? candidate : null;
+  }
+
+  Future<RemoteImageSource?> resolveLocalOnly(
+    RemoteImageReference image, {
+    required int attempt,
+    String revision = '',
+  }) async {
+    if (attempt >= 2) return null;
+    final key = _variantKey(image, attempt);
+    final supplied = attempt.isEven ? image.thumbnailUrl : image.imageUrl;
+    final liveUrl =
+        registry.lookup(key.kind, key.id) ??
+        (supplied == null || isPresignedUrlExpired(supplied) ? null : supplied);
+    final objectUrl =
+        liveUrl ??
+        registry.lookupObjectUrl(key.kind, key.id) ??
+        (supplied != null && supplied.isNotEmpty ? supplied : null);
+    if (objectUrl == null || objectUrl.isEmpty) return null;
+    final candidate = _source(image, objectUrl, revision);
+    if (_knownDiskCachedKeys.contains(candidate.cacheKey)) {
+      return candidate;
+    }
+    final probe = hasCachedFile;
+    if (probe != null) {
+      try {
+        if (await probe(candidate.cacheKey)) {
+          markDiskCached(candidate.cacheKey);
+          return candidate;
+        }
+      } catch (error, stack) {
+        reportFailure(FailureSite.imageCache, error, stack);
+      }
+    }
+    return null;
   }
 
   FutureOr<RemoteImageSource?> resolve(
@@ -105,8 +201,48 @@ class RemoteImageSources {
               ? null
               : supplied);
       if (url != null && url.isNotEmpty) return _source(image, url, revision);
+
+      final objectUrl =
+          registry.lookupObjectUrl(key.kind, key.id) ??
+          (supplied != null && supplied.isNotEmpty ? supplied : null);
+      if (objectUrl != null && objectUrl.isNotEmpty) {
+        final candidate = _source(image, objectUrl, revision);
+        if (_knownDiskCachedKeys.contains(candidate.cacheKey)) {
+          return candidate;
+        }
+        final probe = hasCachedFile;
+        if (probe != null) {
+          return _resolveDiskOrRemote(
+            image,
+            key,
+            attempt,
+            revision,
+            candidate,
+            probe,
+          );
+        }
+      }
     }
     return _resolveRemote(image, key, attempt, revision);
+  }
+
+  Future<RemoteImageSource?> _resolveDiskOrRemote(
+    RemoteImageReference image,
+    BatchReadKey key,
+    int attempt,
+    String revision,
+    RemoteImageSource candidate,
+    RemoteImageDiskCacheProbe probe,
+  ) async {
+    try {
+      if (await probe(candidate.cacheKey)) {
+        markDiskCached(candidate.cacheKey);
+        return candidate;
+      }
+    } catch (error, stack) {
+      reportFailure(FailureSite.imageCache, error, stack);
+    }
+    return await _resolveRemote(image, key, attempt, revision);
   }
 
   Future<RemoteImageSource?> _resolveRemote(
@@ -115,6 +251,15 @@ class RemoteImageSources {
     int attempt,
     String revision,
   ) async {
+    if (attempt < 2 &&
+        waitForBootstrap != null &&
+        shouldAwaitBootstrap?.call(image) == true) {
+      await waitForBootstrap!();
+      final fromBootstrap = registry.lookup(key.kind, key.id);
+      if (fromBootstrap != null && fromBootstrap.isNotEmpty) {
+        return _source(image, fromBootstrap, revision);
+      }
+    }
     final String? url;
     if (image.kind == RemoteImageKind.pin) {
       final renewed = attempt < 2
@@ -204,14 +349,25 @@ final imageSessionNamespaceProvider = Provider<String>((ref) {
       : const Uuid().v4();
 });
 
-final remoteImageSourcesProvider = Provider<RemoteImageSources>(
-  (ref) => RemoteImageSources(
+final remoteImageSourcesProvider = Provider<RemoteImageSources>((ref) {
+  final session = watchSession(ref);
+  final seedCache = ref.watch(bootstrapSeedCacheProvider);
+  return RemoteImageSources(
     registry: ref.watch(suppliedImageUrlRegistryProvider),
     batch: ref.watch(batchReadCoalescerProvider),
     renewPhoto: ref.watch(photoLibraryProvider).renew,
     namespace: ref.watch(imageSessionNamespaceProvider),
-  ),
-);
+    hasCachedFile: ref.watch(remoteImageDiskCacheProbeProvider),
+    waitForBootstrap: () => seedCache.waitForPendingBootstrap(),
+    shouldAwaitBootstrap: (image) =>
+        seedCache.isBootstrapping &&
+        ((image.kind == RemoteImageKind.user &&
+                session.userId != null &&
+                image.id == session.userId) ||
+            image.kind == RemoteImageKind.group ||
+            image.kind == RemoteImageKind.groupPin),
+  );
+});
 
 class ImageContentRevisions extends Notifier<Map<String, String>> {
   static const prefix = 'remote-image-revision:';

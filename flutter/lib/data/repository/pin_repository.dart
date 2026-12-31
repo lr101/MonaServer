@@ -527,8 +527,8 @@ IPinLikeRepository pinLikeRepository(Ref ref) {
   final db = ref.watch(accountDatabaseProvider);
   final repository = PinLikeRepository(
     db,
-    maxItems: 50,
-    ttlDuration: const Duration(hours: 1),
+    maxItems: 500,
+    ttlDuration: const Duration(days: 7),
   );
   ref.onDispose(repository.dispose);
   return repository;

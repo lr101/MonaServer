@@ -86,15 +86,19 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
         : ref.watch(userByIdUsernameProvider(authorId)).value ??
               widget.pin.contributorUsername ??
               'Former user';
-    final selectedBatch = authorId.isEmpty
-        ? null
-        : ref.watch(userByIdSelectedBatchProvider(authorId)).value;
-    final selectedBatchColor = authorId.isEmpty
+    final badgeMeta = authorId.isEmpty
         ? null
         : ref.watch(
-            userServiceProvider(authorId)
-                .select((user) => user.value?.selectedBatchColor),
+            userServiceProvider(authorId).select(
+              (user) => (
+                selectedBatch: user.value?.selectedBatch,
+                selectedBatchColor: user.value?.selectedBatchColor,
+              ),
+            ),
           );
+    final selectedBatch = badgeMeta?.selectedBatch;
+    final selectedBatchColor = badgeMeta?.selectedBatchColor;
+    final authorFontSize = MediaQuery.sizeOf(context).width >= 720 ? 15.0 : 14.0;
 
     final header = Row(
       children: [
@@ -119,9 +123,7 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
-                              fontSize: MediaQuery.sizeOf(context).width >= 720
-                                  ? 15
-                                  : 14,
+                              fontSize: authorFontSize,
                               height: 1.1,
                               shadows: const [
                                 Shadow(
@@ -141,10 +143,7 @@ class _FeedCardImageHeaderState extends ConsumerState<FeedCardImageHeader> {
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w700,
-                                fontSize:
-                                    MediaQuery.sizeOf(context).width >= 720
-                                    ? 15
-                                    : 14,
+                                fontSize: authorFontSize,
                                 height: 1.1,
                                 shadows: const [
                                   Shadow(

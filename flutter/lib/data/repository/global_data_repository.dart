@@ -71,6 +71,12 @@ class GlobalDataRepository {
   static const String groupPinSyncPrefix = 'groupPinSync:';
   static const String bootstrapAchievementsPrefix =
       'bootstrap_achievements_v1_';
+  static const String bootstrapUserXpPrefix = 'bootstrap_user_xp_v1_';
+  static const String bootstrapPinDesignsPrefix = 'bootstrap_pin_designs_v1_';
+  static const String cachedMapInfoKey = 'cached_map_info_v1';
+  static const String cachedRankingsKey = 'cached_rankings_v1';
+  static const String suppliedImageUrlsPrefix = 'supplied_image_urls_v1_';
+  static const String photoHistoryVerifiedPrefix = 'photo_history_verified_v1_';
   static const String mapApiKey = "mapApiKey";
   static const String mapStyle = "mapStyle";
   static const String notice0 = "notice0";
@@ -133,8 +139,14 @@ class GlobalDataRepository {
     await Future.wait([
       for (final key in preferences.getKeys())
         if (key == lastSeenKey ||
+            key == cachedMapInfoKey ||
+            key == cachedRankingsKey ||
             key.startsWith(groupPinSyncPrefix) ||
-            key.startsWith(bootstrapAchievementsPrefix))
+            key.startsWith(bootstrapAchievementsPrefix) ||
+            key.startsWith(bootstrapUserXpPrefix) ||
+            key.startsWith(bootstrapPinDesignsPrefix) ||
+            key.startsWith(suppliedImageUrlsPrefix) ||
+            key.startsWith(photoHistoryVerifiedPrefix))
           requirePreferenceWrite(preferences.remove(key)),
     ]);
   }

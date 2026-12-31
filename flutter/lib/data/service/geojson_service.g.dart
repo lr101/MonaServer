@@ -41,7 +41,7 @@ final class DistrictServiceProvider
   }
 }
 
-String _$districtServiceHash() => r'56105aa325e6421eb8b8fd32e031053da8eb3005';
+String _$districtServiceHash() => r'ddda14b4b70f6acdc07ebbc6bc628f707298d0fb';
 
 abstract class _$DistrictService extends $Notifier<MapInfoDto?> {
   MapInfoDto? build();
